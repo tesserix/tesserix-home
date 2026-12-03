@@ -133,15 +133,9 @@ describe("renamed product pages", () => {
 });
 
 describe("content security policy", () => {
-  it("allows the self-hosted OpenPanel tracking script to load", async () => {
-    expect((await cspDirectives())["script-src"]).toContain(
-      "https://analytics.tesserix.app",
-    );
-  });
-
-  it("allows events to be posted to the OpenPanel API", async () => {
-    expect((await cspDirectives())["connect-src"]).toContain(
-      "https://*.tesserix.app",
+  it("no longer allows the retired OpenPanel script host", async () => {
+    expect((await cspDirectives())["script-src"]).not.toContain(
+      "analytics.tesserix.app",
     );
   });
 

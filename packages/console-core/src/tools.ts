@@ -114,12 +114,6 @@ export const INTERNAL_TOOLS: readonly InternalTool[] = [
     group: "observability",
   },
   {
-    name: "OpenPanel",
-    subdomain: "analytics",
-    purpose: "Self-hosted product analytics — page views and events.",
-    group: "observability",
-  },
-  {
     name: "ArgoCD",
     subdomain: "argocd",
     purpose: "What is deployed, and whether it matches git.",

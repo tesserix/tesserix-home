@@ -1,0 +1,11 @@
+-- 0059_platform_tools_remove_openpanel.sql
+--
+-- Removes the "OpenPanel" row seeded by migration 0031 from the internal
+-- tools directory. Self-hosted OpenPanel at analytics.tesserix.app is being
+-- decommissioned in favour of PostHog Cloud (EU), so the row would point
+-- operators at a host that no longer answers. The fallback in
+-- packages/console-core/src/tools.ts drops it in the same change.
+--
+-- Safe to re-run: the DELETE matches zero rows the second time, and nothing
+-- references platform_tools rows by id or subdomain (same as 0042).
+DELETE FROM platform_tools WHERE subdomain = 'analytics';

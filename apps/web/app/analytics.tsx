@@ -3,22 +3,17 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { isResearchPath } from "@tesserix/questionnaires";
-import { OpenPanelComponent } from "@openpanel/nextjs";
 
 import { initPostHog } from "@/lib/posthog";
 
 interface AnalyticsConfig {
-  clientId: string | null;
-  apiUrl: string | null;
-  scriptUrl: string | null;
   posthogKey: string | null;
   posthogHost: string | null;
 }
 
-// Self-hosted OpenPanel at analytics.tesserix.app, with PostHog Cloud (EU)
-// running alongside while it takes over. The pages are prerendered at
-// build time, so the config the Helm chart injects into the pod has to be read
-// from the route handler at runtime. No client ID means no-op.
+// PostHog Cloud (EU). The pages are prerendered at build time, so the key the
+// Helm chart injects into the pod has to be read from the route handler at
+// runtime. No key means no-op.
 export function Analytics() {
   const pathname=usePathname();
   const [config, setConfig] = useState<AnalyticsConfig | null>(null);
@@ -37,7 +32,7 @@ export function Analytics() {
     };
   }, [pathname]);
 
-  // Research (questionnaire) pages stay out of analytics, as with OpenPanel.
+  // Research (questionnaire) pages stay out of analytics.
   useEffect(() => {
     if (isResearchPath(pathname)) return;
     if (config?.posthogKey && config.posthogHost) {
@@ -45,18 +40,5 @@ export function Analytics() {
     }
   }, [config, pathname]);
 
-  if (isResearchPath(pathname) || !config?.clientId) {
-    return null;
-  }
-
-  return (
-    <OpenPanelComponent
-      clientId={config.clientId}
-      apiUrl={config.apiUrl ?? undefined}
-      scriptUrl={config.scriptUrl ?? undefined}
-      trackScreenViews
-      trackOutgoingLinks
-      trackAttributes
-    />
-  );
+  return null;
 }
