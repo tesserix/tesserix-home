@@ -144,4 +144,10 @@ describe("content security policy", () => {
       "https://*.tesserix.app",
     );
   });
+
+  it("allows events to be posted to PostHog Cloud EU", async () => {
+    expect((await cspDirectives())["connect-src"]).toContain(
+      "https://eu.i.posthog.com",
+    );
+  });
 });

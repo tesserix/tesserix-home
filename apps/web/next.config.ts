@@ -70,7 +70,7 @@ const nextConfig: NextConfig = {
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https://storage.googleapis.com https://*.tesserix.app https://images.unsplash.com",
       "font-src 'self' data:",
-      "connect-src 'self' https://*.tesserix.app wss://*.tesserix.app https://storage.googleapis.com https://api.posthog.com",
+      "connect-src 'self' https://*.tesserix.app wss://*.tesserix.app https://storage.googleapis.com https://eu.i.posthog.com",
       "frame-ancestors 'none'",
       "form-action 'self'",
       "base-uri 'self'",
