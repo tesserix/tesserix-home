@@ -156,8 +156,8 @@ func TestTheToolsListIsTheSeededDirectory(t *testing.T) {
 	if !ok {
 		t.Fatalf(`data.tools is not an array: %v`, got)
 	}
-	if len(list) != 14 {
-		t.Fatalf("got %d tools, want 14", len(list))
+	if len(list) != 13 {
+		t.Fatalf("got %d tools, want 13", len(list))
 	}
 
 	first, _ := list[0].(map[string]any)
