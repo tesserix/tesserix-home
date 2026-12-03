@@ -2,7 +2,8 @@
 
 import { AuthProvider, useAuth } from "@/lib/auth/auth-context";
 import { AdminSidebar } from "@/components/admin/sidebar";
-import { SupportQueueProvider } from "@/components/admin/support/SupportQueueNotifier";
+// SupportQueueProvider (Otto inbox WebSocket) is unmounted: Otto was shut
+// down 2026-12-03. The sidebar badge reads 0 without it and stays hidden.
 import { CommandPaletteProvider } from "@/components/admin/command-palette";
 import { ConfirmProvider } from "@/components/admin/confirm-dialog";
 import { ToastProvider, ToastViewport, TooltipProvider } from "@tesserix/web";
@@ -61,14 +62,12 @@ export default function AdminLayout({
           <AuthGuard>
             <CommandPaletteProvider>
               <ConfirmProvider>
-                <SupportQueueProvider>
                   <div className="min-h-screen bg-background">
                     <AdminSidebar />
                     <div id="main-content" className="lg:pl-72">
                       {children}
                     </div>
                   </div>
-                </SupportQueueProvider>
               </ConfirmProvider>
             </CommandPaletteProvider>
           </AuthGuard>

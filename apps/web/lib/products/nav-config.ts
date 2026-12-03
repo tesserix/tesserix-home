@@ -33,7 +33,6 @@ import {
   Mail,
   Megaphone,
   MessageSquare,
-  MessagesSquare,
   RotateCcw,
   Scale,
   ScrollText,
@@ -71,8 +70,8 @@ export const platformNav: NavEntry[] = [
   { name: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
   { name: "Apps", href: "/admin/apps", icon: Cloud },
   { name: "Tickets", href: "/admin/platform-tickets", icon: LifeBuoy },
-  { name: "Support analytics", href: "/admin/analytics/support", icon: BarChart3 },
-  { name: "Live chat", href: "/admin/support/live-chat", icon: MessageSquare },
+  // Support analytics and Live chat are off: Otto was shut down 2026-12-03
+  // (tesserix-k8s cost plan, Step 2).
   { name: "Announcements", href: "/admin/platform-announcements", icon: Megaphone },
   { name: "Uptime", href: "/admin/uptime", icon: Activity },
   { name: "Service health", href: "/admin/health", icon: HeartPulse },
@@ -94,9 +93,6 @@ export const mark8lyNav: NavEntry[] = [
   { name: "Subscriptions", href: "/admin/apps/mark8ly/subscriptions", icon: CreditCard },
   { name: "Audit logs", href: "/admin/apps/mark8ly/audit-logs", icon: ScrollText },
   { name: "Leads", href: "/admin/apps/mark8ly/leads", icon: ClipboardList },
-  // Same cross-tenant Otto inbox as the HomeChef rail — staff answer
-  // mark8ly chats from here without switching product context.
-  { name: "Live chat", href: "/admin/support/live-chat", icon: MessagesSquare },
   {
     name: "Notifications",
     icon: Mail,
@@ -163,9 +159,6 @@ export const homechefNav: NavEntry[] = [
     items: [
       { name: "Support", href: "/admin/apps/homechef/support", icon: LifeBuoy },
       { name: "Mediation", href: "/admin/apps/homechef/messaging", icon: MessageSquare },
-      // The Otto inbox is cross-tenant and lives in the platform nav; surface
-      // it here too, since a chat escalation is what creates the tickets above.
-      { name: "Live chat", href: "/admin/support/live-chat", icon: MessagesSquare },
     ],
   },
   {
