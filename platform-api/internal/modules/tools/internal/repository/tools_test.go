@@ -38,8 +38,8 @@ func TestTheSeedCarriesTodaysDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listing tools: %v", err)
 	}
-	if len(tools) != 14 {
-		t.Fatalf("got %d tools, want the 14 in tools.ts: %+v", len(tools), tools)
+	if len(tools) != 13 {
+		t.Fatalf("got %d tools, want the 13 in tools.ts: %+v", len(tools), tools)
 	}
 	if tools[0].Subdomain != "auth" || tools[0].Name != "Zitadel" {
 		t.Errorf("first tool = %s/%s, want Zitadel/auth", tools[0].Name, tools[0].Subdomain)

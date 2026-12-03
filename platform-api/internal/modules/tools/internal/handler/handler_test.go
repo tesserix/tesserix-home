@@ -156,8 +156,8 @@ func TestTheToolsListIsTheSeededDirectory(t *testing.T) {
 	if !ok {
 		t.Fatalf(`data.tools is not an array: %v`, got)
 	}
-	if len(list) != 14 {
-		t.Fatalf("got %d tools, want 14", len(list))
+	if len(list) != 13 {
+		t.Fatalf("got %d tools, want 13", len(list))
 	}
 
 	first, _ := list[0].(map[string]any)
@@ -463,8 +463,8 @@ func TestDeletingAToolRemovesItAndAnswersWithIt(t *testing.T) {
 	if tool["subdomain"] != "docs" {
 		t.Errorf("delete answered with %v, want the row as it was", tool)
 	}
-	if after := a.get("/v1/platform/tools").data(t)["tools"].([]any); len(after) != 13 {
-		t.Errorf("after deleting one of 14 there are %d", len(after))
+	if after := a.get("/v1/platform/tools").data(t)["tools"].([]any); len(after) != 12 {
+		t.Errorf("after deleting one of 13 there are %d", len(after))
 	}
 }
 
@@ -484,8 +484,8 @@ func TestARepeatedWriteUnderOneIdempotencyKeyHappensOnce(t *testing.T) {
 	if second.status != first.status {
 		t.Errorf("replay = %d, want the stored %d: %s", second.status, first.status, second.raw)
 	}
-	if got := len(a.get("/v1/platform/tools").data(t)["tools"].([]any)); got != 15 {
-		t.Errorf("after one create and one replay there are %d tools, want 15", got)
+	if got := len(a.get("/v1/platform/tools").data(t)["tools"].([]any)); got != 14 {
+		t.Errorf("after one create and one replay there are %d tools, want 14", got)
 	}
 }
 
