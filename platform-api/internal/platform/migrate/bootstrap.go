@@ -13,8 +13,9 @@ import (
 // second call only rotates the role's password.
 //
 // Grants, and why so few: the GKE database is owned by its application role
-// (CNPG's bootstrap.primaryOwner), and db-schema-bootstrap in tesserix-k8s
-// grants tesserix_admin nothing beyond that. Here the application role runs
+// (CNPG's bootstrap.primaryOwner sets it explicitly; it is not a Postgres
+// default), and db-schema-bootstrap in tesserix-k8s grants tesserix_admin
+// nothing beyond that. Here the application role runs
 // the migrations, so it owns every table it creates — which is also what
 // migration 0039 assumes. It therefore needs only CONNECT and the right to
 // create in public. The database stays owned by the admin user: moving

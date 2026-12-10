@@ -5,17 +5,22 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/migrate"
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/testdb"
 	"github.com/tesserix/tesserix-home/platform-api/migrations"
 )
 
-func versions(t *testing.T, q func(string) pgx.Rows) []int {
+func versions(t *testing.T, pool *pgxpool.Pool) []int {
 	t.Helper()
-	rows := q(`SELECT version FROM schema_migrations ORDER BY version`)
+	rows, err := pool.Query(context.Background(), `SELECT version FROM schema_migrations ORDER BY version`)
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer rows.Close()
 	var out []int
 	for rows.Next() {
@@ -81,7 +86,7 @@ func TestABrokenMigrationStopsTheRunAndLeavesNoRow(t *testing.T) {
 		t.Fatalf("applied = %v", applied)
 	}
 
-	got := versions(t, func(q string) pgx.Rows { r, _ := pool.Query(ctx, q); return r })
+	got := versions(t, pool)
 	if len(got) != 1 || got[0] != 1 {
 		t.Fatalf("ledger = %v", got)
 	}
@@ -134,7 +139,102 @@ func TestBootstrapIsIdempotentAndTheRoleCanUseTheSchema(t *testing.T) {
 	if _, err := app.Exec(ctx, `CREATE TABLE smoke (id int); INSERT INTO smoke VALUES (1)`); err != nil {
 		t.Fatalf("app cannot create in the schema: %v", err)
 	}
-	if _, err := pgx.Connect(ctx, testdb.DSNAs(role, "first-pw", db)); err == nil {
+	if old, err := pgx.Connect(ctx, testdb.DSNAs(role, "first-pw", db)); err == nil {
+		old.Close(ctx)
 		t.Fatal("the old password still works")
+	}
+}
+
+func TestAMigrationPastTheStatementTimeoutFailsWithoutALedgerRow(t *testing.T) {
+	ctx := context.Background()
+	pool := testdb.NewEmpty(t)
+	fsys := fstest.MapFS{
+		"0001_a.sql":    {Data: []byte(`CREATE TABLE a (id int);`)},
+		"0002_slow.sql": {Data: []byte(`SELECT pg_sleep(5); CREATE TABLE slow (id int);`)},
+	}
+	start := time.Now()
+	applied, err := migrate.Run(ctx, pool, fsys, migrate.WithTimeouts(300*time.Millisecond, time.Second))
+	if err == nil || !strings.Contains(err.Error(), "0002_slow.sql") {
+		t.Fatalf("err = %v", err)
+	}
+	if time.Since(start) > 4*time.Second {
+		t.Fatal("the timeout did not cut the migration short")
+	}
+	if len(applied) != 1 {
+		t.Fatalf("applied = %v", applied)
+	}
+	if got := versions(t, pool); len(got) != 1 || got[0] != 1 {
+		t.Fatalf("ledger = %v", got)
+	}
+	// The pool connection must not keep the shortened timeout.
+	var st string
+	if err := pool.QueryRow(ctx, `SHOW statement_timeout`).Scan(&st); err != nil || st != "0" {
+		t.Fatalf("statement_timeout leaked: %q, %v", st, err)
+	}
+}
+
+func TestConcurrentRunsApplyEachMigrationOnce(t *testing.T) {
+	ctx := context.Background()
+	pool := testdb.NewEmpty(t)
+	type res struct {
+		applied []string
+		err     error
+	}
+	out := make(chan res, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			a, err := migrate.Run(ctx, pool, migrations.FS)
+			out <- res{a, err}
+		}()
+	}
+	total := 0
+	for i := 0; i < 2; i++ {
+		r := <-out
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		total += len(r.applied)
+	}
+	if want := len(versions(t, pool)); total != want {
+		t.Fatalf("applied %d across both runs, ledger holds %d", total, want)
+	}
+}
+
+func TestBootstrapWorksForANonSuperuserAdmin(t *testing.T) {
+	ctx := context.Background()
+	const adm, role, db = "bs_nonsuper_admin", "bs_nonsuper_app", "bs_nonsuper_db"
+	root, err := pgx.Connect(ctx, testdb.DSN("postgres"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close(ctx)
+	drop := func() {
+		_, _ = root.Exec(ctx, `DROP DATABASE IF EXISTS `+db+` WITH (FORCE)`)
+		_, _ = root.Exec(ctx, `DROP ROLE IF EXISTS `+role)
+		_, _ = root.Exec(ctx, `DROP ROLE IF EXISTS `+adm)
+	}
+	drop()
+	t.Cleanup(drop)
+	if _, err := root.Exec(ctx, `CREATE ROLE `+adm+` LOGIN CREATEROLE CREATEDB PASSWORD 'adm-pw'`); err != nil {
+		t.Fatal(err)
+	}
+	admin, err := pgx.Connect(ctx, testdb.DSNAs(adm, "adm-pw", "postgres"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close(ctx)
+
+	for _, pw := range []string{"one", "two"} {
+		if err := migrate.Bootstrap(ctx, admin, db, role, pw); err != nil {
+			t.Fatalf("bootstrap as a non-superuser: %v", err)
+		}
+	}
+	app, err := pgx.Connect(ctx, testdb.DSNAs(role, "two", db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close(ctx)
+	if _, err := app.Exec(ctx, `CREATE TABLE t (id int)`); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -29,10 +30,30 @@ type file struct {
 	filename string
 }
 
+// advisoryLockKey serialises concurrent Run calls (two Lambda invocations, a
+// CLI beside a Lambda). Fixed: every runner of this ledger must agree on it.
+const advisoryLockKey = 7_265_706_001
+
+type options struct{ statement, lock time.Duration }
+
+// Option adjusts Run. Production uses the defaults; tests shorten them.
+type Option func(*options)
+
+// WithTimeouts overrides the statement and lock timeouts.
+func WithTimeouts(statement, lock time.Duration) Option {
+	return func(o *options) { o.statement, o.lock = statement, lock }
+}
+
 // Run applies every migration in fsys (at its root) that schema_migrations
 // does not list yet, and returns the filenames it applied. It stops at the
 // first failure; earlier files stay applied.
-func Run(ctx context.Context, db *pgxpool.Pool, fsys fs.FS) ([]string, error) {
+func Run(ctx context.Context, db *pgxpool.Pool, fsys fs.FS, opts ...Option) ([]string, error) {
+	// statement_timeout matches the retired db-migrate.mjs (60s); lock_timeout
+	// is new, so a migration queued behind a long transaction fails fast.
+	o := options{statement: 60 * time.Second, lock: 10 * time.Second}
+	for _, opt := range opts {
+		opt(&o)
+	}
 	files, err := list(fsys)
 	if err != nil {
 		return nil, err
@@ -45,6 +66,23 @@ func Run(ctx context.Context, db *pgxpool.Pool, fsys fs.FS) ([]string, error) {
 		return nil, err
 	}
 	defer conn.Release()
+
+	// Session-level lock, taken before anything is read so a second runner
+	// waits and then finds the ledger complete.
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, advisoryLockKey); err != nil {
+		return nil, fmt.Errorf("taking the migration lock: %w", err)
+	}
+	// The connection returns to the pool, so undo everything session-scoped.
+	defer func() {
+		c := context.WithoutCancel(ctx)
+		_, _ = conn.Exec(c, `RESET statement_timeout`)
+		_, _ = conn.Exec(c, `RESET lock_timeout`)
+		_, _ = conn.Exec(c, `SELECT pg_advisory_unlock($1)`, advisoryLockKey)
+	}()
+	if _, err := conn.Exec(ctx, fmt.Sprintf(`SET statement_timeout = %d; SET lock_timeout = %d`,
+		o.statement.Milliseconds(), o.lock.Milliseconds())); err != nil {
+		return nil, err
+	}
 
 	if _, err := conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		version    integer      PRIMARY KEY,

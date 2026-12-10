@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -68,9 +69,19 @@ func TestBootstrapThenMigrateWithAnInjectedSecret(t *testing.T) {
 }
 
 func TestMissingEnvironmentIsNamed(t *testing.T) {
-	_, err := execute(context.Background(), func(string) string { return "" }, nil, migrations.FS)
+	_, err := execute(context.Background(), func(k string) string {
+		if k == "BOOTSTRAP" {
+			return "1"
+		}
+		return ""
+	}, nil, migrations.FS)
 	if err == nil {
 		t.Fatal("expected an error")
+	}
+	for _, name := range []string{"TESSERIX_DB_HOST", "TESSERIX_DB_USER", "TESSERIX_DB_PASSWORD", "ADMIN_SECRET_ARN"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("%q not named in %q", name, err)
+		}
 	}
 }
 

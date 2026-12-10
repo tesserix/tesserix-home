@@ -17,6 +17,10 @@ on:
       - 'Dockerfile.console'
       - '.dockerignore'
       - 'package.json'
+      - 'platform-api/migrations/**'
+      - 'platform-api/cmd/migrate/**'
+      - 'platform-api/internal/platform/migrate/**'
+      - 'platform-api/go.mod'
       - '.github/workflows/ci.yml'
   pull_request:
     branches: [main]
@@ -39,6 +43,10 @@ on:
       - 'Dockerfile.console'
       - '.dockerignore'
       - 'package.json'
+      - 'platform-api/migrations/**'
+      - 'platform-api/cmd/migrate/**'
+      - 'platform-api/internal/platform/migrate/**'
+      - 'platform-api/go.mod'
       - '.github/workflows/ci.yml'
   workflow_dispatch:
 
@@ -481,7 +489,7 @@ jobs:
       TESSERIX_DB_USER: tesserix
       # Irrelevant under trust auth, and said out loud rather than hidden: the
       # server accepts any password. A value is still needed because the
-      # console's isDatabaseConfigured() and db-migrate both require one, and
+      # console's isDatabaseConfigured() and the migrator both require one, and
       # weakening those production guards to suit CI would be the wrong trade.
       TESSERIX_DB_PASSWORD: ${{ github.run_id }}
       # The service container speaks no TLS; the cluster requires it.
