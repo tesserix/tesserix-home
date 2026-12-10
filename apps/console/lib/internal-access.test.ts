@@ -96,3 +96,17 @@ describe("the platform operator allowlist opens the door on its own", () => {
     expect(isInternal(["read"], "zitadel", null)).toBe(false);
   });
 });
+
+describe("IDENTITY_PROVIDER=cognito", () => {
+  // Cognito's invite-only pool is the door, so the Zitadel email allowlist does
+  // not apply; the `read` capability from the access token is the entry.
+  it("admits a holder of the entry capability regardless of email", () => {
+    expect(isInternal(["read"], "zitadel", "new.staff@tesserix.app", "cognito")).toBe(true);
+  });
+
+  it("denies a session with no capabilities", () => {
+    expect(isInternal([], "zitadel", "samyak.rout@gmail.com", "cognito")).toBe(false);
+    expect(isInternal(undefined, "zitadel", "samyak.rout@gmail.com", "cognito")).toBe(false);
+    expect(isInternal(["crm"], "zitadel", "samyak.rout@gmail.com", "cognito")).toBe(false);
+  });
+});

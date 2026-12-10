@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildAuthorizationUrl,
+  cognitoLogoutUrl,
+  exchangeCode,
+  getOidcConfig,
+  identityProvider,
+  refreshAccessToken,
+  revokeRefreshToken,
   decodeState,
   encodeState,
   safeReturnPath,
@@ -161,5 +167,92 @@ describe("safeReturnPath", () => {
     // treated as attacker-influenced even though we generated it.
     const state = encodeState("abc123", "https://evil.example/");
     expect(decodeState(state)?.returnTo).toBe("/");
+  });
+});
+
+describe("IDENTITY_PROVIDER=cognito", () => {
+  const COGNITO_ENV = {
+    IDENTITY_PROVIDER: "cognito",
+    COGNITO_ISSUER: "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_abc/",
+    COGNITO_DOMAIN: "https://tesserix-staff-dev.auth.ap-south-1.amazoncognito.com",
+    COGNITO_CLIENT_ID: "cid",
+    COGNITO_CLIENT_SECRET: "csecret",
+    COGNITO_REDIRECT_URI: "http://localhost:3003/auth/callback",
+  };
+
+  beforeEach(() => {
+    for (const [k, v] of Object.entries(COGNITO_ENV)) vi.stubEnv(k, v);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("builds a managed-login authorize URL with code flow, state and nonce", () => {
+    const url = new URL(
+      buildAuthorizationUrl(getOidcConfig(), { state: "s", nonce: "n" }),
+    );
+    expect(url.origin + url.pathname).toBe(
+      `${COGNITO_ENV.COGNITO_DOMAIN}/oauth2/authorize`,
+    );
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: "cid",
+      redirect_uri: COGNITO_ENV.COGNITO_REDIRECT_URI,
+      response_type: "code",
+      scope: "openid email profile",
+      state: "s",
+      nonce: "n",
+    });
+  });
+
+  it("strips the issuer's trailing slash", () => {
+    expect(getOidcConfig().issuer).toBe(
+      "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_abc",
+    );
+  });
+
+  it("exchanges the code at the Cognito token endpoint with Basic auth", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ id_token: "i" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await exchangeCode(getOidcConfig(), "the-code");
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${COGNITO_ENV.COGNITO_DOMAIN}/oauth2/token`);
+    expect((init.headers as Record<string, string>).authorization).toBe(
+      `Basic ${Buffer.from("cid:csecret").toString("base64")}`,
+    );
+    expect((init.body as URLSearchParams).get("code")).toBe("the-code");
+  });
+
+  it("refreshes at the Cognito token endpoint", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ access_token: "a" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await refreshAccessToken(getOidcConfig(), "rt");
+
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe(
+      `${COGNITO_ENV.COGNITO_DOMAIN}/oauth2/token`,
+    );
+  });
+
+  it("revokes the refresh token and builds the hosted logout URL", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const config = getOidcConfig();
+
+    await revokeRefreshToken(config, "rt");
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${COGNITO_ENV.COGNITO_DOMAIN}/oauth2/revoke`);
+    expect((init.body as URLSearchParams).get("token")).toBe("rt");
+    expect(cognitoLogoutUrl(config, "http://localhost:3003")).toBe(
+      `${COGNITO_ENV.COGNITO_DOMAIN}/logout?client_id=cid&logout_uri=http%3A%2F%2Flocalhost%3A3003%2Flogin`,
+    );
+  });
+
+  it("leaves Zitadel selected when IDENTITY_PROVIDER is unset", () => {
+    vi.stubEnv("IDENTITY_PROVIDER", "");
+    expect(identityProvider()).toBe("zitadel");
   });
 });

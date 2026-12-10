@@ -1,4 +1,8 @@
-import { isPlatformOperator } from "@tesserix/platform-auth";
+import {
+  CONSOLE_ENTRY_CAPABILITY,
+  hasCapability,
+  isPlatformOperator,
+} from "@tesserix/platform-auth";
 
 /**
  * Is this session an internal operator's?
@@ -19,8 +23,13 @@ export function isInternal(
   roles: readonly string[] | undefined,
   provider: string | undefined = process.env.AUTH_PROVIDER,
   email?: string | null,
+  identity: string | undefined = process.env.IDENTITY_PROVIDER,
 ): boolean {
   if (!requiresCapability(provider)) return true;
+  // Cognito's invite-only pool is the door, not the Zitadel email allowlist:
+  // entry is the `read` capability its access token grants. No capabilities,
+  // no entry.
+  if (identity === "cognito") return hasCapability(roles, CONSOLE_ENTRY_CAPABILITY);
   return isPlatformOperator(email);
 }
 

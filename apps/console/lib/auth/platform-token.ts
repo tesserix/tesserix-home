@@ -8,6 +8,7 @@ import {
   capabilitiesFor,
   getCurrentSession,
   rolesFromAccessToken,
+  verifyCognitoAccessToken,
 } from "@tesserix/platform-auth";
 import { tesserixTx } from "../db/tesserix";
 import { withDeadline } from "./deadline";
@@ -686,10 +687,16 @@ async function revalidateUnderLock(
           // null here means the token could not be read at all (an OPAQUE
           // access token is the likely cause; see the deploy precondition in
           // its docstring), which is not the same as "holds no roles".
-          const roles = await rolesFromAccessToken(accessToken, {
-            issuer: config.issuer,
-            projectId: config.projectId,
-          });
+          const roles =
+            config.provider === "cognito"
+              ? await verifyCognitoAccessToken(accessToken, {
+                  issuer: config.issuer,
+                  clientId: config.clientId,
+                }).catch(() => null)
+              : await rolesFromAccessToken(accessToken, {
+                  issuer: config.issuer,
+                  projectId: config.projectId,
+                });
           return { renewed, accessToken, roles };
         })(),
         REFRESH_TIMEOUT_MS,

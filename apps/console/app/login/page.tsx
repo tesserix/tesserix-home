@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
+import { identityProvider } from "@/lib/auth/oidc";
 import { listLoginPolicyIdps, loginClientConfig } from "@/lib/auth/zitadel-login-client";
 import { LoginForm } from "./login-form";
 
@@ -30,6 +32,10 @@ export default async function LoginPage({
     error?: string;
   }>;
 }) {
+  // Cognito's managed login owns the form; there is nothing to render here.
+  // `/login` is also the post-logout landing, so this restarts sign-in.
+  if (identityProvider() === "cognito") redirect("/auth/login");
+
   const params = await searchParams;
   // Zitadel has spelled this both ways across versions and surfaces; accept
   // either rather than have the page render an error that is really a

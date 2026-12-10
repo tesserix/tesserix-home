@@ -100,3 +100,13 @@ a Postgres service container, the same migrations and the same seed.
 middleware **throws at startup** under `NODE_ENV=production`, so it cannot leak
 into a deployment — which is what makes it safe to commit in
 `.env.development`.
+
+### Cognito staff sign-in
+
+With `IDENTITY_PROVIDER=cognito` the console signs staff in through Cognito's
+managed login (invite-only pool) using the same code flow; unset or `zitadel`
+keeps Zitadel. Required: `COGNITO_ISSUER`, `COGNITO_DOMAIN`, `COGNITO_CLIENT_ID`,
+`COGNITO_CLIENT_SECRET`, `COGNITO_REDIRECT_URI` (keep `AUTH_PROVIDER=zitadel`,
+which turns on the capability gates). The pool is the door: the Zitadel email
+allowlist and org check do not apply, and entry needs the `read` capability from
+the verified access token. `/login` redirects straight to `/auth/login`.

@@ -36,6 +36,18 @@ export interface ConsoleOidcConfig {
    * from. Conflating them is what the long comment on `scopesFor` is about.
    */
   readonly orgId?: string;
+  /** Which identity provider this config targets. Absent means Zitadel. */
+  readonly provider?: "zitadel" | "cognito";
+  /** Cognito managed-login base URL (`COGNITO_DOMAIN`), no trailing slash. */
+  readonly cognitoDomain?: string;
+}
+
+/**
+ * Which IdP signs staff in. Anything but exactly `cognito` is Zitadel, so a
+ * typo leaves today's behaviour in place rather than half-switching.
+ */
+export function identityProvider(): "zitadel" | "cognito" {
+  return process.env.IDENTITY_PROVIDER === "cognito" ? "cognito" : "zitadel";
 }
 
 function required(name: string): string {
@@ -45,6 +57,18 @@ function required(name: string): string {
 }
 
 export function getOidcConfig(): ConsoleOidcConfig {
+  if (identityProvider() === "cognito") {
+    return {
+      provider: "cognito",
+      issuer: required("COGNITO_ISSUER").replace(/\/$/, ""),
+      cognitoDomain: required("COGNITO_DOMAIN").replace(/\/$/, ""),
+      clientId: required("COGNITO_CLIENT_ID"),
+      clientSecret: required("COGNITO_CLIENT_SECRET"),
+      redirectUri: required("COGNITO_REDIRECT_URI"),
+      // Zitadel-only; Cognito has no project audience.
+      projectId: "",
+    };
+  }
   return {
     issuer: required("ZITADEL_ISSUER").replace(/\/$/, ""),
     clientId: required("ZITADEL_CLIENT_ID"),
@@ -91,6 +115,7 @@ export function getOidcConfig(): ConsoleOidcConfig {
  * every login, so it is a value to change deliberately.
  */
 export function scopesFor(config: ConsoleOidcConfig): string {
+  if (config.provider === "cognito") return "openid email profile";
   const scopes = [
     "openid",
     "profile",
@@ -108,7 +133,11 @@ export function buildAuthorizationUrl(
   config: ConsoleOidcConfig,
   params: { state: string; nonce: string },
 ): string {
-  const url = new URL(`${config.issuer}/oauth/v2/authorize`);
+  const url = new URL(
+    config.provider === "cognito"
+      ? `${config.cognitoDomain}/oauth2/authorize`
+      : `${config.issuer}/oauth/v2/authorize`,
+  );
   url.searchParams.set("client_id", config.clientId);
   url.searchParams.set("redirect_uri", config.redirectUri);
   url.searchParams.set("response_type", "code");
@@ -116,6 +145,12 @@ export function buildAuthorizationUrl(
   url.searchParams.set("state", params.state);
   url.searchParams.set("nonce", params.nonce);
   return url.toString();
+}
+
+function tokenEndpoint(config: ConsoleOidcConfig): string {
+  return config.provider === "cognito"
+    ? `${config.cognitoDomain}/oauth2/token`
+    : `${config.issuer}/oauth/v2/token`;
 }
 
 export interface TokenResponse {
@@ -140,7 +175,7 @@ export async function exchangeCode(
     `${encodeURIComponent(config.clientId)}:${encodeURIComponent(config.clientSecret)}`,
   ).toString("base64");
 
-  const res = await fetch(`${config.issuer}/oauth/v2/token`, {
+  const res = await fetch(tokenEndpoint(config), {
     method: "POST",
     headers: {
       "content-type": "application/x-www-form-urlencoded",
@@ -199,7 +234,7 @@ export async function refreshAccessToken(
 
   let res: Response;
   try {
-    res = await fetch(`${config.issuer}/oauth/v2/token`, {
+    res = await fetch(tokenEndpoint(config), {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
@@ -229,6 +264,43 @@ export async function refreshAccessToken(
     return null;
   }
   return (await res.json()) as TokenResponse;
+}
+
+/**
+ * Revoke a Cognito refresh token at sign-out. Best-effort: sign-out must
+ * succeed locally whatever Cognito says.
+ */
+export async function revokeRefreshToken(
+  config: ConsoleOidcConfig,
+  refreshToken: string,
+): Promise<void> {
+  const basic = Buffer.from(
+    `${encodeURIComponent(config.clientId)}:${encodeURIComponent(config.clientSecret)}`,
+  ).toString("base64");
+  try {
+    await fetch(`${config.cognitoDomain}/oauth2/revoke`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        authorization: `Basic ${basic}`,
+      },
+      body: new URLSearchParams({ token: refreshToken }),
+      cache: "no-store",
+    });
+  } catch (err) {
+    console.error("[auth] refresh token revocation failed", err);
+  }
+}
+
+/** Cognito's hosted sign-out; it ends the managed-login session too. */
+export function cognitoLogoutUrl(
+  config: ConsoleOidcConfig,
+  origin: string,
+): string {
+  const url = new URL(`${config.cognitoDomain}/logout`);
+  url.searchParams.set("client_id", config.clientId);
+  url.searchParams.set("logout_uri", `${origin}/login`);
+  return url.toString();
 }
 
 /**

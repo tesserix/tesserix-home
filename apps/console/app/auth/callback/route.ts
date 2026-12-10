@@ -7,6 +7,8 @@ import {
   sessionCookieName,
   sessionCookieOptions,
   verifyIdToken,
+  verifyCognitoAccessToken,
+  verifyCognitoIdToken,
   capabilitiesFor,
   isPlatformOperator,
 } from "@tesserix/platform-auth";
@@ -222,41 +224,64 @@ export async function GET(request: NextRequest): Promise<Response> {
   const expectedNonce = request.cookies.get(NONCE_COOKIE)?.value;
   if (!expectedNonce) return failure("missing_nonce");
 
-  // VERIFY, never decode. The token carries the roles that decide whether this
-  // operator may rotate live payment keys or move money; that has to be
-  // cryptographically attributable to Zitadel, not merely well-formed.
-  let identity;
-  try {
-    identity = await verifyIdToken(
-      idToken,
-      {
-        issuer: config.issuer,
-        clientId: config.clientId,
-        internalOrgId: config.internalOrgId,
-      },
-      expectedNonce,
-    );
-  } catch (err) {
-    console.error("[auth/callback] id_token verification failed", err);
-    return failure("invalid_id_token");
-  }
+  let identity: {
+    sub: string;
+    email: string;
+    name?: string;
+    orgId?: string;
+    roles: readonly string[];
+  };
+  if (config.provider === "cognito") {
+    // Cognito is the door (invite-only pool), so the Zitadel org check and the
+    // email allowlist do not apply. Capabilities come ONLY from the verified
+    // access token; the ID token says who signed in. A user holding none still
+    // gets a session, and the console's gates deny every surface.
+    const cognito = { issuer: config.issuer, clientId: config.clientId };
+    try {
+      const verified = await verifyCognitoIdToken(idToken, cognito, expectedNonce);
+      if (!tokens.access_token) throw new Error("no access token");
+      const granted = await verifyCognitoAccessToken(tokens.access_token, cognito);
+      identity = { ...verified, roles: granted };
+    } catch (err) {
+      console.error("[auth/callback] cognito token verification failed", err);
+      return failure("invalid_id_token");
+    }
+  } else {
+    // VERIFY, never decode. The token carries the roles that decide whether this
+    // operator may rotate live payment keys or move money; that has to be
+    // cryptographically attributable to Zitadel, not merely well-formed.
+    try {
+      identity = await verifyIdToken(
+        idToken,
+        {
+          issuer: config.issuer,
+          clientId: config.clientId,
+          internalOrgId: config.internalOrgId,
+        },
+        expectedNonce,
+      );
+    } catch (err) {
+      console.error("[auth/callback] id_token verification failed", err);
+      return failure("invalid_id_token");
+    }
 
-  // The allowlist decides, and the org check still gates it: `email` in the
-  // token is not proven verified, so the internal tenant stays the trust
-  // anchor and an allowlisted address alone is not a way in from another org.
-  const inInternalOrg =
-    !config.internalOrgId || identity.orgId === config.internalOrgId;
-  const admitted = inInternalOrg && isPlatformOperator(identity.email);
-  if (!admitted) {
-    // Authenticated, but not an internal operator — no roles on the Platform
-    // Console project, or a member of another organization. 403 rather than
-    // 401: signing in again would produce the same result.
-    console.warn("[auth/callback] refused a non-internal identity", {
-      sub: identity.sub,
-      orgId: identity.orgId,
-      roleCount: identity.roles.length,
-    });
-    return failure("not_internal", 403);
+    // The allowlist decides, and the org check still gates it: `email` in the
+    // token is not proven verified, so the internal tenant stays the trust
+    // anchor and an allowlisted address alone is not a way in from another org.
+    const inInternalOrg =
+      !config.internalOrgId || identity.orgId === config.internalOrgId;
+    const admitted = inInternalOrg && isPlatformOperator(identity.email);
+    if (!admitted) {
+      // Authenticated, but not an internal operator — no roles on the Platform
+      // Console project, or a member of another organization. 403 rather than
+      // 401: signing in again would produce the same result.
+      console.warn("[auth/callback] refused a non-internal identity", {
+        sub: identity.sub,
+        orgId: identity.orgId,
+        roleCount: identity.roles.length,
+      });
+      return failure("not_internal", 403);
+    }
   }
 
   // Minted once, held in a variable, and used twice: as the session's `sid`

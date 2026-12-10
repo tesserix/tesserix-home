@@ -7,7 +7,13 @@ import {
 } from "@tesserix/platform-auth";
 import { checkOperatorCapability } from "@/lib/auth/operator";
 import { withDeadline } from "@/lib/auth/deadline";
-import { deleteTokens } from "@/lib/auth/operator-token-store";
+import { deleteTokens, readTokens } from "@/lib/auth/operator-token-store";
+import {
+  cognitoLogoutUrl,
+  getOidcConfig,
+  identityProvider,
+  revokeRefreshToken,
+} from "@/lib/auth/oidc";
 import { publicOrigin } from "@/lib/public-origin";
 
 /**
@@ -111,6 +117,31 @@ async function signOut(request: NextRequest): Promise<NextResponse> {
   // shipped, or minted by `apps/web` (which shares the `tx_session` cookie),
   // carries no `sid` at all. That is not an error: there is simply no row to
   // delete, and `deleteTokens` is never called.
+  // Cognito only: the refresh token is revoked and the hosted session ended.
+  // Both are best-effort and must come before the row is deleted.
+  let cognitoDestination: string | null = null;
+  if (identityProvider() === "cognito") {
+    try {
+      const config = getOidcConfig();
+      if (session?.sid) {
+        const row = await withDeadline(
+          readTokens(session.sid),
+          DELETE_TOKENS_DEADLINE_MS,
+          "operator token store read timed out",
+        );
+        if (row?.refreshToken) {
+          await withDeadline(
+            revokeRefreshToken(config, row.refreshToken),
+            DELETE_TOKENS_DEADLINE_MS,
+            "refresh token revocation timed out",
+          );
+        }
+      }
+      cognitoDestination = cognitoLogoutUrl(config, publicOrigin(request));
+    } catch (err) {
+      console.error("[auth/logout] cognito sign-out preparation failed", err);
+    }
+  }
   if (session?.sid) {
     try {
       await withDeadline(
@@ -132,7 +163,11 @@ async function signOut(request: NextRequest): Promise<NextResponse> {
     }
   }
 
-  const destination = idpLogoutUrl() ?? `${publicOrigin(request)}/auth/login`;
+  const destination =
+    cognitoDestination ??
+    (identityProvider() === "cognito"
+      ? `${publicOrigin(request)}/login`
+      : (idpLogoutUrl() ?? `${publicOrigin(request)}/auth/login`));
   const response = NextResponse.redirect(destination);
   // Expire the cookie on the response that redirects, so the local session
   // ends even when the destination is Zitadel and Zitadel refuses us.
