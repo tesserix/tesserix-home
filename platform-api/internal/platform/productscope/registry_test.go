@@ -115,3 +115,23 @@ func TestARepeatedProductIsRefusedAtBoot(t *testing.T) {
 		t.Fatal("a repeated product slug was accepted")
 	}
 }
+
+func TestWithSubjectsAddsScopeAndRefusesAClaimedSubject(t *testing.T) {
+	reg, _ := productscope.LoadRegistry(env(map[string]string{
+		"PRODUCT_SCOPE_PRODUCTS":         "mark8ly",
+		"PRODUCT_SCOPE_MARK8LY_SUBJECTS": "sub-123",
+	}))
+	if !reg.HasProduct("mark8ly") || reg.HasProduct("nope") {
+		t.Fatal("HasProduct wrong")
+	}
+	merged, err := reg.WithSubjects(map[string]string{"iam:x": "mark8ly"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slug, ok := merged.ProductFor("iam:x"); !ok || slug != "mark8ly" {
+		t.Errorf("ProductFor(iam:x) = %q, %v", slug, ok)
+	}
+	if _, err := reg.WithSubjects(map[string]string{"sub-123": "mark8ly"}); !errors.Is(err, productscope.ErrAmbiguousSubject) {
+		t.Errorf("claimed subject: %v", err)
+	}
+}

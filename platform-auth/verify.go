@@ -170,6 +170,9 @@ type Verifier struct {
 	// cognito, when set, verifies tokens whose unverified `iss` is its issuer.
 	// Every other issuer goes to parser, which may be nil (Cognito-only).
 	cognito *CognitoParser
+
+	// iam, when set, identifies callers by IAM role (see iam.go).
+	iam *IAMRegistry
 }
 
 // Option configures a Verifier at construction.

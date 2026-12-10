@@ -263,6 +263,13 @@ export const CAPABILITIES = [
    * operator holding `billing` keeps reading it exactly as before.
    */
   "read-entitlements",
+
+  /**
+   * Submit marketing-site leads (Plan 4). Held by the marketing site's
+   * intake Lambda, an IAM service principal, never an operator. Machine-only
+   * and separate from `crm` so a form handler cannot read the CRM.
+   */
+  "site-intake",
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -321,6 +328,7 @@ export const MACHINE_CAPABILITIES = [
   "product-support",
   "read-announcements",
   "read-entitlements",
+  "site-intake",
 ] as const satisfies readonly Capability[];
 
 function isCapability(value: string): value is Capability {

@@ -97,6 +97,16 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
+	if cfg.Auth.IAM != nil {
+		if verifier == nil {
+			return errors.New("IAM_PRINCIPALS requires authentication to be enabled")
+		}
+		if err := verifier.SetIAM(cfg.Auth.IAM); err != nil {
+			return err
+		}
+		log.Info("IAM caller identity enabled")
+	}
+
 	if verifier == nil {
 		// Loud on purpose. This is legitimate only while the service composes
 		// no modules; the router refuses to register one without a verifier, so

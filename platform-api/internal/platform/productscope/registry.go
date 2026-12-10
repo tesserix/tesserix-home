@@ -146,3 +146,32 @@ func splitSubjects(raw string) []string {
 	}
 	return out
 }
+
+// HasProduct reports whether any subject is scoped to slug, i.e. the product
+// was declared in PRODUCT_SCOPE_PRODUCTS.
+func (r *Registry) HasProduct(slug string) bool {
+	if r != nil {
+		for _, s := range r.bySubject {
+			if s == slug {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// WithSubjects returns a copy that also scopes the given subjects. A subject
+// already claimed is refused, as at load time.
+func (r *Registry) WithSubjects(extra map[string]string) (*Registry, error) {
+	merged := make(map[string]string, len(r.bySubject)+len(extra))
+	for k, v := range r.bySubject {
+		merged[k] = v
+	}
+	for subject, slug := range extra {
+		if existing, claimed := merged[subject]; claimed {
+			return nil, fmt.Errorf("%w: %q is claimed by both %q and %q", ErrAmbiguousSubject, subject, existing, slug)
+		}
+		merged[subject] = slug
+	}
+	return NewRegistry(merged), nil
+}

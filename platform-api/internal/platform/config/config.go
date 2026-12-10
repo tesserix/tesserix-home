@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	authcore "github.com/tesserix/tesserix-home/platform-auth"
+
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/federation"
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/productscope"
 )
@@ -52,6 +54,10 @@ type Auth struct {
 	// set, the Zitadel variables are no longer required.
 	CognitoIssuer   string
 	CognitoClientID string
+
+	// IAM, when non-nil (IAM_PRINCIPALS set), identifies callers by IAM role
+	// instead of a bearer token. Nil keeps today's bearer path exactly.
+	IAM *authcore.IAMRegistry
 }
 
 // Database describes the connection to tesserix-postgres.
@@ -202,6 +208,20 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.ProductScope = scope
+
+	if raw := strings.TrimSpace(os.Getenv("IAM_PRINCIPALS")); raw != "" {
+		iam, err := authcore.ParseIAMPrincipals(raw, scope.HasProduct)
+		if err != nil {
+			return Config{}, err
+		}
+		iam.OperatorTokenHeader = env("OPERATOR_TOKEN_HEADER", authcore.DefaultOperatorTokenHeader)
+		// IAM service roles are scoped to their product the same way machine
+		// subjects are, so the modules' ProductFor(principal.Subject) just works.
+		if cfg.ProductScope, err = scope.WithSubjects(iam.ProductSubjects()); err != nil {
+			return Config{}, fmt.Errorf("IAM_PRINCIPALS: %w", err)
+		}
+		cfg.Auth.IAM = iam
+	}
 
 	return cfg, nil
 }
