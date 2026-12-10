@@ -1,8 +1,8 @@
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CapabilityError, getCurrentSession, toCapabilities } from "@tesserix/platform-auth";
 import { capabilityForPath } from "@tesserix/console-core";
-import { checkOperatorCapabilityLive } from "@/lib/auth/operator";
+import { checkOperatorCapabilityLive, SessionEndedError } from "@/lib/auth/operator";
 import { recordDeniedAttempt } from "@/lib/db/denied-attempts";
 import { CONSOLE_PATHNAME_HEADER } from "@/lib/auth/console-pathname";
 import { ConsoleSidebar } from "@/components/nav/sidebar";
@@ -82,6 +82,9 @@ export default async function ConsoleLayout({
     try {
       await checkOperatorCapabilityLive(session, required);
     } catch (cause) {
+      // Cognito ended the session: clear it (and the managed-login session)
+      // and land on sign-in, rather than 404 on a cookie that is still valid.
+      if (cause instanceof SessionEndedError) redirect("/auth/logout");
       if (cause instanceof CapabilityError) {
         // Recorded BEFORE notFound(), because notFound() throws to unwind the
         // render — anything after it never runs. Awaited rather than fired and

@@ -51,6 +51,8 @@ const state = vi.hoisted(() => ({
   roles: ["crm"] as string[] | null,
   rolesCalls: 0,
   configThrows: false,
+  /** Set to make the refresh refused the way Cognito refuses a disabled user. */
+  refreshRefused: false,
   saved: [] as OperatorTokensInput[],
 }));
 
@@ -70,7 +72,8 @@ vi.mock("@tesserix/platform-auth", async (importOriginal) => {
   };
 });
 
-vi.mock("./oidc", () => ({
+vi.mock("./oidc", async (importOriginal) => ({
+  RefreshRefusedError: (await importOriginal<typeof import("./oidc")>()).RefreshRefusedError,
   getOidcConfig: () => {
     if (state.configThrows) throw new Error("not configured");
     return {
@@ -82,6 +85,10 @@ vi.mock("./oidc", () => ({
   },
   refreshAccessToken: async () => {
     state.refreshCalls += 1;
+    if (state.refreshRefused) {
+      const { RefreshRefusedError } = await import("./oidc");
+      throw new RefreshRefusedError();
+    }
     return {
       access_token: `renewed-${state.refreshCalls}`,
       refresh_token: `rotated-${state.refreshCalls}`,
@@ -200,6 +207,7 @@ beforeEach(() => {
   state.rolesCalls = 0;
   state.roles = ["crm"];
   state.configThrows = false;
+  state.refreshRefused = false;
   state.saved = [];
   txChain = Promise.resolve();
 });
@@ -397,5 +405,29 @@ describe("what happens when the answer cannot be had", () => {
       reason: "revalidation-failed",
     });
     expect(state.refreshCalls).toBe(0);
+  });
+});
+
+describe("a refused refresh (Cognito: expired, revoked, user disabled)", () => {
+  it("ends the session: no store answer, no fallback, nothing written", async () => {
+    seedRow({ capabilities: ["read", "crm"], capabilitiesCheckedAt: null });
+    state.refreshRefused = true;
+
+    expect(await resolveLiveCapabilities(SESSION)).toEqual({ source: "ended" });
+    expect(state.refreshCalls).toBe(1);
+    expect(state.saved).toHaveLength(0);
+  });
+
+  it("refuses the next gated request even though the cookie still holds the capability", async () => {
+    // A disabled staff member: the real gate over the real resolver. The cookie
+    // says crm; there is no fallback to it, and the error is the one the
+    // console layout turns into sign-out then sign-in.
+    const { checkOperatorCapabilityLive, SessionEndedError } = await import("./operator");
+    seedRow({ capabilities: ["read", "crm"], capabilitiesCheckedAt: null });
+    state.refreshRefused = true;
+
+    await expect(
+      checkOperatorCapabilityLive({ ...SESSION, roles: ["read", "crm"] }, "crm", "zitadel"),
+    ).rejects.toThrow(SessionEndedError);
   });
 });

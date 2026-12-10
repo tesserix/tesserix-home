@@ -47,6 +47,11 @@ type Auth struct {
 	// ConsoleClientID identifies which tokens belong to a human. Optional and
 	// NOT in the required list below — see auth.Config.ConsoleClientID.
 	ConsoleClientID string
+	// CognitoIssuer and CognitoClientID add the Cognito staff pool as a second
+	// issuer (COGNITO_ISSUER, COGNITO_CONSOLE_CLIENT_ID); set together. When
+	// set, the Zitadel variables are no longer required.
+	CognitoIssuer   string
+	CognitoClientID string
 }
 
 // Database describes the connection to tesserix-postgres.
@@ -138,6 +143,8 @@ func Load() (Config, error) {
 			// so a deployment missing it must degrade, not refuse to start.
 			// auth.NewVerifierFromConfig warns when it is unset.
 			ConsoleClientID: env("ZITADEL_CONSOLE_CLIENT_ID", ""),
+			CognitoIssuer:   env("COGNITO_ISSUER", ""),
+			CognitoClientID: env("COGNITO_CONSOLE_CLIENT_ID", ""),
 		},
 		Database: database(),
 	}
@@ -163,11 +170,20 @@ func Load() (Config, error) {
 	// this function's doc comment promises not to do.
 	var missing []string
 	if cfg.Auth.Enabled {
-		if cfg.Auth.Issuer == "" {
-			missing = append(missing, "ZITADEL_ISSUER")
+		cognito := cfg.Auth.CognitoIssuer != "" || cfg.Auth.CognitoClientID != ""
+		if cfg.Auth.CognitoIssuer == "" && cognito {
+			missing = append(missing, "COGNITO_ISSUER")
 		}
-		if cfg.Auth.ProjectID == "" {
-			missing = append(missing, "ZITADEL_PROJECT_ID")
+		if cfg.Auth.CognitoClientID == "" && cognito {
+			missing = append(missing, "COGNITO_CONSOLE_CLIENT_ID")
+		}
+		if !cognito {
+			if cfg.Auth.Issuer == "" {
+				missing = append(missing, "ZITADEL_ISSUER")
+			}
+			if cfg.Auth.ProjectID == "" {
+				missing = append(missing, "ZITADEL_PROJECT_ID")
+			}
 		}
 	}
 	missing = append(missing, cfg.Database.missing()...)

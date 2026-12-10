@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CAPABILITIES, type SessionClaims } from "@tesserix/platform-auth";
 
 // What this file is about: the session cookie the callback hands the browser.
@@ -58,6 +58,8 @@ const state = vi.hoisted(() => ({
   saveTokensShouldThrow: false,
   /** Swap in a never-resolving implementation to test the deadline path. */
   saveTokensShouldHang: false,
+  cognitoCapabilities: ["read", "crm"] as readonly string[],
+  cognitoRejects: false,
   /** The verified identity the id_token is pretended to carry. */
   identity: {
     sub: "operator-1",
@@ -125,6 +127,11 @@ vi.mock("@tesserix/platform-auth", async (importOriginal) => {
   return {
     ...actual,
     verifyIdToken: async () => state.identity,
+    verifyCognitoIdToken: async () => {
+      if (state.cognitoRejects) throw new Error("bad token");
+      return { sub: "staff-1", email: "new.staff@tesserix.app" };
+    },
+    verifyCognitoAccessToken: async () => state.cognitoCapabilities,
     signSession: async (claims: SessionClaims) => {
       state.claims = claims;
       return state.sessionValue;
@@ -180,6 +187,8 @@ beforeEach(() => {
   state.saveTokensCalls = [];
   state.saveTokensShouldThrow = false;
   state.saveTokensShouldHang = false;
+  state.cognitoCapabilities = ["read", "crm"];
+  state.cognitoRejects = false;
   state.exchangeCodeResponse = {
     id_token: "id-token",
     access_token: "A".repeat(1200),
@@ -517,5 +526,84 @@ describe("the platform operators the console is for", () => {
     expect(state.claims).toBeNull();
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual({ error: "not_internal" });
+  });
+});
+
+describe("IDENTITY_PROVIDER=cognito", () => {
+  beforeEach(() => {
+    vi.stubEnv("IDENTITY_PROVIDER", "cognito");
+    vi.stubEnv("COGNITO_ISSUER", "https://cognito-idp.ap-south-1.amazonaws.com/pool");
+    vi.stubEnv("COGNITO_DOMAIN", "https://staff.auth.ap-south-1.amazoncognito.com");
+    vi.stubEnv("COGNITO_CLIENT_ID", "cid");
+    vi.stubEnv("COGNITO_CLIENT_SECRET", "csecret");
+    vi.stubEnv("COGNITO_REDIRECT_URI", "https://console.tesserix.app/auth/callback");
+    // Un-mock getOidcConfig for this block so the real Cognito config is read.
+    vi.doMock("@/lib/auth/oidc", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("@/lib/auth/oidc")>()),
+      exchangeCode: async () => state.exchangeCodeResponse,
+    }));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.doUnmock("@/lib/auth/oidc");
+  });
+
+  it("mints a session whose roles are the verified access token's capabilities", async () => {
+    const res = await runCallback();
+
+    expect(res.status).toBe(307);
+    expect(state.claims).toMatchObject({ sub: "staff-1", email: "new.staff@tesserix.app" });
+    expect(state.claims?.roles).toEqual(["read", "crm"]);
+    expect(state.saveTokensCalls).toHaveLength(1);
+  });
+
+  it("refuses a user without read: no session cookie, no tokens saved", async () => {
+    state.cognitoCapabilities = ["crm"];
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const res = await runCallback();
+
+    expect(res.status).toBe(403);
+    const body = await res.text();
+    expect(body).toContain("does not have access");
+    // Through Cognito /logout, so the managed-login session does not sign them
+    // straight back in to the same refusal.
+    const logout =
+      "https://staff.auth.ap-south-1.amazoncognito.com/logout?client_id=cid&amp;logout_uri=https%3A%2F%2Fconsole.tesserix.app%2Flogin";
+    expect(body).toContain(`url=${logout}`);
+    expect(body).toContain(`href="${logout}"`);
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(state.claims).toBeNull();
+    expect(state.saveTokensCalls).toHaveLength(0);
+  });
+
+  it("refuses a user with no capabilities at all", async () => {
+    state.cognitoCapabilities = [];
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const res = await runCallback();
+
+    expect(res.status).toBe(403);
+    expect(state.claims).toBeNull();
+  });
+
+  it("refuses a token that fails verification", async () => {
+    state.cognitoRejects = true;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await runCallback();
+
+    expect(res.status).toBe(401);
+    expect(state.claims).toBeNull();
+  });
+
+  it("refuses when the exchange returned no access token", async () => {
+    state.exchangeCodeResponse = { id_token: "id-token" };
+
+    const res = await runCallback();
+
+    expect(res.status).toBe(401);
+    await expect(res.json()).resolves.toEqual({ error: "no_access_token" });
+    expect(state.claims).toBeNull();
   });
 });

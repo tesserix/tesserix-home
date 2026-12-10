@@ -59,6 +59,8 @@ describe("the page decodes before it fetches", () => {
     vi.doMock("@tesserix/platform-auth", () => ({
       getCurrentSession: async () => null,
       hasCapability: () => false,
+      // operator.ts subclasses it at import.
+      CapabilityError: class extends Error {},
     }));
 
     const { default: EmailTemplatePage } = await import("./page");

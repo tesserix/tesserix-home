@@ -1,26 +1,41 @@
-import { isPlatformOperator } from "@tesserix/platform-auth";
+import {
+  CONSOLE_ENTRY_CAPABILITY,
+  hasCapability,
+  isPlatformOperator,
+} from "@tesserix/platform-auth";
 
 /**
- * Is this session an internal operator's?
+ * Do this deployment's gates enforce capabilities?
  *
- * Under `zitadel` the allowlist in `operators.ts` is the whole gate: it admits
- * on email alone, and a role grant is neither necessary nor sufficient. Before
- * cutover sessions carry no roles at all, so `google` accepts them unchanged
- * rather than locking every operator out on deploy.
+ * True under `AUTH_PROVIDER=zitadel` and, on its own, under
+ * `IDENTITY_PROVIDER=cognito`. Before cutover sessions carry no roles at all,
+ * so `google` accepts them unchanged rather than locking every operator out on
+ * deploy.
  */
 export function requiresCapability(
   provider: string | undefined = process.env.AUTH_PROVIDER,
 ): boolean {
-  return provider === "zitadel";
+  // Cognito forces enforcement on its own: without this, an unset or odd
+  // AUTH_PROVIDER would make every gate a no-op and admit a user with no
+  // capabilities.
+  return provider === "zitadel" || process.env.IDENTITY_PROVIDER === "cognito";
 }
 
-/** `roles` is accepted and ignored — the allowlist decides, grants do not. */
+/**
+ * May this session enter the console? Under Zitadel the email allowlist decides
+ * and `roles` is ignored. Under Cognito the pool is the door and the `read`
+ * capability in `roles` is the entry.
+ */
 export function isInternal(
   roles: readonly string[] | undefined,
   provider: string | undefined = process.env.AUTH_PROVIDER,
   email?: string | null,
 ): boolean {
   if (!requiresCapability(provider)) return true;
+  // Cognito's invite-only pool is the door, not the Zitadel email allowlist:
+  // entry is the `read` capability its access token grants. No capabilities,
+  // no entry.
+  if (process.env.IDENTITY_PROVIDER === "cognito") return hasCapability(roles, CONSOLE_ENTRY_CAPABILITY);
   return isPlatformOperator(email);
 }
 

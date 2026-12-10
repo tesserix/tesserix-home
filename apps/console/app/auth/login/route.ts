@@ -8,9 +8,9 @@ import {
   safeReturnPath,
 } from "@/lib/auth/oidc";
 
-// GET /auth/login — start the console's own OIDC flow against Zitadel.
+// GET /auth/login — start the console's own OIDC flow (Zitadel, or Cognito managed login).
 //
-// Reached only when AUTH_PROVIDER=zitadel; under the legacy provider the
+// Reached only when AUTH_PROVIDER=zitadel or IDENTITY_PROVIDER=cognito; under the legacy provider the
 // middleware still bounces to apps/web and never routes here.
 
 export const runtime = "nodejs";

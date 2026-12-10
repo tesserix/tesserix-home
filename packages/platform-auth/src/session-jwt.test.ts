@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { EncryptJWT } from "jose";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { measureSessionCookie } from "./session-cookie-size";
-import { signSession, verifySession } from "./session-jwt";
+import { sessionCookieOptions, signSession, verifySession } from "./session-jwt";
 
 beforeAll(() => {
   process.env.SESSION_ENCRYPT_KEY = "test-session-key-please-change-32b";
@@ -276,5 +276,32 @@ describe("sid", () => {
     expect(measurement.exceedsLimit).toBe(false);
     expect(measurement.nearLimit).toBe(false);
     expect(measurement.headroom).toBeGreaterThan(2900);
+  });
+});
+
+describe("session lifetime", () => {
+  const lifetime = async () => {
+    const session = await verifySession(await signSession({ sub: "u", email: "u@tesserix.com" }));
+    return session!.exp - session!.iat;
+  };
+
+  it("is 7 days for the cookie and the token under Zitadel", async () => {
+    vi.stubEnv("IDENTITY_PROVIDER", "");
+    try {
+      expect(sessionCookieOptions().maxAge).toBe(7 * 24 * 3600);
+      expect(await lifetime()).toBe(7 * 24 * 3600);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("is capped at Cognito's 12 h refresh-token lifetime under Cognito", async () => {
+    vi.stubEnv("IDENTITY_PROVIDER", "cognito");
+    try {
+      expect(sessionCookieOptions().maxAge).toBe(12 * 3600);
+      expect(await lifetime()).toBe(12 * 3600);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

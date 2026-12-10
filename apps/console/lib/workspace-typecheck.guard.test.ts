@@ -75,6 +75,13 @@ function readWorkspacePatterns(yamlText: string): string[] {
 
 /** Every directory the pattern matches that actually holds a package.json. */
 function expandPackagePattern(pattern: string): string[] {
+  // A literal path entry (e.g. "infra/aws") names one package directly.
+  if (/^[\w.\-/]+$/.test(pattern)) {
+    if (!existsSync(join(REPO_ROOT, pattern, "package.json"))) {
+      throw new Error(`pnpm-workspace.yaml: pattern "${pattern}" has no package.json`);
+    }
+    return [pattern];
+  }
   const parent = pattern.match(/^([\w.\-/]+)\/\*$/)?.[1];
   if (!parent) {
     // Fail loudly rather than skip: an unsupported pattern would otherwise

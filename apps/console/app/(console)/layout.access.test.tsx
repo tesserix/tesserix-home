@@ -22,7 +22,13 @@ vi.mock("next/headers", () => ({
 const notFound = vi.fn(() => {
   throw new Error("NEXT_NOT_FOUND");
 });
-vi.mock("next/navigation", () => ({ notFound: () => notFound() }));
+const redirect = vi.fn((to: string) => {
+  throw new Error(`NEXT_REDIRECT:${to}`);
+});
+vi.mock("next/navigation", () => ({
+  notFound: () => notFound(),
+  redirect: (to: string) => redirect(to),
+}));
 
 const recordDeniedAttempt = vi.fn();
 vi.mock("@/lib/db/denied-attempts", () => ({
@@ -30,7 +36,8 @@ vi.mock("@/lib/db/denied-attempts", () => ({
 }));
 
 const checkOperatorCapabilityLive = vi.fn();
-vi.mock("@/lib/auth/operator", () => ({
+vi.mock("@/lib/auth/operator", async (importOriginal) => ({
+  SessionEndedError: (await importOriginal<typeof import("@/lib/auth/operator")>()).SessionEndedError,
   checkOperatorCapabilityLive: (...args: unknown[]) => checkOperatorCapabilityLive(...args),
 }));
 
@@ -107,6 +114,16 @@ describe("the console access gate", () => {
     checkOperatorCapabilityLive.mockRejectedValue(new Error("the store is down"));
 
     await expect(renderAt(consolePath("platform.crm"))).rejects.toThrow("the store is down");
+    expect(notFound).not.toHaveBeenCalled();
+  });
+
+  // Cognito refused the refresh (user disabled, refresh token expired or
+  // revoked): sign out and back in, never a 404 on a still-valid cookie.
+  it("sends an ended session to sign out, which lands on sign-in", async () => {
+    const { SessionEndedError } = await import("@/lib/auth/operator");
+    checkOperatorCapabilityLive.mockRejectedValue(new SessionEndedError("crm"));
+
+    await expect(renderAt(consolePath("platform.crm"))).rejects.toThrow("NEXT_REDIRECT:/auth/logout");
     expect(notFound).not.toHaveBeenCalled();
   });
 

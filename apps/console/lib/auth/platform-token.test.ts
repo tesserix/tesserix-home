@@ -67,7 +67,8 @@ vi.mock("@tesserix/platform-auth", () => ({
   getCurrentSession: async () => state.session,
 }));
 
-vi.mock("./oidc", () => ({
+vi.mock("./oidc", async (importOriginal) => ({
+  RefreshRefusedError: (await importOriginal<typeof import("./oidc")>()).RefreshRefusedError,
   getOidcConfig: () => {
     if (state.configThrows) throw new Error("not configured");
     return { issuer: "https://auth.test", clientId: "c", clientSecret: "s" };

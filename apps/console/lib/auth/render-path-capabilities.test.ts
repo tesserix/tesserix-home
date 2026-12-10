@@ -100,17 +100,12 @@ describe("the verb gate is live everywhere it decides a mutation", () => {
     },
   );
 
-  it("logout is the one exception, and stays synchronous on purpose", () => {
-    // Signing out must not depend on the database or on Zitadel, and revoking
-    // `read` must not strand an operator with a cookie they cannot clear. The
-    // reasoning is written out at the call site.
+  it("logout is the one exception: it takes no capability gate at all", () => {
+    // Destroying one's own session needs no grant, and gating it would strand a
+    // session without `read` with a cookie it cannot clear. The reasoning is
+    // written out at the call site.
     const text = source("app/auth/logout/route.ts");
-    expect(text).toContain('checkOperatorCapability(session, "read")');
-    // The exception is written down, not merely present: a reader who finds
-    // the odd one out must find the reason beside it rather than assume it was
-    // missed. (The name appears in that comment, so the assertion is on the
-    // CALL, not on the string.)
-    expect(text).not.toContain("await checkOperatorCapabilityLive(");
-    expect(text).toContain("DELIBERATELY");
+    expect(text).not.toContain("checkOperatorCapability");
+    expect(text).toContain("needs a session and nothing else");
   });
 });

@@ -37,7 +37,7 @@ vi.mock("./platform-token", () => ({
   },
 }));
 
-const { checkOperatorCapabilityLive, checkOperatorCapability } = await import(
+const { checkOperatorCapabilityLive, checkOperatorCapability, SessionEndedError } = await import(
   "./operator"
 );
 
@@ -214,5 +214,20 @@ describe("the synchronous gate is unchanged", () => {
       checkOperatorCapability({ roles: ["respond"] }, "respond", "zitadel"),
     ).not.toThrow();
     expect(state.calls).toEqual([]);
+  });
+});
+
+describe("an ended session (Cognito refused the refresh)", () => {
+  it("is refused with SessionEndedError and never falls back to the cookie", async () => {
+    state.resolution = { source: "ended" };
+
+    const attempt = checkOperatorCapabilityLive(
+      { ...SESSION, roles: ["read", "crm"] },
+      "crm",
+      "zitadel",
+    );
+    await expect(attempt).rejects.toThrow(SessionEndedError);
+    await expect(attempt).rejects.toThrow(CapabilityError);
+    expect(warn).not.toHaveBeenCalled();
   });
 });

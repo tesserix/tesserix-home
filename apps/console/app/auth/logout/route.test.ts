@@ -6,9 +6,13 @@ vi.mock("@tesserix/platform-auth", async (importOriginal) => ({
   getCurrentSession: vi.fn(),
 }));
 
-const { deleteTokensMock } = vi.hoisted(() => ({ deleteTokensMock: vi.fn() }));
+const { deleteTokensMock, readTokensMock } = vi.hoisted(() => ({
+  deleteTokensMock: vi.fn(),
+  readTokensMock: vi.fn(),
+}));
 vi.mock("@/lib/auth/operator-token-store", () => ({
   deleteTokens: deleteTokensMock,
+  readTokens: readTokensMock,
 }));
 
 import { getCurrentSession } from "@tesserix/platform-auth";
@@ -96,10 +100,13 @@ describe("GET /auth/logout", () => {
     );
   });
 
-  it("refuses a session without the read capability", async () => {
-    signIn([]);
+  it("signs out a session without the read capability", async () => {
+    // Destroying one's own session needs no grant.
+    signIn([], "sid-0");
     const res = await GET(request());
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(307);
+    expect((res.headers.get("set-cookie") ?? "").toLowerCase()).toContain("max-age=0");
+    expect(deleteTokensMock).toHaveBeenCalledWith("sid-0");
   });
 
   it("refuses a null session", async () => {
@@ -198,4 +205,61 @@ describe("revoking platform API access on sign-out", () => {
     },
     { timeout: 6_000 },
   );
+});
+
+describe("IDENTITY_PROVIDER=cognito", () => {
+  beforeEach(() => {
+    vi.stubEnv("IDENTITY_PROVIDER", "cognito");
+    vi.stubEnv("COGNITO_ISSUER", "https://cognito-idp.ap-south-1.amazonaws.com/pool");
+    vi.stubEnv("COGNITO_DOMAIN", "https://staff.auth.ap-south-1.amazoncognito.com");
+    vi.stubEnv("COGNITO_CLIENT_ID", "cid");
+    vi.stubEnv("COGNITO_CLIENT_SECRET", "csecret");
+    vi.stubEnv("COGNITO_REDIRECT_URI", "https://console.tesserix.app/auth/callback");
+    readTokensMock.mockReset().mockResolvedValue({ refreshToken: "rt-1" });
+  });
+
+  it("clears the session, revokes the refresh token, then ends the hosted session", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    signIn(["read"], "sid-1");
+
+    const res = await GET(request());
+
+    expect(res.headers.get("location")).toBe(
+      "https://staff.auth.ap-south-1.amazoncognito.com/logout?client_id=cid&logout_uri=https%3A%2F%2Fconsole.tesserix.app%2Flogin",
+    );
+    expect((res.headers.get("set-cookie") ?? "").toLowerCase()).toContain("max-age=0");
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://staff.auth.ap-south-1.amazoncognito.com/oauth2/revoke");
+    expect((init.body as URLSearchParams).get("token")).toBe("rt-1");
+    expect(deleteTokensMock).toHaveBeenCalledWith("sid-1");
+    vi.unstubAllGlobals();
+  });
+
+  it("fully signs out a Cognito session with no capabilities", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    signIn([], "sid-3");
+
+    const res = await GET(request());
+
+    expect(res.headers.get("location")).toContain("/logout?client_id=cid");
+    expect((res.headers.get("set-cookie") ?? "").toLowerCase()).toContain("max-age=0");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(deleteTokensMock).toHaveBeenCalledWith("sid-3");
+    vi.unstubAllGlobals();
+  });
+
+  it("still signs out locally when revocation fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    signIn(["read"], "sid-2");
+
+    const res = await GET(request());
+
+    expect(res.status).toBe(307);
+    expect((res.headers.get("set-cookie") ?? "").toLowerCase()).toContain("max-age=0");
+    expect(deleteTokensMock).toHaveBeenCalledWith("sid-2");
+    vi.unstubAllGlobals();
+  });
 });

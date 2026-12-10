@@ -7,8 +7,12 @@ import {
   sessionCookieName,
   sessionCookieOptions,
   verifyIdToken,
+  verifyCognitoAccessToken,
+  verifyCognitoIdToken,
   capabilitiesFor,
   isPlatformOperator,
+  hasCapability,
+  CONSOLE_ENTRY_CAPABILITY,
 } from "@tesserix/platform-auth";
 
 import {
@@ -17,9 +21,11 @@ import {
   retryRefusal,
 } from "@/lib/auth/callback-diagnostics";
 import {
+  cognitoLogoutUrl,
   decodeState,
   exchangeCode,
   getOidcConfig,
+  type ConsoleOidcConfig,
   type TokenResponse,
 } from "@/lib/auth/oidc";
 import {
@@ -81,6 +87,23 @@ function failure(reason: string, status = 401): NextResponse {
   // Deliberately terse to the browser, detailed in the log. The operator does
   // not need to know which check failed; whoever reads the logs does.
   return NextResponse.json({ error: reason }, { status });
+}
+
+/**
+ * A Cognito user without `read`: say so briefly, then end the managed-login
+ * session via Cognito `/logout`. Without that, every retry signs straight back
+ * in to the same silent 403, and there is no console session to sign out of.
+ */
+function cognitoRefusal(config: ConsoleOidcConfig, origin: string): NextResponse {
+  const logout = cognitoLogoutUrl(config, origin).replaceAll("&", "&amp;");
+  const html =
+    `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5;url=${logout}">` +
+    `<title>No console access</title><p>Your account does not have access to the Tesserix console. ` +
+    `Signing you out&hellip; <a href="${logout}">Continue</a></p>`;
+  return new NextResponse(html, {
+    status: 403,
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
 }
 
 export async function GET(request: NextRequest): Promise<Response> {
@@ -222,41 +245,71 @@ export async function GET(request: NextRequest): Promise<Response> {
   const expectedNonce = request.cookies.get(NONCE_COOKIE)?.value;
   if (!expectedNonce) return failure("missing_nonce");
 
-  // VERIFY, never decode. The token carries the roles that decide whether this
-  // operator may rotate live payment keys or move money; that has to be
-  // cryptographically attributable to Zitadel, not merely well-formed.
-  let identity;
-  try {
-    identity = await verifyIdToken(
-      idToken,
-      {
-        issuer: config.issuer,
-        clientId: config.clientId,
-        internalOrgId: config.internalOrgId,
-      },
-      expectedNonce,
-    );
-  } catch (err) {
-    console.error("[auth/callback] id_token verification failed", err);
-    return failure("invalid_id_token");
-  }
+  let identity: {
+    sub: string;
+    email: string;
+    name?: string;
+    orgId?: string;
+    roles: readonly string[];
+  };
+  if (config.provider === "cognito") {
+    // Cognito is the door (invite-only pool), so the Zitadel org check and the
+    // email allowlist do not apply. Capabilities come ONLY from the verified
+    // access token; the ID token says who signed in. A user without the entry
+    // capability gets no session (checked below).
+    const cognito = { issuer: config.issuer, clientId: config.clientId };
+    if (!tokens.access_token) return failure("no_access_token");
+    try {
+      const verified = await verifyCognitoIdToken(idToken, cognito, expectedNonce);
+      const granted = await verifyCognitoAccessToken(tokens.access_token, cognito);
+      identity = { ...verified, roles: granted };
+    } catch (err) {
+      console.error("[auth/callback] cognito token verification failed", err);
+      return failure("invalid_id_token");
+    }
+    // Same refusal as the Zitadel branch: no entry capability, no session.
+    if (!hasCapability(identity.roles, CONSOLE_ENTRY_CAPABILITY)) {
+      console.warn("[auth/callback] refused a Cognito user without read", {
+        sub: identity.sub,
+      });
+      return cognitoRefusal(config, publicOrigin(request));
+    }
+  } else {
+    // VERIFY, never decode. The token carries the roles that decide whether this
+    // operator may rotate live payment keys or move money; that has to be
+    // cryptographically attributable to Zitadel, not merely well-formed.
+    try {
+      identity = await verifyIdToken(
+        idToken,
+        {
+          issuer: config.issuer,
+          clientId: config.clientId,
+          internalOrgId: config.internalOrgId,
+        },
+        expectedNonce,
+      );
+    } catch (err) {
+      console.error("[auth/callback] id_token verification failed", err);
+      return failure("invalid_id_token");
+    }
 
-  // The allowlist decides, and the org check still gates it: `email` in the
-  // token is not proven verified, so the internal tenant stays the trust
-  // anchor and an allowlisted address alone is not a way in from another org.
-  const inInternalOrg =
-    !config.internalOrgId || identity.orgId === config.internalOrgId;
-  const admitted = inInternalOrg && isPlatformOperator(identity.email);
-  if (!admitted) {
-    // Authenticated, but not an internal operator — no roles on the Platform
-    // Console project, or a member of another organization. 403 rather than
-    // 401: signing in again would produce the same result.
-    console.warn("[auth/callback] refused a non-internal identity", {
-      sub: identity.sub,
-      orgId: identity.orgId,
-      roleCount: identity.roles.length,
-    });
-    return failure("not_internal", 403);
+    // The allowlist decides, and the org check still gates it: `email` in the
+    // token is not proven verified, so the internal tenant stays the trust
+    // anchor and an allowlisted address alone is not a way in from another org.
+    const inInternalOrg =
+      !config.internalOrgId || identity.orgId === config.internalOrgId;
+    const admitted = inInternalOrg && isPlatformOperator(identity.email);
+    if (!admitted) {
+      // Authenticated, but not an internal operator — no roles on the Platform
+      // Console project, or a member of another organization. 403 rather than
+      // 401: signing in again would produce the same result.
+      console.warn("[auth/callback] refused a non-internal identity", {
+        sub: identity.sub,
+        orgId: identity.orgId,
+        roleCount: identity.roles.length,
+      });
+      return failure("not_internal", 403);
+    }
   }
 
   // Minted once, held in a variable, and used twice: as the session's `sid`

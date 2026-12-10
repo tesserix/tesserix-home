@@ -1,0 +1,20 @@
+{
+  "name": "@tesserix/infra-aws",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:unit": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1188.0",
+    "@tesserix/platform-auth": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "8.10.147",
+    "@types/node": "^20",
+    "sst": "4.17.2",
+    "typescript": "5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
