@@ -207,7 +207,7 @@ jobs:
       - name: Typecheck (infra/aws)
         working-directory: infra/aws
         run: |
-          npx sst install --stage dev
+          npx sst install --stage production
           pnpm typecheck
 
       - name: Lint (web)

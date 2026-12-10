@@ -13,22 +13,22 @@ Today it holds one thing: the invite-only Cognito user pool that signs Tesserix 
 
 Do these in order. Step 1 must be finished before step 2: the deploy runs on the next push to `main` once the variable is set, and GitHub creates a missing environment on first use with no protection, so `production` would deploy without approval.
 
-1. In the GitHub repo create two environments, `dev` and `production`. Give `production` a required reviewer, so a deploy to it waits for approval, and restrict its deployment branches to `main`.
-2. Apply tesserix/aws-foundation PR #7 first. It adds this repo's `dev` and `production` environments to the trust of the platform deploy role, `arn:aws:iam::916521377677:role/github-deploy` (aws-foundation module `github_platform`, role name `github-deploy`, AdministratorAccess).
+1. In the GitHub repo create the `production` environment with a required reviewer, so a deploy waits for approval, and restrict its deployment branches to `main` (done 2026-12-10).
+2. tesserix/aws-foundation PR #7 (applied 2026-12-10) adds this repo's `production` environment to the trust of the platform deploy role, `arn:aws:iam::916521377677:role/github-deploy` (aws-foundation module `github_platform`, role name `github-deploy`, AdministratorAccess).
 3. Then set the repository variable `AWS_PLATFORM_DEPLOY_ROLE_ARN` to `arn:aws:iam::916521377677:role/github-deploy`. Until it is set, both deploy jobs are skipped.
 
 ## Deploy
 
-Stages are `dev` and `production`, both in the same account. The `Deploy (AWS platform)` workflow runs on every push to `main` once `CI` succeeds: `dev` first, then `production` after the reviewer approves. By hand:
+There is one stage, `production` (a staff-only pool with a handful of users; a separate dev stage can be added later in the development account if needed). The `Deploy (AWS platform)` workflow runs on every push to `main` once `CI` succeeds and waits for the reviewer's approval. By hand:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm turbo run build --filter=@tesserix/platform-auth   # the Lambda bundles its dist
 cd infra/aws
-npx sst deploy --stage dev
+npx sst deploy --stage production
 ```
 
-Check: `npx sst install --stage dev && npx tsc --noEmit && npx vitest run` (CI runs the same; `sst install` needs no AWS credentials, `--stage` only satisfies the stage check).
+Check: `npx sst install --stage production && npx tsc --noEmit && npx vitest run` (CI runs the same; `sst install` needs no AWS credentials, `--stage` only satisfies the stage check).
 
 Renaming `StaffPool` or `StaffDomain`, or changing `usernames`, replaces the pool and loses every user.
 
@@ -37,7 +37,7 @@ Renaming `StaffPool` or `StaffDomain`, or changing `usernames`, replaces the poo
 sst 4 has no `sst output` command. The deploy log prints them, and every one is also published as an SSM String parameter, `/tesserix-platform/<stage>/staff/<name>` with `<name>` one of `pool-id`, `pool-arn`, `console-client-id`, `issuer`, `managed-login-domain`:
 
 ```sh
-aws ssm get-parameter --name /tesserix-platform/dev/staff/pool-id --query Parameter.Value --output text
+aws ssm get-parameter --name /tesserix-platform/production/staff/pool-id --query Parameter.Value --output text
 ```
 
 The platform stack plan will read these parameters. Do not rename them.
@@ -68,7 +68,7 @@ platform-api settings: `COGNITO_ISSUER`, `COGNITO_CONSOLE_CLIENT_ID`.
 infra/aws/scripts/invite-staff.sh production mahesh@example.com --super-admin
 ```
 
-The script reads the pool id from the SSM parameter `/tesserix-platform/<stage>/staff/pool-id` (or take `--pool-id`), asks `y/N`, creates the user with a verified email and Cognito emails a temporary password, valid 3 days. Without `--super-admin` the user gets no capabilities. Needs AWS credentials for the account. Invite Mahesh and Sam as super admins on `production` (and `dev` if they want it).
+The script reads the pool id from the SSM parameter `/tesserix-platform/<stage>/staff/pool-id` (or take `--pool-id`), asks `y/N`, creates the user with a verified email and Cognito emails a temporary password, valid 3 days. Without `--super-admin` the user gets no capabilities. Needs AWS credentials for the account. Invite Mahesh and Sam as super admins on `production`.
 
 Cognito's default email sender is capped at about 50 emails a day, which is plenty for staff invites.
 
@@ -78,7 +78,7 @@ First sign-in: open the console, sign in with the email and temporary password, 
 
 Staff who already exist and have finished their first sign-in (status `CONFIRMED`, TOTP enrolled) can sign in with Google. A pre-sign-up Lambda (`functions/pre-sign-up.ts`) links the Google identity to that user and rejects every other Google sign-up, so Google cannot create accounts. A Google sign-in does not ask for the Cognito TOTP; Google's own 2-step verification applies. Linking also needs Google to report the email as verified and the user to have TOTP enrolled. The invite script lowercases emails; the lookup queries the lowercased email.
 
-1. In Google Cloud, create an OAuth client (type Web application). Authorised redirect URI: `<managed-login-domain>/oauth2/idpresponse`, where the domain is the SSM parameter `/tesserix-platform/<stage>/staff/managed-login-domain` (for example `https://tesserix-staff-dev.auth.ap-south-1.amazoncognito.com`).
+1. In Google Cloud, create an OAuth client (type Web application). Authorised redirect URI: `<managed-login-domain>/oauth2/idpresponse`, where the domain is the SSM parameter `/tesserix-platform/<stage>/staff/managed-login-domain` (for example `https://tesserix-staff-production.auth.ap-south-1.amazoncognito.com`).
 2. Store the client id and secret before turning the flag on (a missing parameter fails the deploy):
    ```sh
    aws ssm put-parameter --name /tesserix-platform/<stage>/google/client-id --type SecureString --value <id>

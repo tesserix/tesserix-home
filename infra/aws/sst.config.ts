@@ -1,25 +1,22 @@
 /// <reference path="./.sst/platform/config.d.ts" />
 
 // Tesserix platform account (ap-south-1): the invite-only staff sign-in for the console.
-//   npx sst deploy --stage dev          (automatic from main, via CI)
-//   npx sst deploy --stage production   (behind the production environment's reviewer)
+//   npx sst deploy --stage production   (automatic from main via CI, behind the production
+//                                         environment's reviewer). One stage only, by decision.
 // See README.md for outputs and the console/platform-api settings they feed.
 
 const ACCOUNTS: Record<string, string> = {
-  dev: "916521377677",
   production: "916521377677",
 };
 
 // Google sign-in for staff who already signed in once (off until the Google OAuth client and its
 // two SSM parameters exist; see README). Flip a stage to true to turn it on.
 const GOOGLE_SIGNIN: Record<string, boolean> = {
-  dev: false,
   production: false,
 };
 
 // Where the console runs for each stage.
 const CONSOLE_ORIGINS: Record<string, string> = {
-  dev: "http://localhost:3003",
   production: "https://console.tesserix.app",
 };
 
