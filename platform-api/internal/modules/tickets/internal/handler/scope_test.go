@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -118,6 +119,36 @@ func TestAnOperatorIsUnscoped(t *testing.T) {
 	}
 	if !got.Unscoped() {
 		t.Errorf("an operator was scoped to %q", got.ProductID)
+	}
+}
+
+// The Cognito pre-token Lambda grants a super-admin every capability except
+// the machine ones. That set must read as an operator here: holding
+// product-support would make scopeFor refuse the ticket queue.
+func TestTheCognitoSuperAdminSetIsScopedAsAnOperator(t *testing.T) {
+	h := &Handler{log: discardLog(), scope: registry(t, machineSubj, "mark8ly")}
+
+	var roles []string
+	for _, c := range auth.Capabilities {
+		if !slices.Contains(auth.Machines, c) {
+			roles = append(roles, string(c))
+		}
+	}
+	req := requestAs(t, operatorSubj, roles...)
+	got, err := h.scopeFor(req)
+	if err != nil {
+		t.Fatalf("scopeFor: %v", err)
+	}
+	if !got.Unscoped() {
+		t.Errorf("the super-admin set was scoped to %q", got.ProductID)
+	}
+	var branch string
+	byPrincipal(
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { branch = "machine" }),
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { branch = "operator" }),
+	).ServeHTTP(httptest.NewRecorder(), req)
+	if branch != "operator" {
+		t.Errorf("byPrincipal sent the super-admin set down the %s path", branch)
 	}
 }
 

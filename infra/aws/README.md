@@ -11,8 +11,11 @@ Today it holds one thing: the invite-only Cognito user pool that signs Tesserix 
 
 ## One-time setup
 
+Do these in order. Step 1 must be finished before step 2: the deploy runs on the next push to `main` once the variable is set, and GitHub creates a missing environment on first use with no protection, so `production` would deploy without approval.
+
 1. In the GitHub repo create two environments, `dev` and `production`. Give `production` a required reviewer, so a deploy to it waits for approval, and restrict its deployment branches to `main`.
-2. Set the repository variable `AWS_PLATFORM_DEPLOY_ROLE_ARN` to the ARN of aws-foundation's `github_platform` role (it trusts this repo's `dev` and `production` environments).
+2. Apply tesserix/aws-foundation PR #7 first. It adds this repo's `dev` and `production` environments to the trust of the platform deploy role, `arn:aws:iam::916521377677:role/github-deploy` (aws-foundation module `github_platform`, role name `github-deploy`, AdministratorAccess).
+3. Then set the repository variable `AWS_PLATFORM_DEPLOY_ROLE_ARN` to `arn:aws:iam::916521377677:role/github-deploy`. Until it is set, both deploy jobs are skipped.
 
 ## Deploy
 
@@ -25,7 +28,7 @@ cd infra/aws
 npx sst deploy --stage dev
 ```
 
-Check: `npx sst install && npx tsc --noEmit && npx vitest run`.
+Check: `npx sst install --stage dev && npx tsc --noEmit && npx vitest run` (CI runs the same; `sst install` needs no AWS credentials, `--stage` only satisfies the stage check).
 
 Renaming `StaffPool` or `StaffDomain`, or changing `usernames`, replaces the pool and loses every user.
 
@@ -82,6 +85,8 @@ Staff who already exist and have finished their first sign-in (status `CONFIRMED
    aws ssm put-parameter --name /tesserix-platform/<stage>/google/client-secret --type SecureString --value <secret>
    ```
 3. Set the stage to `true` in `GOOGLE_SIGNIN` in `sst.config.ts` and deploy. The flag adds the Google provider, lists `Google` on the console client and attaches the pre-sign-up trigger. With it off, none of those exist.
+
+The first Google sign-in for a staff member links the account and then shows Cognito's error page once (the pre-sign-up trigger links the identity and refuses to create a second user). Sign in with Google again: the second attempt works, and later ones go straight through.
 
 ## Cutover from Zitadel
 

@@ -1,5 +1,5 @@
 import type { PreTokenGenerationV2TriggerEvent } from "aws-lambda";
-import { CAPABILITIES } from "@tesserix/platform-auth";
+import { CAPABILITIES, MACHINE_CAPABILITIES } from "@tesserix/platform-auth";
 import { describe, expect, it } from "vitest";
 import { handler } from "./pre-token";
 
@@ -13,9 +13,14 @@ const claims = (e: PreTokenGenerationV2TriggerEvent) =>
   e.response.claimsAndScopeOverrideDetails?.accessTokenGeneration?.claimsToAddOrOverride;
 
 describe("pre-token", () => {
-  it("super-admin gets every capability", async () => {
-    const out = await handler(event(["super-admin"]));
-    expect(claims(out)).toEqual({ capabilities: [...CAPABILITIES], super_admin: true });
+  it("super-admin gets every operator capability and no machine capability", async () => {
+    const out = claims(await handler(event(["super-admin"]))) as unknown as { capabilities: string[]; super_admin: boolean };
+    const machine = MACHINE_CAPABILITIES as readonly string[];
+    expect(out.super_admin).toBe(true);
+    expect(out.capabilities.filter((c) => machine.includes(c))).toEqual([]);
+    expect(out.capabilities).toEqual(CAPABILITIES.filter((c) => !machine.includes(c)));
+    expect(out.capabilities).toContain("read");
+    expect(out.capabilities).not.toContain("product-support");
   });
   it("no groups gets nothing", async () => {
     expect(claims(await handler(event([])))).toEqual({ capabilities: [], super_admin: false });

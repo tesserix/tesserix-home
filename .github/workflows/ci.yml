@@ -195,6 +195,21 @@ jobs:
       - name: Unit tests (workspace packages)
         run: pnpm --filter './packages/*' test:unit
 
+      # infra/aws matches none of the filters above, and its Lambdas (pre-sign-up
+      # guards Google linking, pre-token decides capabilities) deploy straight
+      # from main once this workflow is green. `sst install` generates the
+      # gitignored .sst/platform types sst.config.ts references; it downloads
+      # providers only and needs no AWS credentials (--stage only satisfies the
+      # config's stage check).
+      - name: Unit tests (infra/aws)
+        run: pnpm --filter @tesserix/infra-aws test:unit
+
+      - name: Typecheck (infra/aws)
+        working-directory: infra/aws
+        run: |
+          npx sst install --stage dev
+          pnpm typecheck
+
       - name: Lint (web)
         run: pnpm --filter web lint
 

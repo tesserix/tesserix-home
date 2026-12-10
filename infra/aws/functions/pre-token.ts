@@ -1,5 +1,11 @@
 import type { PreTokenGenerationV2TriggerEvent } from "aws-lambda";
-import { CAPABILITIES } from "@tesserix/platform-auth";
+import { CAPABILITIES, MACHINE_CAPABILITIES } from "@tesserix/platform-auth";
+
+// Operators get every capability except the machine-only ones: platform-api treats a
+// holder of `product-support` as a product machine and refuses it the ticket queue.
+const OPERATOR_CAPABILITIES = CAPABILITIES.filter(
+  (c) => !(MACHINE_CAPABILITIES as readonly string[]).includes(c),
+);
 
 // Cognito group -> capabilities. Only super-admin exists for now (#691 moves this to the database).
 export async function handler(
@@ -13,7 +19,7 @@ export async function handler(
     claimsAndScopeOverrideDetails: {
       accessTokenGeneration: {
         claimsToAddOrOverride: claims({
-          capabilities: superAdmin ? [...CAPABILITIES] : [],
+          capabilities: superAdmin ? [...OPERATOR_CAPABILITIES] : [],
           super_admin: superAdmin,
         }),
       },

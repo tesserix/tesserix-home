@@ -61,6 +61,18 @@ export function checkOperatorCapability(
   }
 }
 
+/**
+ * The IdP has ended this session (Cognito refused the refresh). A
+ * `CapabilityError`, so every existing catcher refuses; the console layout
+ * checks for it first and sends the browser to sign out and sign in again.
+ */
+export class SessionEndedError extends CapabilityError {
+  constructor(required: Capability) {
+    super(required);
+    this.name = "SessionEndedError";
+  }
+}
+
 /** What the live gate needs: the sync gate's inputs, plus what identifies the
  *  server-side row. `sub` and `sid` come from the same verified session claims
  *  the cookie already carries. */
@@ -149,6 +161,8 @@ export async function checkOperatorCapabilityLive(
   // actually take effect for these operators rather than only for everyone
   // else (#285).
   const resolved = await resolveLiveCapabilities(session);
+  // No fallback to the cookie: the session is over, not the IdP unreachable.
+  if (resolved.source === "ended") throw new SessionEndedError(required);
   if (resolved.source === "unavailable") {
     // `no-sid` is an ordinary fact, not a fault: a session minted before the
     // token store existed has no row and never will. Warning on it would fire

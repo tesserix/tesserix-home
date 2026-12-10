@@ -140,6 +140,15 @@ function getSecretKey(): Uint8Array {
 }
 
 const TOKEN_LIFETIME_SECONDS = 7 * 24 * 60 * 60; // 7 days
+// Cognito's refresh token lives 12 h (infra/aws/sst.config.ts); a session that
+// outlived it could no longer be revalidated, so offboarding would not reach it.
+const COGNITO_TOKEN_LIFETIME_SECONDS = 12 * 60 * 60;
+
+function sessionLifetimeSeconds(): number {
+  return process.env.IDENTITY_PROVIDER === "cognito"
+    ? COGNITO_TOKEN_LIFETIME_SECONDS
+    : TOKEN_LIFETIME_SECONDS;
+}
 
 /**
  * Read the `roles` claim back off a decrypted session.
@@ -184,7 +193,7 @@ export async function signSession(claims: SessionClaims): Promise<string> {
     .setIssuedAt()
     .setIssuer(ISSUER)
     .setAudience(AUDIENCE)
-    .setExpirationTime(`${TOKEN_LIFETIME_SECONDS}s`)
+    .setExpirationTime(`${sessionLifetimeSeconds()}s`)
     .encrypt(key);
 }
 
@@ -273,6 +282,6 @@ export interface SessionCookieOptions {
 export function sessionCookieOptions(): SessionCookieOptions {
   return {
     domain: process.env.SESSION_COOKIE_DOMAIN ?? ".tesserix.app",
-    maxAge: TOKEN_LIFETIME_SECONDS,
+    maxAge: sessionLifetimeSeconds(),
   };
 }

@@ -21,9 +21,11 @@ import {
   retryRefusal,
 } from "@/lib/auth/callback-diagnostics";
 import {
+  cognitoLogoutUrl,
   decodeState,
   exchangeCode,
   getOidcConfig,
+  type ConsoleOidcConfig,
   type TokenResponse,
 } from "@/lib/auth/oidc";
 import {
@@ -85,6 +87,23 @@ function failure(reason: string, status = 401): NextResponse {
   // Deliberately terse to the browser, detailed in the log. The operator does
   // not need to know which check failed; whoever reads the logs does.
   return NextResponse.json({ error: reason }, { status });
+}
+
+/**
+ * A Cognito user without `read`: say so briefly, then end the managed-login
+ * session via Cognito `/logout`. Without that, every retry signs straight back
+ * in to the same silent 403, and there is no console session to sign out of.
+ */
+function cognitoRefusal(config: ConsoleOidcConfig, origin: string): NextResponse {
+  const logout = cognitoLogoutUrl(config, origin).replaceAll("&", "&amp;");
+  const html =
+    `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5;url=${logout}">` +
+    `<title>No console access</title><p>Your account does not have access to the Tesserix console. ` +
+    `Signing you out&hellip; <a href="${logout}">Continue</a></p>`;
+  return new NextResponse(html, {
+    status: 403,
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
 }
 
 export async function GET(request: NextRequest): Promise<Response> {
@@ -253,7 +272,7 @@ export async function GET(request: NextRequest): Promise<Response> {
       console.warn("[auth/callback] refused a Cognito user without read", {
         sub: identity.sub,
       });
-      return failure("not_internal", 403);
+      return cognitoRefusal(config, publicOrigin(request));
     }
   } else {
     // VERIFY, never decode. The token carries the roles that decide whether this

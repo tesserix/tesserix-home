@@ -224,6 +224,19 @@ export async function exchangeCode(
  * expire. All of those are "this operator needs to sign in again", not "the
  * console is broken".
  */
+/**
+ * Cognito refused a refresh outright (`invalid_grant`): the refresh token has
+ * expired (12 h), was revoked, or the user is disabled. Under Cognito that is
+ * the end of the session, not a fault to ride out on the cookie. Thrown only
+ * on the Cognito path; Zitadel keeps returning null.
+ */
+export class RefreshRefusedError extends Error {
+  constructor() {
+    super("refresh refused (invalid_grant)");
+    this.name = "RefreshRefusedError";
+  }
+}
+
 export async function refreshAccessToken(
   config: ConsoleOidcConfig,
   refreshToken: string,
@@ -261,9 +274,20 @@ export async function refreshAccessToken(
     console.warn(
       `[auth] refresh rejected status=${res.status} client_id=${config.clientId} body=${text.slice(0, 300)}`,
     );
+    if (config.provider === "cognito" && res.status === 400 && oauthError(text) === "invalid_grant") {
+      throw new RefreshRefusedError();
+    }
     return null;
   }
   return (await res.json()) as TokenResponse;
+}
+
+function oauthError(body: string): unknown {
+  try {
+    return (JSON.parse(body) as { error?: unknown }).error;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

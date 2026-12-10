@@ -280,7 +280,11 @@ func (v *Verifier) verifyCognito(ctx context.Context, raw string) (*Principal, e
 	if err != nil {
 		return nil, err
 	}
-	if !claims.ExpiresAt.IsZero() && v.now().After(claims.ExpiresAt) {
+	// Cognito always sets exp; a token without one is not a Cognito token.
+	if claims.ExpiresAt.IsZero() {
+		return nil, fmt.Errorf("%w: no exp", ErrInvalid)
+	}
+	if v.now().After(claims.ExpiresAt) {
 		return nil, ErrExpired
 	}
 	return &Principal{

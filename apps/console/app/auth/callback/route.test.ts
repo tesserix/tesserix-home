@@ -564,7 +564,14 @@ describe("IDENTITY_PROVIDER=cognito", () => {
     const res = await runCallback();
 
     expect(res.status).toBe(403);
-    await expect(res.json()).resolves.toEqual({ error: "not_internal" });
+    const body = await res.text();
+    expect(body).toContain("does not have access");
+    // Through Cognito /logout, so the managed-login session does not sign them
+    // straight back in to the same refusal.
+    const logout =
+      "https://staff.auth.ap-south-1.amazoncognito.com/logout?client_id=cid&amp;logout_uri=https%3A%2F%2Fconsole.tesserix.app%2Flogin";
+    expect(body).toContain(`url=${logout}`);
+    expect(body).toContain(`href="${logout}"`);
     expect(res.headers.get("set-cookie")).toBeNull();
     expect(state.claims).toBeNull();
     expect(state.saveTokensCalls).toHaveLength(0);

@@ -6,6 +6,7 @@ import {
   getOidcConfig,
   identityProvider,
   refreshAccessToken,
+  RefreshRefusedError,
   revokeRefreshToken,
   decodeState,
   encodeState,
@@ -236,6 +237,26 @@ describe("IDENTITY_PROVIDER=cognito", () => {
     );
   });
 
+  it("throws RefreshRefusedError when Cognito refuses the grant (disabled, revoked, expired)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "invalid_grant" }, { status: 400 })),
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(refreshAccessToken(getOidcConfig(), "rt")).rejects.toThrow(RefreshRefusedError);
+  });
+
+  it("still returns null for a Cognito fault that is not a refusal", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "invalid_client" }, { status: 400 })),
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(refreshAccessToken(getOidcConfig(), "rt")).resolves.toBeNull();
+  });
+
   it("revokes the refresh token and builds the hosted logout URL", async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
@@ -263,5 +284,19 @@ describe("IDENTITY_PROVIDER=cognito", () => {
   it("leaves Zitadel selected when IDENTITY_PROVIDER is unset", () => {
     vi.stubEnv("IDENTITY_PROVIDER", "");
     expect(identityProvider()).toBe("zitadel");
+  });
+});
+
+describe("refreshAccessToken under Zitadel", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps returning null on invalid_grant (no session-ending signal)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "invalid_grant" }, { status: 400 })),
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(refreshAccessToken(CONFIG, "rt")).resolves.toBeNull();
   });
 });

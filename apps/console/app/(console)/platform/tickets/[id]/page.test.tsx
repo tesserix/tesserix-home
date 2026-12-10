@@ -13,6 +13,8 @@ vi.mock("next/headers", () => ({
 vi.mock("@tesserix/platform-auth", () => ({
   getCurrentSession: async () => ({ sub: "op-1", roles: ["respond"] }),
   hasCapability: () => true,
+  // operator.ts subclasses it at import.
+  CapabilityError: class extends Error {},
 }));
 
 // The same defect the queue had, at `page.tsx:49`: `triageState(error, null)`

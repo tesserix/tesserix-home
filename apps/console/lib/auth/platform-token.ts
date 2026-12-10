@@ -20,7 +20,7 @@ import {
   saveTokens,
 } from "./operator-token-store";
 import type { ConsoleOidcConfig } from "./oidc";
-import { getOidcConfig, refreshAccessToken } from "./oidc";
+import { getOidcConfig, refreshAccessToken, RefreshRefusedError } from "./oidc";
 
 /**
  * The Zitadel access token the console presents to the platform API.
@@ -490,7 +490,10 @@ export interface CapabilitySession {
  */
 export type CapabilityResolution =
   | { source: "store"; capabilities: string[] }
-  | { source: "unavailable"; reason: CapabilityUnavailableReason };
+  | { source: "unavailable"; reason: CapabilityUnavailableReason }
+  /** Cognito refused the refresh (expired, revoked, user disabled): the
+   *  session is over. NOT a fault, so there is no cookie fallback. */
+  | { source: "ended" };
 
 /**
  * Why there is no live answer. Carried rather than collapsed because the gate
@@ -600,6 +603,7 @@ export async function resolveLiveCapabilities(
     sessionExpiry(session.exp),
     config,
   );
+  if (revalidated === "refused") return { source: "ended" };
   return revalidated
     ? { source: "store", capabilities: revalidated }
     : unavailable("revalidation-failed");
@@ -657,7 +661,7 @@ async function revalidateUnderLock(
   email: string | undefined,
   sessionExpiresAt: Date,
   config: ConsoleOidcConfig,
-): Promise<string[] | null> {
+): Promise<string[] | null | "refused"> {
   try {
     return await tesserixTx(async (query) => {
       const locked = await readTokens(sid, { query, forUpdate: true });
@@ -757,7 +761,10 @@ async function revalidateUnderLock(
 
       return capabilities ?? null;
     });
-  } catch {
+  } catch (err) {
+    // Cognito said no to the refresh itself. Nothing was written (the
+    // transaction rolled back), and the caller ends the session.
+    if (err instanceof RefreshRefusedError) return "refused";
     // A rolled-back transaction, an unreachable database, or the deadline
     // above. The caller treats all of them as "no live answer" and keeps the
     // cookie's snapshot; the store has already reported the detail without

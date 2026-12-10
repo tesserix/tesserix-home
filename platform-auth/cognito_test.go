@@ -114,6 +114,7 @@ func TestCognitoRejects(t *testing.T) {
 		"unknown kid":  f.sign(t, "nope", f.key, nil),
 		"foreign key":  f.sign(t, "k1", other, nil),
 		"no token_use": f.sign(t, "k1", f.key, map[string]any{"token_use": nil}),
+		"no exp":       f.sign(t, "k1", f.key, map[string]any{"exp": nil}),
 	}
 	for name, tok := range cases {
 		if _, err := f.verifier(t).Verify(context.Background(), tok); !errors.Is(err, ErrInvalid) {

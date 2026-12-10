@@ -2,7 +2,11 @@ name: Deploy (AWS platform)
 
 # Deploys infra/aws (the tesserix-platform SST app) from main once CI has passed:
 # dev automatically, then production behind the `production` environment's required reviewer.
-# Credentials come from GitHub OIDC (aws-foundation's github_platform role).
+# Credentials come from GitHub OIDC: arn:aws:iam::916521377677:role/github-deploy
+# (aws-foundation module `github_platform`, AdministratorAccess). Its trust for this
+# repo's `dev`/`production` environments is added by tesserix/aws-foundation PR #7,
+# which must be applied before AWS_PLATFORM_DEPLOY_ROLE_ARN is set.
+# Both jobs are skipped while that variable is empty, so main stays green before setup.
 
 on:
   workflow_run:
@@ -22,7 +26,7 @@ permissions:
 jobs:
   dev:
     name: sst deploy --stage dev
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) }}
+    if: ${{ vars.AWS_PLATFORM_DEPLOY_ROLE_ARN != '' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) }}
     runs-on: ubuntu-latest
     environment: dev
     timeout-minutes: 30
@@ -51,7 +55,7 @@ jobs:
   production:
     name: sst deploy --stage production
     needs: dev
-    if: ${{ github.ref == 'refs/heads/main' }}
+    if: ${{ vars.AWS_PLATFORM_DEPLOY_ROLE_ARN != '' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 30
