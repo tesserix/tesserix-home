@@ -4,7 +4,7 @@ import { siteOrigin } from "@/lib/site-origin";
 
 // Every rule shares the same disallow list — non-public surfaces stay
 // non-public for every crawler, not just the default one.
-const DISALLOW = ["/api/", "/admin/", "/login", "/auth/"];
+const DISALLOW = ["/api/"];
 
 /**
  * AI crawler policy — an explicit decision, not a silent omission.

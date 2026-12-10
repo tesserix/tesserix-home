@@ -1,45 +1,22 @@
 # Tesserix Home
 
-Platform frontend application for Tesserix. Built with Next.js 16, React 19, and Tailwind CSS. Serves the admin dashboard, marketing pages, and authentication flows.
+The Tesserix company site: public marketing pages, the contact and waitlist forms, and the SendGrid event webhook. Built with Next.js 16, React 19, and Tailwind CSS. It has no sign-in; operators use the staff console (`apps/console`).
 
 ## Features
 
-- **Admin Dashboard**: Comprehensive admin panel with 15+ sections
-- **Marketing Pages**: Public-facing marketing and landing pages
-- **Authentication**: Login and auth callback flows (via auth-bff)
-- **Rich Text Editing**: TipTap editor for content management
-- **Design System**: Uses @tesserix/web and @tesserix/hooks packages
-- **Form Validation**: react-hook-form with Zod schema validation
-- **Data Fetching**: TanStack React Query for server state management
-- **Animations**: Framer Motion for transitions and interactions
+- **Marketing Pages**: Public-facing marketing, product and legal pages (content from the CMS, with a bundled fallback)
+- **Contact and waitlist**: `/api/contact`, `/api/waitlist`, `/webhooks/sendgrid`
+- **Design System**: Uses @tesserix/web
+- **Animations**: Framer Motion
 - **E2E Testing**: Playwright test suite
-
-## Tech Stack
-
-| Component | Technology |
-|-----------|------------|
-| Framework | Next.js 16 (App Router) |
-| Language | TypeScript |
-| UI Library | React 19 |
-| Styling | Tailwind CSS |
-| Components | Radix UI, @tesserix/web |
-| Data Fetching | TanStack React Query |
-| Forms | react-hook-form + Zod |
-| Rich Text | TipTap |
-| Animations | Framer Motion |
-| Icons | Lucide React |
-| Testing | Playwright |
-| Deployment | Cloud Run |
 
 ## App Structure
 
-```
+```unknown
 app/
 ├── (marketing)/       # Public marketing pages
-├── admin/             # Admin dashboard (15+ sections)
-├── api/               # Next.js API route handlers
-├── auth/              # Authentication pages
-├── login/             # Login page
+├── api/               # contact, waitlist, analytics-config, revalidate, health
+├── webhooks/sendgrid/ # SendGrid event webhook
 ├── layout.tsx         # Root layout
 ├── globals.css        # Global styles
 ├── error.tsx          # Error boundary
@@ -50,11 +27,7 @@ app/
 
 ## Environment Variables
 
-| Variable | Description |
-|----------|-------------|
-| `NEXT_PUBLIC_API_URL` | Backend API base URL |
-| `NEXT_PUBLIC_AUTH_BFF_URL` | Auth BFF service URL |
-| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Stripe publishable key |
+See `.env.example` (site origin, CMS, PostHog, Tesserix database, SendGrid webhook key).
 
 ## Getting Started
 
