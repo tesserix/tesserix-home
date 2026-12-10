@@ -239,8 +239,24 @@ func decode(body []byte, into any) error {
 	if len(body) == 0 {
 		return httpx.BadRequest("Invalid JSON body")
 	}
-	if err := json.NewDecoder(bytes.NewReader(body)).Decode(into); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	if err := dec.Decode(into); err != nil {
 		return httpx.BadRequest("Invalid JSON body")
+	}
+	// Trailing data is not a JSON body (JSON.parse refuses it), and a null for
+	// a string field is a type error in zod, not an empty string.
+	var rest json.RawMessage
+	if err := dec.Decode(&rest); err != io.EOF {
+		return httpx.BadRequest("Invalid JSON body")
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return httpx.BadRequest("Invalid JSON body")
+	}
+	for _, v := range fields {
+		if string(bytes.TrimSpace(v)) == "null" {
+			return httpx.BadRequest("Invalid JSON body")
+		}
 	}
 	return nil
 }

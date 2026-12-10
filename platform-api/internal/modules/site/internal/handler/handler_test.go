@@ -44,7 +44,9 @@ type reply struct {
 	header http.Header
 }
 
-func serve(t *testing.T, roles ...string) *api {
+func serve(t *testing.T, roles ...string) *api { return serveKey(t, "", roles...) }
+
+func serveKey(t *testing.T, erasureKey string, roles ...string) *api {
 	t.Helper()
 	pool := testdb.New(t)
 	verifier := auth.NewVerifier(stubParser{&auth.Claims{
@@ -53,7 +55,7 @@ func serve(t *testing.T, roles ...string) *api {
 	}}, projectID)
 	mux := http.NewServeMux()
 	httpx.RegisterModule(mux, verifier, "site", func(m *http.ServeMux) {
-		site.Register(m, site.Config{Pool: pool, Verifier: verifier, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), SiteOrigin: "https://tesserix.app"})
+		site.Register(m, site.Config{Pool: pool, Verifier: verifier, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), SiteOrigin: "https://tesserix.app", ErasureHashKey: erasureKey})
 	})
 	return &api{httpx.WithMiddleware(mux), pool, t}
 }
@@ -183,7 +185,7 @@ func TestTheSameMessageAfter24HoursIsANewNoteOnTheSameOrganisation(t *testing.T)
 func TestAnotherMessageFromTheSameAddressReachesTheExistingOrganisationAndIsDueNow(t *testing.T) {
 	a := serve(t, "site-intake")
 	a.contact(ava)
-	if _, err := a.pool.Exec(context.Background(), `UPDATE crm_opportunities SET next_action_at = now() + interval '7 days', next_action_note = 'later'`); err != nil {
+	if _, err := a.pool.Exec(context.Background(), `UPDATE crm_opportunities SET next_action_at = now() + interval '7 days', next_action_note = 'operator note'`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -194,6 +196,9 @@ func TestAnotherMessageFromTheSameAddressReachesTheExistingOrganisationAndIsDueN
 	}
 	if a.count(`SELECT count(*) FROM crm_opportunities WHERE next_action_at <= now()`) != 1 {
 		t.Errorf("a fresh message must put the follow-up back to due now")
+	}
+	if a.count(`SELECT count(*) FROM crm_opportunities WHERE next_action_note = 'operator note'`) != 1 {
+		t.Errorf("an operator's own follow-up note was overwritten")
 	}
 }
 
@@ -359,6 +364,84 @@ func TestEveryRouteRefusesWithoutSiteIntakeAndAnswersWithIt(t *testing.T) {
 		}
 		if got := serve(t, "site-intake").do(route.Method, c.path, c.body); got.status != c.want {
 			t.Errorf("%s with site-intake = %d, want %d", route.Pattern, got.status, c.want)
+		}
+	}
+}
+
+// computed once with Node over the console's erasureHashes:
+// createHmac("sha256","test-erasure-key").update("email:ava@example.com").digest("hex")
+const avaHash = "55c9ab77661357b77c6f3672cb6c122c534b4f64ebae72ec5fe8aad8a28c9d39"
+
+func TestNewContactRefusedWhenErasedAndNothingIsWritten(t *testing.T) {
+	a := serveKey(t, "test-erasure-key", "site-intake")
+	if _, err := a.pool.Exec(context.Background(), `INSERT INTO crm_erased_identifiers (identifier_hash) VALUES ($1)`, avaHash); err != nil {
+		t.Fatal(err)
+	}
+
+	got := a.contact(ava) // " Ava@Example.COM " normalises to the erased address
+
+	if got.status != 201 || !strings.Contains(got.body, `"duplicate":false`) {
+		t.Errorf("the refusal must look like an acceptance: %d %s", got.status, got.body)
+	}
+	if a.count(`SELECT count(*) FROM crm_organisations`) != 0 || a.count(`SELECT count(*) FROM crm_activities`) != 0 {
+		t.Errorf("an erased address was written")
+	}
+	if a.count(`SELECT count(*) FROM console_audit_log WHERE action = 'site.contact'`) != 1 {
+		t.Errorf("no counts-only audit row")
+	}
+}
+
+func TestNewContactRefusedWhenSuppressed(t *testing.T) {
+	a := serve(t, "site-intake")
+	if _, err := a.pool.Exec(context.Background(), `INSERT INTO crm_suppressions (email, reason, created_by) VALUES ('ava@example.com', 'asked', 'op')`); err != nil {
+		t.Fatal(err)
+	}
+
+	got := a.contact(ava)
+
+	if got.status != 201 || a.count(`SELECT count(*) FROM crm_organisations`) != 0 {
+		t.Errorf("%d: a suppressed address must be refused silently", got.status)
+	}
+}
+
+func TestErasureGuardFailsClosedWithoutAKeyOnlyOnceErasuresExist(t *testing.T) {
+	a := serve(t, "site-intake")
+	if got := a.contact(ava); got.status != 201 || a.count(`SELECT count(*) FROM crm_organisations`) != 1 {
+		t.Fatalf("no key and no erasures must proceed: %d", got.status)
+	}
+	if _, err := a.pool.Exec(context.Background(), `INSERT INTO crm_erased_identifiers (identifier_hash) VALUES ($1)`, avaHash); err != nil {
+		t.Fatal(err)
+	}
+
+	got := a.contact(`{"firstName":"Bo","email":"bo@example.com","message":"hi"}`)
+
+	if got.status != 500 || a.count(`SELECT count(*) FROM crm_organisations`) != 1 {
+		t.Errorf("no key with erasures recorded must fail closed: %d %s", got.status, got.body)
+	}
+}
+
+func TestAKnownAddressMayNotFileMoreThanFiveMessagesADay(t *testing.T) {
+	a := serve(t, "site-intake")
+	for i := 0; i < 7; i++ {
+		got := a.contact(strings.ReplaceAll(ava, "Do you ship to Ghana?", "message "+string(rune('a'+i))))
+		if got.status != 201 {
+			t.Fatalf("message %d = %d", i, got.status)
+		}
+	}
+	// The first is the creation; beyond five notes in 24h the rest are dropped.
+	if n := a.count(`SELECT count(*) FROM crm_activities`); n != 6 {
+		t.Errorf("activities = %d, want 6", n)
+	}
+}
+
+func TestContactBodyRefusesNullsAndTrailingData(t *testing.T) {
+	a := serve(t, "site-intake")
+	for name, body := range map[string]string{
+		"null company": `{"firstName":"A","email":"a@b.co","company":null,"message":"hi"}`,
+		"trailing":     `{"firstName":"A","email":"a@b.co","message":"hi"} {}`,
+	} {
+		if got := a.contact(body); got.status != 400 {
+			t.Errorf("%s = %d, want 400", name, got.status)
 		}
 	}
 }

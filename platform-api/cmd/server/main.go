@@ -144,7 +144,7 @@ func run(log *slog.Logger) error {
 		catalog.Register(m, catalog.Config{Pool: pool.Pool, Verifier: verifier, Log: log})
 	})
 	httpx.RegisterModule(mux, verifier, "site", func(m *http.ServeMux) {
-		site.Register(m, site.Config{Pool: pool.Pool, Verifier: verifier, Log: log, SiteOrigin: cfg.SiteOrigin})
+		site.Register(m, site.Config{Pool: pool.Pool, Verifier: verifier, Log: log, SiteOrigin: cfg.SiteOrigin, ErasureHashKey: cfg.ErasureHashKey})
 	})
 	// Federation client, shared by every module that reads another product.
 	// Built here rather than per-module: the registry is one deployment-wide

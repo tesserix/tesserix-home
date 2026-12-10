@@ -86,13 +86,14 @@ func InsertContact(ctx context.Context, tx Tx, organisationID, name, email strin
 	return id, err
 }
 
-// DueNow puts the organisation's newest open opportunity at the top of the due
-// queue, or opens one when it has none (a won or lost customer writing in).
+// DueNow brings the organisation's newest open opportunity due now without
+// overwriting an operator's own follow-up note or pulling a due date later, or opens one when it has none (a won or lost customer writing in).
 func DueNow(ctx context.Context, tx Tx, organisationID, note string) (string, error) {
 	var id string
 	err := tx.QueryRow(ctx,
 		`UPDATE crm_opportunities
-		    SET next_action_at = now(), next_action_note = $2, updated_at = now()
+		    SET next_action_at = LEAST(next_action_at, now()),
+		        next_action_note = COALESCE(next_action_note, $2), updated_at = now()
 		  WHERE id = (SELECT id FROM crm_opportunities
 		               WHERE organisation_id = $1 AND voided_at IS NULL
 		                 AND stage NOT IN ('won', 'lost')
@@ -151,4 +152,40 @@ func Unsubscribe(ctx context.Context, tx Tx, token string) error {
 		return fmt.Errorf("unsubscribing: %w", err)
 	}
 	return nil
+}
+
+// MessagesToday counts the site messages filed on the organisation in the last
+// 24 hours: the per-address cap's input.
+func MessagesToday(ctx context.Context, tx Tx, organisationID string) (int, error) {
+	var n int
+	err := tx.QueryRow(ctx,
+		`SELECT count(*) FROM crm_activities
+		  WHERE organisation_id = $1 AND metadata ? 'site_contact_hash'
+		    AND occurred_at > now() - interval '24 hours'`, organisationID).Scan(&n)
+	return n, err
+}
+
+// ErasureKeyMissing reports the fail-closed case of the console's guard: no
+// CRM_ERASURE_HASH_KEY while erasures exist, so "not erased" cannot be proven.
+func ErasureKeyMissing(ctx context.Context, tx Tx) (bool, error) {
+	var any bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM crm_erased_identifiers)`).Scan(&any)
+	return any, err
+}
+
+// IsErased reports whether the identifier hash was recorded by an erasure.
+func IsErased(ctx context.Context, tx Tx, hash string) (bool, error) {
+	var found bool
+	err := tx.QueryRow(ctx,
+		`SELECT EXISTS (SELECT identifier_hash FROM crm_erased_identifiers WHERE identifier_hash = ANY($1::text[]) LIMIT 1)`,
+		[]string{hash}).Scan(&found)
+	return found, err
+}
+
+// IsSuppressed is the console's isSuppressed for an email.
+func IsSuppressed(ctx context.Context, tx Tx, email string) (bool, error) {
+	var found bool
+	err := tx.QueryRow(ctx,
+		`SELECT EXISTS (SELECT id FROM crm_suppressions WHERE lower(email) = lower($1) LIMIT 1)`, email).Scan(&found)
+	return found, err
 }

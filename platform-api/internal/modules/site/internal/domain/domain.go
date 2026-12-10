@@ -4,6 +4,7 @@
 package domain
 
 import (
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -37,7 +38,7 @@ type Contact struct {
 
 // Name is the person's full name as the form spells it.
 func (c Contact) Name() string {
-	return strings.TrimSpace(strings.TrimSpace(c.FirstName + " " + c.LastName))
+	return strings.TrimSpace(c.FirstName + " " + c.LastName)
 }
 
 // OrganisationName is the company, or the person when they gave none: a CRM
@@ -139,7 +140,7 @@ var (
 	emailDomain = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$`)
 )
 
-// ValidEmail is zod 3's email regex, split in two because RE2 has no
+// ValidEmail is the zod email regex (v3), split in two because RE2 has no
 // lookahead: `(?!\.)(?!.*\.\.)` becomes the two checks below.
 func ValidEmail(s string) bool {
 	local, domain, ok := strings.Cut(s, "@")
@@ -147,4 +148,13 @@ func ValidEmail(s string) bool {
 		return false
 	}
 	return emailLocal.MatchString(local) && emailDomain.MatchString(domain)
+}
+
+// ErasureHash is the console's identifier hash for an email
+// (apps/console/lib/db/crm-erasure-hash.ts): HMAC-SHA256 keyed by
+// CRM_ERASURE_HASH_KEY over "email:" + trim(lower(email)), hex.
+func ErasureHash(key, email string) string {
+	m := hmac.New(sha256.New, []byte(key))
+	m.Write([]byte("email:" + strings.ToLower(strings.TrimSpace(email))))
+	return hex.EncodeToString(m.Sum(nil))
 }

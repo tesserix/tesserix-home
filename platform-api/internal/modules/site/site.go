@@ -43,9 +43,12 @@ type Config struct {
 	// SiteOrigin is where the unsubscribe page's "back" link points. Empty means
 	// https://tesserix.app, apps/web's own default.
 	SiteOrigin string
+	// ErasureHashKey is CRM_ERASURE_HASH_KEY, the console's erasure-hash secret.
+	// Optional; without it intake fails closed once any erasure is recorded.
+	ErasureHashKey string
 }
 
 // Register mounts the module's routes. Called through httpx.RegisterModule.
 func Register(mux *http.ServeMux, cfg Config) {
-	handler.New(service.New(cfg.Pool), cfg.Log, cfg.SiteOrigin).Routes(mux, cfg.Verifier)
+	handler.New(service.New(cfg.Pool, cfg.ErasureHashKey), cfg.Log, cfg.SiteOrigin).Routes(mux, cfg.Verifier)
 }

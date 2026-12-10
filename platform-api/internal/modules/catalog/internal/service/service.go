@@ -159,6 +159,7 @@ func toPromoBody(r repository.PromoRow, coupon string) (promoCodeBody, error) {
 
 // marshal is JSON.stringify: compact, and with no HTML escaping, so the
 // revision hash below matches the console's byte for byte.
+// (Go also escapes U+2028/2029 where JSON.stringify does not; promo codes are ASCII.)
 func marshal(v any) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)

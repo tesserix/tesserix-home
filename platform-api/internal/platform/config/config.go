@@ -31,6 +31,8 @@ type Config struct {
 	// SiteOrigin is the marketing site's origin (SITE_ORIGIN), for the link on
 	// the waitlist unsubscribe page. Empty means the site module's own default.
 	SiteOrigin string
+	// ErasureHashKey is CRM_ERASURE_HASH_KEY (secret; never logged).
+	ErasureHashKey string
 }
 
 // Auth is the Zitadel wiring (ADR-003 D8).
@@ -130,6 +132,7 @@ func Load() (Config, error) {
 		Env:             env("APP_ENV", "development"),
 		ShutdownTimeout: defaultShutdownTimeout,
 		SiteOrigin:      env("SITE_ORIGIN", ""),
+		ErasureHashKey:  env("CRM_ERASURE_HASH_KEY", ""),
 		Auth: Auth{
 			// Opt-OUT, since #269. This was opt-IN while the service composed
 			// no modules and there was nothing to protect; the tickets module

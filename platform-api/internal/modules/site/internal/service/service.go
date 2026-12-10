@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 
@@ -15,9 +16,28 @@ import (
 )
 
 // Service performs the module's writes.
-type Service struct{ pool write.Pool }
+type Service struct {
+	pool write.Pool
+	// erasureKey is CRM_ERASURE_HASH_KEY. A secret: never logged or returned.
+	erasureKey string
+}
 
-func New(pool write.Pool) *Service { return &Service{pool: pool} }
+func New(pool write.Pool, erasureKey string) *Service {
+	return &Service{pool: pool, erasureKey: erasureKey}
+}
+
+// maxPerAddressPerDay is the most distinct messages one known address can file
+// in 24 hours; beyond it the submission is dropped quietly.
+const maxPerAddressPerDay = 5
+
+// refused is what a dropped submission answers: the same 201 an accepted one
+// does, so the form is no oracle for who is suppressed, erased or flooding.
+func refused(actor, target string) (any, audit.Entry, int, error) {
+	return ContactPayload{Recorded: true},
+		audit.Entry{Actor: actor, Action: "site.contact", Target: target, Summary: map[string]int{"refused": 1}}, 201, nil
+}
+
+var errErasureGuard = errors.New("erased identifiers exist but CRM_ERASURE_HASH_KEY is not set: cannot prove this address was not erased")
 
 // ContactPayload is the answer to a contact submission.
 type ContactPayload struct {
@@ -52,6 +72,37 @@ func (s *Service) Contact(ctx context.Context, actor string, c domain.Contact, k
 				return ContactPayload{Recorded: true, Duplicate: true},
 					audit.Entry{Actor: actor, Action: "site.contact", Target: existing.OrganisationID, Summary: map[string]int{"duplicates": 1}},
 					200, nil
+			}
+			// A known address may only add notes, and only so many a day.
+			n, err := repository.MessagesToday(ctx, tx, existing.OrganisationID)
+			if err != nil {
+				return nil, audit.Entry{}, 0, err
+			}
+			if n > maxPerAddressPerDay {
+				return refused(actor, existing.OrganisationID)
+			}
+		} else {
+			// The console's privacy checks before it creates a contact: erased
+			// (guard first, so a missing key fails closed) then suppressed.
+			erased := false
+			if s.erasureKey == "" {
+				if blocked, err := repository.ErasureKeyMissing(ctx, tx); err != nil {
+					return nil, audit.Entry{}, 0, err
+				} else if blocked {
+					return nil, audit.Entry{}, 0, errErasureGuard
+				}
+			} else if erased, err = repository.IsErased(ctx, tx, domain.ErasureHash(s.erasureKey, c.Email)); err != nil {
+				return nil, audit.Entry{}, 0, err
+			}
+			if erased {
+				return refused(actor, "")
+			}
+			suppressed, err := repository.IsSuppressed(ctx, tx, c.Email)
+			if err != nil {
+				return nil, audit.Entry{}, 0, err
+			}
+			if suppressed {
+				return refused(actor, "")
 			}
 		}
 
