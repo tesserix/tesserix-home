@@ -163,9 +163,11 @@ func (r *Registry) HasProduct(slug string) bool {
 // WithSubjects returns a copy that also scopes the given subjects. A subject
 // already claimed is refused, as at load time.
 func (r *Registry) WithSubjects(extra map[string]string) (*Registry, error) {
-	merged := make(map[string]string, len(r.bySubject)+len(extra))
-	for k, v := range r.bySubject {
-		merged[k] = v
+	merged := make(map[string]string, len(extra))
+	if r != nil {
+		for k, v := range r.bySubject {
+			merged[k] = v
+		}
 	}
 	for subject, slug := range extra {
 		if existing, claimed := merged[subject]; claimed {

@@ -51,6 +51,9 @@ func TestIAMConfigRejectedAtStartup(t *testing.T) {
 		"operator-proxy empty caps": {`{"` + opRoleARN + `":{"kind":"operator-proxy","capabilities":[]}}`, "capabilities"},
 		"operator-proxy product":    {`{"` + opRoleARN + `":{"kind":"operator-proxy","product":"mark8ly"}}`, "product"},
 		"unknown field":             {`{"` + svcRoleARN + `":{"kind":"service","capabilites":["site-intake"]}}`, "capabilites"},
+		"duplicate key":             {`{"` + svcRoleARN + `":{"kind":"service","capabilities":["site-intake"]},"` + svcRoleARN + `":{"kind":"service","capabilities":["site-intake"]}}`, "duplicate"},
+		"trailing data":             {`{"` + svcRoleARN + `":{"kind":"service","capabilities":["site-intake"]}} {}`, "after"},
+		"blank":                     {`   `, "IAM_PRINCIPALS"},
 		"service without caps":      {`{"` + svcRoleARN + `":{"kind":"service"}}`, "capabilities"},
 	}
 	for name, c := range cases {
@@ -156,4 +159,23 @@ func TestIAMOperatorProxyRejectsNonCognitoToken(t *testing.T) {
 	if _, err := v.VerifyIAM(context.Background(), reqCtx(acct, opAssumed), unsignedWithIss("https://auth.tesserix.app")); err == nil {
 		t.Fatal("a non-Cognito token was accepted for operator-proxy")
 	}
+}
+
+func TestIAMPartitionMustMatch(t *testing.T) {
+	cn := "arn:aws-cn:iam::" + acct + ":role/site-intake"
+	v := NewVerifier(nil, "")
+	if err := v.SetIAM(mustIAM(t, `{"`+cn+`":{"kind":"service","capabilities":["site-intake"]}}`)); err != nil {
+		t.Fatal(err)
+	}
+	ok := reqCtx(acct, "arn:aws-cn:sts::"+acct+":assumed-role/site-intake/s")
+	if _, err := v.VerifyIAM(context.Background(), ok, ""); err != nil {
+		t.Errorf("same partition refused: %v", err)
+	}
+	if _, err := v.VerifyIAM(context.Background(), svcAssumedIn("aws"), ""); err == nil {
+		t.Error("a role from another partition matched")
+	}
+}
+
+func svcAssumedIn(partition string) string {
+	return reqCtx(acct, "arn:"+partition+":sts::"+acct+":assumed-role/site-intake/s")
 }

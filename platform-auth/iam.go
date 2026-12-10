@@ -6,18 +6,28 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 )
 
 // IAM caller identity for platform-api behind an IAM-only Lambda function URL.
 //
-// SECURITY: the request-context header is trusted ONLY because the function
-// URL's auth type is AWS_IAM (Lambda verifies the SigV4 signature before
-// invoking) and the Lambda Web Adapter builds the header from the invoke
-// event. platform-api must NEVER be reachable through a non-IAM front (a
-// NONE-auth URL, a CDN or load balancer passing client headers through): any
-// caller there could forge the header and become any configured role.
+// SECURITY: the request-context header is trusted ONLY while all of these hold:
+//
+//	(a) the function URL's auth type is AWS_IAM (Lambda verifies the SigV4
+//	    signature before invoking) and the Lambda Web Adapter builds the header
+//	    from the invoke event;
+//	(b) every lambda:InvokeFunction permission on this function is conditioned
+//	    on lambda:InvokedViaFunctionUrl = true. A URL caller needs both
+//	    lambda:InvokeFunctionUrl and lambda:InvokeFunction, so a principal with an
+//	    unconditioned InvokeFunction can call the Invoke API directly with a
+//	    hand-made function-URL event claiming ANY authorizer.iam.userArn, which
+//	    the adapter turns into this header;
+//	(c) the function has no other event source or resource-policy grant.
+//
+// platform-api must also never be exposed through a non-IAM front: a client
+// could then forge the header and become any configured role.
 
 // RequestContextHeader is set by the Lambda Web Adapter to the invoke event's
 // requestContext, as JSON.
@@ -34,10 +44,10 @@ const (
 
 // roleARN is a full IAM role ARN without a path. Paths are refused because an
 // assumed-role ARN omits them, so a pathed key could never match a caller.
-var roleARN = regexp.MustCompile(`^arn:aws:iam::(\d{12}):role/([\w+=,.@-]+)$`)
+var roleARN = regexp.MustCompile(`^arn:(aws|aws-cn|aws-us-gov):iam::(\d{12}):role/([\w+=,.@-]+)$`)
 
 // assumedRoleARN is what authorizer.iam.userArn looks like for a role session.
-var assumedRoleARN = regexp.MustCompile(`^arn:aws:sts::(\d{12}):assumed-role/([\w+=,.@-]+)/[^/]+$`)
+var assumedRoleARN = regexp.MustCompile(`^arn:(aws|aws-cn|aws-us-gov):sts::(\d{12}):assumed-role/([\w+=,.@-]+)/[^/]+$`)
 
 type iamEntry struct {
 	kind    string
@@ -64,10 +74,8 @@ type iamRaw struct {
 // ParseIAMPrincipals validates IAM_PRINCIPALS: a JSON object keyed by role ARN.
 // Every problem is a startup error naming the offender.
 func ParseIAMPrincipals(raw string, productKnown func(string) bool) (*IAMRegistry, error) {
-	var entries map[string]iamRaw
-	dec := json.NewDecoder(strings.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&entries); err != nil {
+	entries, err := decodeIAMPrincipals(raw)
+	if err != nil {
 		return nil, fmt.Errorf("IAM_PRINCIPALS is not valid: %w", err)
 	}
 	if len(entries) == 0 {
@@ -78,7 +86,7 @@ func ParseIAMPrincipals(raw string, productKnown func(string) bool) (*IAMRegistr
 	for key, e := range entries {
 		m := roleARN.FindStringSubmatch(key)
 		if m == nil {
-			return nil, fmt.Errorf("IAM_PRINCIPALS key %q is not a role ARN (arn:aws:iam::<account>:role/<name>, no path)", key)
+			return nil, fmt.Errorf("IAM_PRINCIPALS key %q is not a role ARN (arn:<aws|aws-cn|aws-us-gov>:iam::<account>:role/<name>, no path)", key)
 		}
 		entry := iamEntry{kind: e.Kind, product: e.Product}
 		switch e.Kind {
@@ -108,7 +116,7 @@ func ParseIAMPrincipals(raw string, productKnown func(string) bool) (*IAMRegistr
 			return nil, fmt.Errorf("IAM_PRINCIPALS %q: unknown kind %q (want %s or %s)", key, e.Kind, IAMKindService, IAMKindOperatorProxy)
 		}
 		r.byRole[key] = entry
-		r.accounts[m[1]] = struct{}{}
+		r.accounts[m[2]] = struct{}{}
 	}
 	return r, nil
 }
@@ -157,10 +165,11 @@ func (r *IAMRegistry) resolve(requestContext string) (string, iamEntry, error) {
 	if m == nil {
 		return "", iamEntry{}, fmt.Errorf("%w: caller is not an assumed role", ErrInvalid)
 	}
-	if _, ok := r.accounts[iam.AccountID]; !ok || iam.AccountID != m[1] {
+	if _, ok := r.accounts[iam.AccountID]; !ok || iam.AccountID != m[2] {
 		return "", iamEntry{}, fmt.Errorf("%w: account %q not allowed", ErrInvalid, iam.AccountID)
 	}
-	arn := "arn:aws:iam::" + m[1] + ":role/" + m[2]
+	// The partition is carried over, so it must equal the configured role's.
+	arn := "arn:" + m[1] + ":iam::" + m[2] + ":role/" + m[3]
 	e, ok := r.byRole[arn]
 	if !ok {
 		return "", iamEntry{}, fmt.Errorf("%w: role %s not configured", ErrInvalid, arn)
@@ -205,4 +214,37 @@ func (v *Verifier) VerifyIAM(ctx context.Context, requestContext, operatorToken 
 		return nil, fmt.Errorf("%w: operator token issuer not accepted", ErrInvalid)
 	}
 	return v.verifyCognito(ctx, operatorToken)
+}
+
+// decodeIAMPrincipals reads one JSON object, refusing duplicate keys, unknown
+// fields and anything after the object.
+func decodeIAMPrincipals(raw string) (map[string]iamRaw, error) {
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, errors.New("want a JSON object keyed by role ARN")
+	}
+	out := map[string]iamRaw{}
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		key := t.(string) // object keys are always strings
+		if _, dup := out[key]; dup {
+			return nil, fmt.Errorf("duplicate key %q", key)
+		}
+		var e iamRaw
+		if err := dec.Decode(&e); err != nil {
+			return nil, fmt.Errorf("%q: %w", key, err)
+		}
+		out[key] = e
+	}
+	if _, err := dec.Token(); err != nil { // closing brace
+		return nil, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, errors.New("unexpected data after the JSON object")
+	}
+	return out, nil
 }

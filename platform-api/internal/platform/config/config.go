@@ -209,7 +209,9 @@ func Load() (Config, error) {
 	}
 	cfg.ProductScope = scope
 
-	if raw := strings.TrimSpace(os.Getenv("IAM_PRINCIPALS")); raw != "" {
+	if raw := os.Getenv("IAM_PRINCIPALS"); raw != "" {
+		// Set but blank is a mistake, not "unset": silently falling back to
+		// bearer auth would change the trust model.
 		iam, err := authcore.ParseIAMPrincipals(raw, scope.HasProduct)
 		if err != nil {
 			return Config{}, err

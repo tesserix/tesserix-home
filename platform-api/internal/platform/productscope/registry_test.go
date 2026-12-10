@@ -135,3 +135,14 @@ func TestWithSubjectsAddsScopeAndRefusesAClaimedSubject(t *testing.T) {
 		t.Errorf("claimed subject: %v", err)
 	}
 }
+
+func TestWithSubjectsOnANilRegistry(t *testing.T) {
+	var reg *productscope.Registry
+	merged, err := reg.WithSubjects(map[string]string{"iam:x": "mark8ly"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := merged.ProductFor("iam:x"); !ok {
+		t.Error("subject not scoped")
+	}
+}

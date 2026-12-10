@@ -418,6 +418,7 @@ func TestIAMPrincipalsLoadScopesTheServiceToItsProduct(t *testing.T) {
 func TestIAMPrincipalsRefusedAtStartup(t *testing.T) {
 	for name, raw := range map[string]string{
 		"malformed":       `{`,
+		"blank":           "   ",
 		"unknown product": `{"` + iamSvcRole + `":{"kind":"service","capabilities":["site-intake"],"product":"mark8ly"}}`,
 	} {
 		e := validEnv()
