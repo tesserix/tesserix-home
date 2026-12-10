@@ -1,10 +1,9 @@
-// Lead detail — status/star/activity/send-email. Lead sourced from the leads
+// Lead detail — status/star/activity. Lead sourced from the leads
 // list cache (no GET /leads/{id} exists); activities fetched separately.
 import { useMemo, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useLeads, useLeadActivities, useSetLeadStatus, useToggleLeadStar, useLogLeadActivity, useSendLeadEmail } from '../../../lib/mark8ly-hooks';
-import { useLeadTemplates } from '../../../lib/platform-hooks';
+import { useLeads, useLeadActivities, useSetLeadStatus, useToggleLeadStar, useLogLeadActivity } from '../../../lib/mark8ly-hooks';
 import type { LeadActivity } from '../../../lib/mark8ly-contracts';
 import type { LeadStatus } from '../../../lib/platform-contracts';
 import { apiError } from '../../../lib/api';
@@ -38,8 +37,6 @@ export default function LeadDetail() {
   const setStatus = useSetLeadStatus(id ?? '');
   const toggleStar = useToggleLeadStar(id ?? '');
   const logActivity = useLogLeadActivity(id ?? '');
-  const sendEmail = useSendLeadEmail(id ?? '');
-  const templates = useLeadTemplates();
 
   const [note, setNote] = useState('');
 
@@ -55,23 +52,6 @@ export default function LeadDetail() {
       onError: (e) => Alert.alert('Could not log', apiError(e)),
     });
   }
-
-  const pickTemplateAndSend = () => {
-    if (templates.isLoading) { Alert.alert('Please wait', 'Templates are still loading.'); return; }
-    const published = (templates.data?.templates ?? []).filter((t) => t.status === 'published');
-    if (!lead.email) { Alert.alert('No email', 'This lead has no email address.'); return; }
-    if (published.length === 0) { Alert.alert('No templates', 'No published templates to send.'); return; }
-    Alert.alert('Send email', `Pick a template to send to ${lead.email}`, [
-      ...published.slice(0, 8).map((t) => ({
-        text: t.label,
-        onPress: () => sendEmail.mutate(t.key, {
-          onSuccess: (r) => Alert.alert('Sent', `Email sent to ${r.recipient}.`),
-          onError: (e) => Alert.alert('Send failed', apiError(e)),
-        }),
-      })),
-      { text: 'Cancel', style: 'cancel' as const },
-    ]);
-  };
 
   return (
     <Screen>
@@ -94,9 +74,6 @@ export default function LeadDetail() {
                 value={lead.status}
                 onChange={(s) => setStatus.mutate(s, { onError: (e) => Alert.alert('Failed', apiError(e)) })}
               />
-            </View>
-            <View style={{ marginTop: 12 }}>
-              <Button label="Send email" variant="secondary" loading={sendEmail.isPending} onPress={pickTemplateAndSend} />
             </View>
           </Card>
 

@@ -1,8 +1,8 @@
 // This file is an alias layer, not a second definition.
 //
 // The Zitadel verifier and the capability vocabulary live in the platform-auth
-// module, because secrets-api needs them too and Go's internal/ rule forbids
-// importing platform-api/internal/... across module roots.
+// module, because Go's internal/ rule forbids importing
+// platform-api/internal/... across module roots.
 //
 // Everything below is a Go alias or a re-exported value — never a copy. That
 // distinction is the point: an alias cannot drift, whereas a copied constant

@@ -1,5 +1,7 @@
 # ADR-0007: Vending research questionnaires
 
+Status: Superseded: questionnaires removed (2026-12-10)
+
 ## Context and capacity
 
 Two public, unauthenticated research forms feed an operator-only console. The

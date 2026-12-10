@@ -8,8 +8,8 @@ The app talks **only** to the tesserix-home gateway (`EXPO_PUBLIC_API_BASE`) wit
 bearer session — it never holds the HomeChef HMAC key or hits the Go admin API
 directly. Two API surfaces:
 
-- **Platform** — tesserix-home's own `/api/admin/*` routes (tickets, health, uptime,
-  users, databases, domains, outbox, erasure, break-glass, announcements).
+- **Platform** — tesserix-home's own `/api/admin/*` routes (tickets, users,
+  domains, announcements).
 - **HomeChef** — the signed gateway `/api/admin/apps/homechef/gw/*` → HMAC → Go
   `/api/v1/admin/*` (orders, chefs, refunds, cancellations, delivery failures, support).
 
@@ -78,8 +78,7 @@ app/
   (auth)/login.tsx          Google + dev sign-in
   (tabs)/                   Overview · Apps · Platform · More
   homechef/                 HomeChef admin (orders, chefs, refunds, cancellations, …)
-  platform/                 Platform ops (tickets, health, uptime, users, databases,
-                            domains, outbox, erasure, break-glass, announcements)
+  platform/                 Platform ops (tickets, users, domains, announcements)
   settings.tsx              App settings
 components/kit.tsx          Design-system component vocabulary
 lib/theme.ts               Palette + type scale (light/dark, OS-driven)
