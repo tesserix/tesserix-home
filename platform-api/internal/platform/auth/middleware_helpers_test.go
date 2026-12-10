@@ -2,7 +2,7 @@ package auth
 
 // middleware_test.go used to share its package with verify_test.go, which
 // supplied these fixtures. Task 1 moved the verifier and its tests into the
-// platform-auth module (they belong there — secrets-api needs them too), and
+// platform-auth module (they belong there), and
 // _test.go files are never part of an importable package, so nothing outside
 // platform-auth can reach verify_test.go's unexported helpers any more.
 // middleware.go and middleware_test.go are the frozen refusal-policy layer

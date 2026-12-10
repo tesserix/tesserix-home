@@ -9,7 +9,7 @@ import (
 
 // The alias layer exists so 65 importers need no edit. Its one failure mode is
 // someone "fixing" a build error by writing a real constant here instead of an
-// alias, at which point platform-api and secrets-api disagree about the
+// alias, at which point platform-api and platform-auth disagree about the
 // vocabulary and nothing says so. This test is what says so.
 func TestAliasesAreTheSameValuesNotCopies(t *testing.T) {
 	if len(auth.Capabilities) != len(authcore.Capabilities) {
