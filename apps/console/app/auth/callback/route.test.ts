@@ -557,14 +557,27 @@ describe("IDENTITY_PROVIDER=cognito", () => {
     expect(state.saveTokensCalls).toHaveLength(1);
   });
 
-  it("still signs in a user with no capabilities, holding none", async () => {
-    // The door is Cognito; every console gate then denies an empty set.
-    state.cognitoCapabilities = [];
+  it("refuses a user without read: no session cookie, no tokens saved", async () => {
+    state.cognitoCapabilities = ["crm"];
+    vi.spyOn(console, "warn").mockImplementation(() => {});
 
     const res = await runCallback();
 
-    expect(res.status).toBe(307);
-    expect(state.claims?.roles).toEqual([]);
+    expect(res.status).toBe(403);
+    await expect(res.json()).resolves.toEqual({ error: "not_internal" });
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(state.claims).toBeNull();
+    expect(state.saveTokensCalls).toHaveLength(0);
+  });
+
+  it("refuses a user with no capabilities at all", async () => {
+    state.cognitoCapabilities = [];
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const res = await runCallback();
+
+    expect(res.status).toBe(403);
+    expect(state.claims).toBeNull();
   });
 
   it("refuses a token that fails verification", async () => {
@@ -579,11 +592,11 @@ describe("IDENTITY_PROVIDER=cognito", () => {
 
   it("refuses when the exchange returned no access token", async () => {
     state.exchangeCodeResponse = { id_token: "id-token" };
-    vi.spyOn(console, "error").mockImplementation(() => {});
 
     const res = await runCallback();
 
     expect(res.status).toBe(401);
+    await expect(res.json()).resolves.toEqual({ error: "no_access_token" });
     expect(state.claims).toBeNull();
   });
 });

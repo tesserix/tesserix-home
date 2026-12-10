@@ -692,7 +692,13 @@ async function revalidateUnderLock(
               ? await verifyCognitoAccessToken(accessToken, {
                   issuer: config.issuer,
                   clientId: config.clientId,
-                }).catch(() => null)
+                }).catch((cause) => {
+                  console.warn("[auth] cognito access token verification failed", {
+                    sid,
+                    cause: cause instanceof Error ? cause.message : String(cause),
+                  });
+                  return null;
+                })
               : await rolesFromAccessToken(accessToken, {
                   issuer: config.issuer,
                   projectId: config.projectId,
@@ -720,9 +726,11 @@ async function revalidateUnderLock(
       if (roles === null && !warnedUnreadableRoles) {
         warnedUnreadableRoles = true;
         console.warn(
-          "[auth] capability revalidation could not read roles from the refreshed access token; " +
+          "[auth] capability revalidation could not read capabilities from the refreshed access token; " +
             "capabilities will stay at their last known value and revocation reverts to the session lifetime. " +
-            "Check that the Zitadel application issues JWT access tokens rather than opaque ones",
+            (config.provider === "cognito"
+              ? "Check the Cognito access token verifies (issuer, client id) and carries a capabilities claim"
+              : "Check that the Zitadel application issues JWT access tokens rather than opaque ones"),
           { sid },
         );
       }

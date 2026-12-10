@@ -251,6 +251,15 @@ describe("IDENTITY_PROVIDER=cognito", () => {
     );
   });
 
+  it("logs a rejected revocation and does not throw", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 400 })));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(revokeRefreshToken(getOidcConfig(), "rt")).resolves.toBeUndefined();
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("status=400"));
+  });
+
   it("leaves Zitadel selected when IDENTITY_PROVIDER is unset", () => {
     vi.stubEnv("IDENTITY_PROVIDER", "");
     expect(identityProvider()).toBe("zitadel");

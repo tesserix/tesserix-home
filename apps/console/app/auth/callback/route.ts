@@ -11,6 +11,8 @@ import {
   verifyCognitoIdToken,
   capabilitiesFor,
   isPlatformOperator,
+  hasCapability,
+  CONSOLE_ENTRY_CAPABILITY,
 } from "@tesserix/platform-auth";
 
 import {
@@ -234,17 +236,24 @@ export async function GET(request: NextRequest): Promise<Response> {
   if (config.provider === "cognito") {
     // Cognito is the door (invite-only pool), so the Zitadel org check and the
     // email allowlist do not apply. Capabilities come ONLY from the verified
-    // access token; the ID token says who signed in. A user holding none still
-    // gets a session, and the console's gates deny every surface.
+    // access token; the ID token says who signed in. A user without the entry
+    // capability gets no session (checked below).
     const cognito = { issuer: config.issuer, clientId: config.clientId };
+    if (!tokens.access_token) return failure("no_access_token");
     try {
       const verified = await verifyCognitoIdToken(idToken, cognito, expectedNonce);
-      if (!tokens.access_token) throw new Error("no access token");
       const granted = await verifyCognitoAccessToken(tokens.access_token, cognito);
       identity = { ...verified, roles: granted };
     } catch (err) {
       console.error("[auth/callback] cognito token verification failed", err);
       return failure("invalid_id_token");
+    }
+    // Same refusal as the Zitadel branch: no entry capability, no session.
+    if (!hasCapability(identity.roles, CONSOLE_ENTRY_CAPABILITY)) {
+      console.warn("[auth/callback] refused a Cognito user without read", {
+        sub: identity.sub,
+      });
+      return failure("not_internal", 403);
     }
   } else {
     // VERIFY, never decode. The token carries the roles that decide whether this

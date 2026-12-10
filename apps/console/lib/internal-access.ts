@@ -5,12 +5,12 @@ import {
 } from "@tesserix/platform-auth";
 
 /**
- * Is this session an internal operator's?
+ * Do this deployment's gates enforce capabilities?
  *
- * Under `zitadel` the allowlist in `operators.ts` is the whole gate: it admits
- * on email alone, and a role grant is neither necessary nor sufficient. Before
- * cutover sessions carry no roles at all, so `google` accepts them unchanged
- * rather than locking every operator out on deploy.
+ * True under `AUTH_PROVIDER=zitadel` and, on its own, under
+ * `IDENTITY_PROVIDER=cognito`. Before cutover sessions carry no roles at all,
+ * so `google` accepts them unchanged rather than locking every operator out on
+ * deploy.
  */
 export function requiresCapability(
   provider: string | undefined = process.env.AUTH_PROVIDER,
@@ -21,7 +21,11 @@ export function requiresCapability(
   return provider === "zitadel" || process.env.IDENTITY_PROVIDER === "cognito";
 }
 
-/** `roles` is accepted and ignored — the allowlist decides, grants do not. */
+/**
+ * May this session enter the console? Under Zitadel the email allowlist decides
+ * and `roles` is ignored. Under Cognito the pool is the door and the `read`
+ * capability in `roles` is the entry.
+ */
 export function isInternal(
   roles: readonly string[] | undefined,
   provider: string | undefined = process.env.AUTH_PROVIDER,

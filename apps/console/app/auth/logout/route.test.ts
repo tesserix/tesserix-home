@@ -100,10 +100,13 @@ describe("GET /auth/logout", () => {
     );
   });
 
-  it("refuses a session without the read capability", async () => {
-    signIn([]);
+  it("signs out a session without the read capability", async () => {
+    // Destroying one's own session needs no grant.
+    signIn([], "sid-0");
     const res = await GET(request());
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(307);
+    expect((res.headers.get("set-cookie") ?? "").toLowerCase()).toContain("max-age=0");
+    expect(deleteTokensMock).toHaveBeenCalledWith("sid-0");
   });
 
   it("refuses a null session", async () => {
@@ -230,6 +233,20 @@ describe("IDENTITY_PROVIDER=cognito", () => {
     expect(url).toBe("https://staff.auth.ap-south-1.amazoncognito.com/oauth2/revoke");
     expect((init.body as URLSearchParams).get("token")).toBe("rt-1");
     expect(deleteTokensMock).toHaveBeenCalledWith("sid-1");
+    vi.unstubAllGlobals();
+  });
+
+  it("fully signs out a Cognito session with no capabilities", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    signIn([], "sid-3");
+
+    const res = await GET(request());
+
+    expect(res.headers.get("location")).toContain("/logout?client_id=cid");
+    expect((res.headers.get("set-cookie") ?? "").toLowerCase()).toContain("max-age=0");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(deleteTokensMock).toHaveBeenCalledWith("sid-3");
     vi.unstubAllGlobals();
   });
 

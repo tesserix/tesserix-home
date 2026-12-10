@@ -278,7 +278,7 @@ export async function revokeRefreshToken(
     `${encodeURIComponent(config.clientId)}:${encodeURIComponent(config.clientSecret)}`,
   ).toString("base64");
   try {
-    await fetch(`${config.cognitoDomain}/oauth2/revoke`, {
+    const res = await fetch(`${config.cognitoDomain}/oauth2/revoke`, {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
@@ -287,6 +287,9 @@ export async function revokeRefreshToken(
       body: new URLSearchParams({ token: refreshToken }),
       cache: "no-store",
     });
+    if (!res.ok) {
+      console.warn(`[auth] refresh token revocation rejected status=${res.status}`);
+    }
   } catch (err) {
     console.error("[auth] refresh token revocation failed", err);
   }
