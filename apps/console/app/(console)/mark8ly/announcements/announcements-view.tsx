@@ -32,7 +32,7 @@ export function AnnouncementsView({ announcements }: { announcements: Announceme
       <header>
         <h1 className="text-xl font-semibold">Announcements</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Broadcast to merchants across products. Publishing cannot be undone —
+          Broadcast to mark8ly merchants. Publishing cannot be undone —
           an announcement that goes out wrong is ended, not withdrawn.
         </p>
       </header>
@@ -47,7 +47,6 @@ function Composer() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [severity, setSeverity] = useState<Severity>("info");
-  const [products, setProducts] = useState("");
   const [statuses, setStatuses] = useState("");
   const [audience, setAudience] = useState<Audience | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -59,7 +58,7 @@ function Composer() {
   function preview() {
     start(async () => {
       setMessage(null);
-      const result = await previewAudienceAction(list(products), list(statuses));
+      const result = await previewAudienceAction(list(statuses));
       if (!result.ok) {
         setAudience(null);
         setMessage(result.message);
@@ -74,7 +73,7 @@ function Composer() {
       setMessage(null);
       const result = await createAnnouncementAction({
         title, body, severity,
-        products: list(products), statuses: list(statuses), publish,
+        statuses: list(statuses), publish,
       });
       if (!result.ok) {
         setMessage(result.message);
@@ -117,11 +116,6 @@ function Composer() {
           </Select>
         </span>
         <label className="text-sm">
-          Products{" "}
-          <input aria-label="Products" value={products} onChange={(e) => setProducts(e.target.value)}
-            placeholder="all products" className="rounded border px-2 py-1" />
-        </label>
-        <label className="text-sm">
           Statuses{" "}
           <input aria-label="Statuses" value={statuses} onChange={(e) => setStatuses(e.target.value)}
             placeholder={`all — e.g. ${SUGGESTED_STATUSES.join(", ")}`}
@@ -130,7 +124,7 @@ function Composer() {
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Leave products or statuses empty to reach everyone. A status is whatever
+        Leave statuses empty to reach every mark8ly merchant. A status is whatever
         the product itself calls it, so it is typed rather than chosen.
       </p>
 
