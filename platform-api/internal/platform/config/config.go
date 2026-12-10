@@ -127,6 +127,10 @@ func env(name, fallback string) string {
 // turned a startup failure — visible in a rollout, blocked by a readiness
 // probe — into an intermittent runtime one.
 func Load() (Config, error) {
+	// On Lambda the secrets arrive through SSM_ENV; everything below reads them.
+	if err := LoadSSMEnv(); err != nil {
+		return Config{}, err
+	}
 	cfg := Config{
 		Port:            env("PORT", defaultPort),
 		Env:             env("APP_ENV", "development"),

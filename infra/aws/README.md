@@ -1,7 +1,17 @@
 # infra/aws: Tesserix platform SST app
 
-The `tesserix-platform` SST app for the platform AWS account (916521377677, ap-south-1).
-Today it holds one thing: the invite-only Cognito user pool that signs Tesserix staff into the console.
+The `tesserix-platform` SST app for the platform AWS account (916521377677, ap-south-1). It holds:
+
+- the invite-only Cognito user pool that signs Tesserix staff into the console (below);
+- **platform-api** on Lambda (Go, Lambda Web Adapter) behind an IAM-only function URL;
+- the **console** and the **marketing site** (`apps/web`) on OpenNext (`sst.aws.Nextjs`, CloudFront);
+- **Migrate**, the Lambda that creates the database and role and applies the migrations;
+- **ParityCheck**, the nightly plan-catalog parity check (02:15 UTC, as the GKE CronJob);
+- the **`tesserix-platform` event bus**, which mark8ly production (838547582458) may put events on. No rules yet.
+
+No custom domains: the console and the site are served on their CloudFront URLs, platform-api on its function URL. `console.tesserix.app` and `tesserix.app` stay on GKE until the cutover (Plan 6).
+
+The staff pool:
 
 - Pool `StaffPool`: email as username, no self-signup (admin-create only), TOTP MFA required, password policy 12+ with all character classes, temporary passwords valid 3 days, feature plan ESSENTIALS.
 - Group `super-admin`: members get every capability.
@@ -17,15 +27,78 @@ Do these in order. Step 1 must be finished before step 2: the deploy runs on the
 2. tesserix/aws-foundation PR #7 (applied 2026-12-10) adds this repo's `production` environment to the trust of the platform deploy role, `arn:aws:iam::916521377677:role/github-deploy` (aws-foundation module `github_platform`, role name `github-deploy`, AdministratorAccess).
 3. Then set the repository variable `AWS_PLATFORM_DEPLOY_ROLE_ARN` to `arn:aws:iam::916521377677:role/github-deploy`. Until it is set, both deploy jobs are skipped.
 
+## Before the first platform deploy
+
+### SSM parameters
+
+Create every one of these before the first deploy, as SecureStrings in ap-south-1. A missing one stops the Lambda that reads it at start-up (the console and the site answer 500, platform-api does not start), and Migrate fails the deploy job without `db/app-password`. Pipe values in through stdin so they stay out of shell history:
+
+```sh
+put() { aws ssm put-parameter --region ap-south-1 --type SecureString --name "/tesserix-platform/production/$1" --value file:///dev/stdin; }
+openssl rand -base64 24 | tr -d '\n' | put console/session-encrypt-key
+```
+
+| Parameter (`/tesserix-platform/production/…`) | Read by | Value |
+| --- | --- | --- |
+| `db/app-password` | Migrate (sets it on `tesserix_app`), platform-api, console, ParityCheck | New: `openssl rand -hex 32`. Migrate sets the role's password from it on every run, so rotating is: update the parameter, deploy. |
+| `crm/erasure-hash-key` | platform-api, console | **Copy, byte for byte**, the GKE console's key (OpenBao `console/app/console-crm-erasure-hash-key`). A different key cannot recognise addresses already erased, and site intake answers 500 once any erasure exists without the key. Do not add a trailing newline. |
+| `console/session-encrypt-key` | console | New, exactly 32 characters: `openssl rand -base64 24 \| tr -d '\n'`. Sessions are not shared with GKE. |
+| `console/operator-token-encrypt-key` | console | New, any length (the console SHA-256s it into the AES-256 key, `lib/auth/operator-token-store.ts`): `openssl rand -base64 32 \| tr -d '\n'`. Changing it later only makes operators sign in again for platform-api access. |
+| `console/login-throttle-hash-key` | console | New: `openssl rand -base64 32 \| tr -d '\n'` (the HMAC key of the sign-in throttle; GKE has its own). |
+| `console/cognito-client-secret` | console | The staff pool's console client secret, from `aws cognito-idp describe-user-pool-client` (see "Outputs" below). |
+| `stripe/restricted-read-key-test`, `stripe/restricted-read-key-live` | console, ParityCheck | Copy from OpenBao `console/app/console-stripe-restricted-read-key-test` / `-live` (read-only restricted keys). |
+| `stripe/write-key-test`, `stripe/write-key-live` | console | Copy from OpenBao `console/app/console-stripe-write-key-test` / `-live`. |
+| `site/turnstile-secret-key` | site | The Turnstile widget's secret key (see "Turnstile" below). |
+| `site/form-secret` | site | New: `openssl rand -base64 32 \| tr -d '\n'` (signs the forms' fill-time stamp). |
+| `site/cms-webhook-secret` | site | Copy from OpenBao `tesserix-cms/app/tesserix-cms-tesserix-webhook-secret` (the CMS sends it on `POST /api/revalidate`). |
+| `site/posthog-key` | site | The PostHog project key the GKE site uses (`POSTHOG_KEY`). |
+
+The stack writes `platform-api/url` itself (a String; the apps read platform-api's address from it).
+
+### Turnstile
+
+1. In Cloudflare, create a Turnstile widget (Managed). Allowed hostnames: `tesserix.app` and the site's CloudFront host (`<id>.cloudfront.net`, from `/tesserix-platform/production/site/url` after the first deploy; add it then).
+2. Secret key → `site/turnstile-secret-key` (above).
+3. Site key → the GitHub repository variable `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. The deploy passes it to the site's build, which inlines it into the forms; the deploy refuses to run without it (export it for a deploy by hand).
+
+### First deploy
+
+The CloudFront URLs exist only once the distributions do, and the Cognito client and both apps need them, so the first deploy is two:
+
+1. Deploy. Migrate runs after it and must succeed. The console's sign-in and the site's forms refuse to work yet (no origin).
+2. Read the URLs: `aws ssm get-parameter --name /tesserix-platform/production/console/url` and `…/site/url`.
+3. Put them in `CLOUDFRONT_ORIGINS` in `sst.config.ts` (`https://<id>.cloudfront.net`, no trailing slash), add the site host to the Turnstile widget, merge, and let it deploy again. This adds the console's CloudFront `/auth/callback` and `/login` to the Cognito client (next to `console.tesserix.app`'s) and sets `CONSOLE_PUBLIC_ORIGIN`, `COGNITO_REDIRECT_URI` and the site's `SITE_ORIGIN`.
+
+### Testing on the CloudFront URLs
+
+- Console: open the console URL, sign in with a staff account (password, then TOTP). Check CRM and audit load (database) and a page that calls platform-api (e.g. tickets).
+- Site: open the site URL, send the contact form and join a product waitlist; each should succeed and appear in the console's CRM. `GET <site>/api/form-stamp` must answer with `cache-control: no-store` and a new stamp each time (no `x-cache: Hit from cloudfront`).
+- platform-api is not reachable without SigV4 from one of the three roles below: `curl <platform-api url>/health` answers 403.
+- ParityCheck: `aws lambda invoke --function-name <ParityCheck function> /tmp/parity.json`, then look for today's rows in `plan_catalog_parity_runs`. Invoking it by hand writes a second row for the day; do it only once, before the schedule has run.
+
+Custom domains (`console.tesserix.app`, `tesserix.app`) move to these distributions in Plan 6.
+
+### Website contacts and marketing
+
+Contact and waitlist submissions from the site are recorded with lawful basis **consent**, for replying to that person about what they asked. That is not marketing consent: outbound marketing must not treat these contacts as opted in.
+
+## How the pieces trust each other
+
+- platform-api's function URL is IAM-only. Exactly three roles may call it, each through an identity policy that grants `lambda:InvokeFunctionUrl` and `lambda:InvokeFunction`, the latter only via the function URL (`lambda:InvokedViaFunctionUrl`): the console's server (`operator-proxy`: it forwards the signed-in operator's Cognito token in `x-operator-token`), the site's server (service, `site-intake`) and ParityCheck (service, `read-entitlements`). `IAM_PRINCIPALS` is built from those roles' actual ARNs. platform-api trusts the caller identity in the request context only because nothing else can invoke it (see `platform-auth/iam.go`): add no event source, resource-policy grant or other front to it.
+- The console and platform-api run in the private subnets with the `tesserix` Postgres client group (`/platform/postgres/clients/tesserix/security-group-id`), and so does ParityCheck. The site is not in the VPC.
+- The console's distribution uses the platform edge ACL (`/platform/waf/cloudfront-web-acl-arn`). The site's has its own (`tesserix-site-production`, us-east-1): `POST` to `/api/contact` and `/api/waitlist` is limited to 100 per 5 minutes per IP and blocked above that; the AWS IP reputation, known bad inputs and common rule sets only count for now. After a week or so of sampled requests without false positives, switch them to blocking (remove their `overrideAction: { count: {} }`).
+- Federation into mark8ly stays off (no `FEDERATION_*`), and so does product scoping (`PRODUCT_SCOPE_*`): mark8ly's roles are added when it calls platform-api (Plan 5).
+
 ## Deploy
 
-There is one stage, `production` (a staff-only pool with a handful of users; a separate dev stage can be added later in the development account if needed). The `Deploy (AWS platform)` workflow runs on every push to `main` once `CI` succeeds and waits for the reviewer's approval. By hand:
+There is one stage, `production` (a staff-only pool with a handful of users; a separate dev stage can be added later in the development account if needed). The `Deploy (AWS platform)` workflow runs on every push to `main` once `CI` succeeds and waits for the reviewer's approval. It then invokes Migrate (its name is `/tesserix-platform/production/migrate/function-name`) and fails if the Lambda errors or does not return the list of applied migrations. By hand (needs Go for platform-api and Migrate):
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm turbo run build --filter=@tesserix/platform-auth   # the Lambda bundles its dist
+pnpm --filter './packages/*' build          # the Lambdas and the console bundle their dist
 cd infra/aws
-npx sst deploy --stage production
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=<site key> npx sst deploy --stage production
+aws lambda invoke --function-name "$(aws ssm get-parameter --name /tesserix-platform/production/migrate/function-name --query Parameter.Value --output text)" --cli-read-timeout 330 /tmp/migrate.json
 ```
 
 Check: `npx sst install --stage production && npx tsc --noEmit && npx vitest run` (CI runs the same; `sst install` needs no AWS credentials, `--stage` only satisfies the stage check).
@@ -40,7 +113,9 @@ sst 4 has no `sst output` command. The deploy log prints them, and every one is 
 aws ssm get-parameter --name /tesserix-platform/production/staff/pool-id --query Parameter.Value --output text
 ```
 
-The platform stack plan will read these parameters. Do not rename them.
+The platform stack reads these parameters. Do not rename them.
+
+The platform outputs are published the same way, as `/tesserix-platform/<stage>/<name>` with `<name>` one of `platform-api/url` (no trailing slash), `console/url`, `site/url`, `event-bus/arn`, `migrate/function-name`.
 
 | Output | Feeds |
 | --- | --- |
@@ -57,7 +132,7 @@ aws cognito-idp describe-user-pool-client --user-pool-id <staffPoolId> --client-
   --region ap-south-1 --query UserPoolClient.ClientSecret --output text
 ```
 
-It will live in an SSM SecureString, wired by the platform stack plan.
+Store it as the SecureString `console/cognito-client-secret` (see "SSM parameters").
 
 Console settings: `IDENTITY_PROVIDER=cognito`, `COGNITO_ISSUER`, `COGNITO_DOMAIN`, `COGNITO_CLIENT_ID`, `COGNITO_CLIENT_SECRET`, `COGNITO_REDIRECT_URI` (`<console origin>/auth/callback`).
 platform-api settings: `COGNITO_ISSUER`, `COGNITO_CONSOLE_CLIENT_ID`.

@@ -8,6 +8,7 @@ import {
   evaluateCsrf,
 } from "@tesserix/platform-auth";
 
+import { ensureSsmEnv } from "@/lib/aws/ssm-env";
 import { isInternal, requiresCapability } from "@/lib/internal-access";
 import { identityProvider } from "@/lib/auth/oidc";
 import {
@@ -211,6 +212,9 @@ function forbidden(request: NextRequest): NextResponse {
 }
 
 export async function middleware(request: NextRequest): Promise<NextResponse> {
+  // On AWS the middleware may run before instrumentation's register() has
+  // loaded SESSION_ENCRYPT_KEY (infra/aws); memoised, so once per instance.
+  if (process.env.SSM_ENV) await ensureSsmEnv();
   const { pathname } = request.nextUrl;
 
   if (pathname.match(/\.(ico|png|jpg|jpeg|gif|svg|css|js|woff|woff2|map)$/)) {

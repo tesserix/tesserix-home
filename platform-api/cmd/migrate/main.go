@@ -30,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/tesserix/tesserix-home/platform-api/internal/platform/config"
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/migrate"
 	"github.com/tesserix/tesserix-home/platform-api/migrations"
 )
@@ -38,6 +39,10 @@ type secretGetter func(ctx context.Context, arn string) (string, error)
 
 func main() {
 	run := func(ctx context.Context) ([]string, error) {
+		// On Lambda the app password arrives through SSM_ENV (infra/aws).
+		if err := config.LoadSSMEnv(); err != nil {
+			return nil, err
+		}
 		return execute(ctx, os.Getenv, awsSecret, migrations.FS)
 	}
 	if os.Getenv("AWS_LAMBDA_FUNCTION_NAME") != "" {

@@ -1,7 +1,7 @@
 name: Deploy (AWS platform)
 
-# Deploys infra/aws (the tesserix-platform SST app) from main once CI has passed:
-# one stage, production, behind the `production` environment's required reviewer.
+# Deploys infra/aws (the tesserix-platform SST app) from main once CI has passed, then runs the
+# migrations Lambda: one stage, production, behind the `production` environment's required reviewer.
 # Credentials come from GitHub OIDC: arn:aws:iam::916521377677:role/github-deploy
 # (aws-foundation module `github_platform`, AdministratorAccess). Its trust for this
 # repo's `production` environment comes from tesserix/aws-foundation (#7, applied).
@@ -28,7 +28,7 @@ jobs:
     if: ${{ vars.AWS_PLATFORM_DEPLOY_ROLE_ARN != '' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) }}
     runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -44,9 +44,33 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_PLATFORM_DEPLOY_ROLE_ARN }}
           aws-region: ap-south-1
+      # platform-api and the migrations Lambda are Go binaries built during the deploy.
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: platform-api/go.sum
       - run: pnpm install --frozen-lockfile
-      # pre-token.ts bundles @tesserix/platform-auth's dist, which is gitignored.
-      - run: pnpm turbo run build --filter=@tesserix/platform-auth
+      # pre-token.ts and the console bundle the workspace packages' dist, which is gitignored.
+      - run: pnpm --filter './packages/*' build
       - name: Deploy
         working-directory: infra/aws
+        env:
+          # Inlined into the site's forms at build time (a public key; README, "Turnstile").
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
         run: npx sst deploy --stage production
+      # Bootstrap and migrations, after every deploy. A Lambda error (FunctionError) or anything
+      # but the list of applied migrations fails the job. One attempt: the read timeout covers the
+      # function's 5 minutes, so the CLI does not invoke it a second time.
+      - name: Migrate
+        env:
+          AWS_MAX_ATTEMPTS: '1'
+        run: |
+          fn=$(aws ssm get-parameter --name /tesserix-platform/production/migrate/function-name --query Parameter.Value --output text)
+          aws lambda invoke --function-name "$fn" --cli-read-timeout 330 \
+            --query FunctionError --output text /tmp/migrate.json > /tmp/migrate-error.txt
+          cat /tmp/migrate.json; echo
+          if [ "$(cat /tmp/migrate-error.txt)" != "None" ]; then
+            echo "::error::migrate failed: $(cat /tmp/migrate-error.txt)"
+            exit 1
+          fi
+          jq -e 'type == "array" or . == null' /tmp/migrate.json > /dev/null || { echo "::error::migrate returned no list of applied migrations"; exit 1; }

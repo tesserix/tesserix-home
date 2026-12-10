@@ -992,6 +992,20 @@ describe("an unprovisioned machine credential", () => {
     expect(fetchProductEntitlements).not.toHaveBeenCalled();
   });
 
+  it("runs under SigV4 without a Zitadel credential: the job's IAM role is the machine", async () => {
+    vi.stubEnv("PLATFORM_API_SIGV4", "true");
+    vi.mocked(machineCredential).mockReturnValue({ state: "absent" } as unknown as ReturnType<
+      typeof machineCredential
+    >);
+
+    const code = await runParityCheckJob();
+    vi.unstubAllEnvs();
+
+    expect(code).toBe(EXIT_OK);
+    expect(fetchProductEntitlements).toHaveBeenCalled();
+    expect(entitlementLines().some((l) => l.outcome === "skipped")).toBe(false);
+  });
+
   it("skips when there is no platform API to ask", async () => {
     vi.mocked(platformApiOrigin).mockReturnValue(null);
 
