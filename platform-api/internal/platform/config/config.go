@@ -15,13 +15,10 @@ import (
 // Config is the whole of the service's configuration. Loaded once at startup
 // and passed down; nothing reads os.Getenv below this package.
 type Config struct {
-	FeatureFlags    FeatureFlags
 	Port            string
 	Env             string
 	Database        Database
 	Auth            Auth
-	ClusterRead     ClusterRead
-	Repos           Repos
 	ShutdownTimeout time.Duration
 	Federation      *federation.Registry
 	// ProductScope maps an attested subject to the product it speaks for
@@ -43,11 +40,6 @@ type Config struct {
 // It must flip when the first module lands (#269). The router refuses to
 // register a module route while this is off, so that is enforced rather than
 // remembered.
-type FeatureFlags struct {
-	ProjectID         string
-	ManagementKeyFile string
-}
-
 type Auth struct {
 	Enabled   bool
 	Issuer    string
@@ -55,37 +47,6 @@ type Auth struct {
 	// ConsoleClientID identifies which tokens belong to a human. Optional and
 	// NOT in the required list below — see auth.Config.ConsoleClientID.
 	ConsoleClientID string
-}
-
-// ClusterRead is how the health module reaches the Kubernetes API.
-//
-// Disabled by default. Every field has a working in-cluster default, so the
-// flag exists for one reason: enabling this REQUIRES an RBAC grant that a
-// human applies separately (tesserix-k8s, charts/apps/platform-api/templates/
-// rbac.yaml). A deployment that has not had the grant applied must be able to
-// run this build, and a service that silently tried to read the cluster
-// without permission would report `unmeasured` to every operator with no
-// indication that the cause was a missing manifest.
-type ClusterRead struct {
-	Enabled       bool
-	APIServer     string
-	TokenPath     string
-	CAPath        string
-	NamespacePath string
-}
-
-// Repos is the GitHub App the repos module authenticates as.
-//
-// REPOS_-prefixed rather than GITHUB_APP_*, which secrets-api already reads for
-// a DIFFERENT App installed on one repository. Two services reading one
-// spelling for two credentials is how one ends up holding the other's.
-//
-// All empty is legal: the module answers 501 until an App is installed.
-type Repos struct {
-	AppID          string
-	InstallationID string
-	PrivateKey     string
-	Org            string
 }
 
 // Database describes the connection to tesserix-postgres.
@@ -179,19 +140,6 @@ func Load() (Config, error) {
 			ConsoleClientID: env("ZITADEL_CONSOLE_CLIENT_ID", ""),
 		},
 		Database: database(),
-		ClusterRead: ClusterRead{
-			Enabled:       env("PLATFORM_API_CLUSTER_READ_ENABLED", "") == "true",
-			APIServer:     env("PLATFORM_API_CLUSTER_API_SERVER", ""),
-			TokenPath:     env("PLATFORM_API_CLUSTER_TOKEN_PATH", ""),
-			CAPath:        env("PLATFORM_API_CLUSTER_CA_PATH", ""),
-			NamespacePath: env("PLATFORM_API_CLUSTER_NAMESPACE_PATH", ""),
-		},
-		Repos: Repos{
-			AppID:          env("REPOS_GITHUB_APP_ID", ""),
-			InstallationID: env("REPOS_GITHUB_APP_INSTALLATION_ID", ""),
-			PrivateKey:     env("REPOS_GITHUB_APP_PRIVATE_KEY", ""),
-			Org:            env("REPOS_GITHUB_ORG", "tesserix"),
-		},
 	}
 
 	if v := strings.TrimSpace(os.Getenv("TESSERIX_DB_MAX_CONNS")); v != "" {
@@ -238,24 +186,8 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.ProductScope = scope
-	cfg.FeatureFlags = FeatureFlags{ProjectID: os.Getenv("HELIVANTA_GROWTHBOOK_PROJECT_ID"), ManagementKeyFile: os.Getenv("HELIVANTA_GROWTHBOOK_MANAGEMENT_KEY_FILE")}
 
 	return cfg, nil
-}
-
-// LoadDatabase reads only the database group.
-//
-// For the processes that write the estate's data and serve no authenticated
-// route — the AI usage ingest today. Load() would refuse to start them for want
-// of Zitadel settings they never use, and setting PLATFORM_API_AUTH_ENABLED=false
-// to satisfy it would record something untrue about the process: that flag
-// means "serve domain modules unauthenticated", and ingest serves none.
-func LoadDatabase() (Database, error) {
-	db := database()
-	if missing := db.missing(); len(missing) > 0 {
-		return Database{}, fmt.Errorf("missing required environment: %s", strings.Join(missing, ", "))
-	}
-	return db, nil
 }
 
 func database() Database {

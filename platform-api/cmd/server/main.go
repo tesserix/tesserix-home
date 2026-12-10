@@ -20,7 +20,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/tesserix/tesserix-home/platform-api/internal/modules/aiusage"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/announcements"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/audit"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/billing"
@@ -28,18 +27,11 @@ import (
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/crm"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/emailtemplates"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/entities"
-	"github.com/tesserix/tesserix-home/platform-api/internal/modules/featureflags"
-	"github.com/tesserix/tesserix-home/platform-api/internal/modules/health"
-	"github.com/tesserix/tesserix-home/platform-api/internal/modules/inbox"
-	"github.com/tesserix/tesserix-home/platform-api/internal/modules/koraaimetrics"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/kpis"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/onboardingfunnel"
-	"github.com/tesserix/tesserix-home/platform-api/internal/modules/outbox"
-	"github.com/tesserix/tesserix-home/platform-api/internal/modules/repos"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/sources"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/tenants"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/tickets"
-	"github.com/tesserix/tesserix-home/platform-api/internal/modules/tools"
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/auth"
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/config"
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/database"
@@ -134,64 +126,6 @@ func run(log *slog.Logger) error {
 	httpx.RegisterModule(mux, verifier, "crm", func(m *http.ServeMux) {
 		crm.Register(m, crm.Config{Pool: pool.Pool, Verifier: verifier, Log: log})
 	})
-	httpx.RegisterModule(mux, verifier, "aiusage", func(m *http.ServeMux) {
-		aiusage.Register(m, aiusage.Config{Pool: pool.Pool, Verifier: verifier, Log: log})
-	})
-	httpx.RegisterModule(mux, verifier, "tools", func(m *http.ServeMux) {
-		tools.Register(m, tools.Config{Pool: pool.Pool, Verifier: verifier, Log: log})
-	})
-	// Built before registering so the routes and the window sweeper share one
-	// GitHub client. The sweeper is a no-op until an App is configured.
-	httpx.RegisterModule(mux, verifier, "featureflags", func(m *http.ServeMux) {
-		featureflags.Register(m, featureflags.Config{Pool: pool.Pool, Verifier: verifier, Log: log, ProjectID: cfg.FeatureFlags.ProjectID, ManagementKeyFile: cfg.FeatureFlags.ManagementKeyFile})
-	})
-	reposModule := repos.New(repos.Config{
-		GitHub: repos.GitHub{
-			AppID:          cfg.Repos.AppID,
-			InstallationID: cfg.Repos.InstallationID,
-			PrivateKeyPEM:  cfg.Repos.PrivateKey,
-			Org:            cfg.Repos.Org,
-		},
-		Pool: pool.Pool, Verifier: verifier, Log: log,
-	})
-	httpx.RegisterModule(mux, verifier, "repos", reposModule.Register)
-	go reposModule.RunSweeper(ctx)
-	go reposModule.RunSignalRefresh(ctx)
-
-	// Estate health. The reader is built here rather than inside the module
-	// because building it can FAIL — no token outside a cluster, no CA, the
-	// flag off — and the composition root is where that is a startup fact
-	// rather than a per-request surprise.
-	//
-	// A failure is not fatal. `unmeasuredSource` makes the module answer
-	// `unmeasured` with the real reason, which is exactly what the indicator
-	// exists to render. Refusing to boot because a health check cannot read
-	// the cluster would turn a degraded signal into an outage.
-	var clusterSource health.Source = unmeasuredSource{reason: "cluster reads are disabled"}
-	if cfg.ClusterRead.Enabled {
-		reader, namespace, err := health.NewClusterSource(health.ClusterConfig{
-			APIServer:     cfg.ClusterRead.APIServer,
-			TokenPath:     cfg.ClusterRead.TokenPath,
-			CAPath:        cfg.ClusterRead.CAPath,
-			NamespacePath: cfg.ClusterRead.NamespacePath,
-		})
-		if err != nil {
-			log.Warn("cluster reads are enabled but the reader could not be built — "+
-				"health will report unmeasured",
-				slog.Any("error", err),
-				slog.String("likely_cause", "the Role/RoleBinding in tesserix-k8s has not been applied"),
-			)
-			clusterSource = unmeasuredSource{reason: err.Error()}
-		} else {
-			log.Info("cluster reads enabled", slog.String("namespace", namespace))
-			clusterSource = reader
-		}
-	}
-
-	httpx.RegisterModule(mux, verifier, "health", func(m *http.ServeMux) {
-		health.Register(m, health.Config{Source: clusterSource, Verifier: verifier, Log: log})
-	})
-
 	// Federation client, shared by every module that reads another product.
 	// Built here rather than per-module: the registry is one deployment-wide
 	// fact, and two clients would mean two connection pools to the same hosts.
@@ -201,20 +135,6 @@ func run(log *slog.Logger) error {
 		audit.Register(m, audit.Config{
 			Fed:      fed,
 			Slugs:    cfg.Federation.Slugs(),
-			Verifier: verifier,
-			Log:      log,
-		})
-	})
-
-	httpx.RegisterModule(mux, verifier, "inbox", func(m *http.ServeMux) {
-		inbox.Register(m, inbox.Config{
-			Fed: fed,
-			// SlugsImplementing, not Slugs: §3.2 is required of products that
-			// adopt it, not of every product at once. mark8ly does not mount
-			// /admin/inbox, so asking it would answer 404 and render to an
-			// operator as a failed source — on the one surface where a red
-			// entry means "something is wrong with your estate".
-			Slugs:    cfg.Federation.SlugsImplementing("inbox"),
 			Verifier: verifier,
 			Log:      log,
 		})
@@ -279,19 +199,6 @@ func run(log *slog.Logger) error {
 		})
 	})
 
-	httpx.RegisterModule(mux, verifier, "koraaimetrics", func(m *http.ServeMux) {
-		// No Slugs: this is the one named federated route that is
-		// deliberately Kora-specific rather than filtered by a declaration —
-		// see the package doc on koraaimetrics for why (tesserix-home#403).
-		// If FEDERATION_PRODUCTS omits kora, service.Read reports that as
-		// ErrNotConfigured rather than the route not existing at all.
-		koraaimetrics.Register(m, koraaimetrics.Config{
-			Fed:      fed,
-			Verifier: verifier,
-			Log:      log,
-		})
-	})
-
 	httpx.RegisterModule(mux, verifier, "conversions", func(m *http.ServeMux) {
 		conversions.Register(m, conversions.Config{
 			Fed: fed,
@@ -338,20 +245,6 @@ func run(log *slog.Logger) error {
 			// a configuration change made after that deploy rather than an
 			// assumption baked in here.
 			Slugs:    cfg.Federation.SlugsImplementing("email-templates"),
-			Verifier: verifier,
-			Log:      log,
-		})
-	})
-
-	httpx.RegisterModule(mux, verifier, "outbox", func(m *http.ServeMux) {
-		outbox.Register(m, outbox.Config{
-			Fed: fed,
-			// SlugsImplementing, not Slugs: an outbox is not universal. A
-			// product without one has no outbox, and asking it would 404 and
-			// surface to an operator as a failed source when the honest
-			// answer is that the product has none. Same distinction the
-			// tenants block draws for SlugsServing.
-			Slugs:    cfg.Federation.SlugsImplementing("outbox"),
 			Verifier: verifier,
 			Log:      log,
 		})
@@ -429,21 +322,4 @@ func run(log *slog.Logger) error {
 	}
 	log.Info("stopped")
 	return nil
-}
-
-// unmeasuredSource is the Source for "there is no cluster to read".
-//
-// It returns an error rather than empty slices. Empty slices would reach
-// domain.Classify, which treats a reading with nothing in it as unmeasured
-// anyway — but with the generic "returned nothing to measure" reason instead
-// of the real one. The operator wants "cluster reads are disabled", not a
-// description of an empty namespace.
-type unmeasuredSource struct{ reason string }
-
-func (u unmeasuredSource) Deployments(context.Context) ([]health.Workload, error) {
-	return nil, errors.New(u.reason)
-}
-
-func (u unmeasuredSource) Databases(context.Context) ([]health.Database, error) {
-	return nil, errors.New(u.reason)
 }
