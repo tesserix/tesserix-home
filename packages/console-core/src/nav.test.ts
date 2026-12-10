@@ -5,7 +5,6 @@ import {
   navItems,
   platformNav,
   type NavEntry,
-  type NavGroup,
 } from "./nav";
 import { productEntities } from "./products";
 import { isPending, isRetired, webPath } from "./routes";
@@ -44,9 +43,18 @@ describe("mark8lyNav", () => {
       "Tenants",
       "Users",
       "Billing",
-      "Email templates",
       "Announcements",
+      "Email templates",
       "Migration fast-path review",
+    ]);
+    expect(navItems(mark8lyNav).map((item) => item.route)).toEqual([
+      "mark8ly.overview",
+      "mark8ly.tenants",
+      "mark8ly.users",
+      "mark8ly.billing",
+      "mark8ly.announcements",
+      "mark8ly.emailTemplates",
+      "mark8ly.migrationFastPath",
     ]);
   });
 
@@ -126,29 +134,6 @@ describe("platformNav", () => {
     ).toEqual([]);
   });
 
-  it("carries the estate audit log in Governance, at the top", () => {
-    // #139. Asserting the GROUP, not just presence: Operate was the other
-    // candidate and it is the wrong one. The ticket queue lives in Operate
-    // because it is reached mid-ticket; the audit log is opened to answer "who
-    // did this, and when", which is what Governance is for. Moving it into
-    // Operate would satisfy a presence check while filing the accountability
-    // surface under daily work.
-    const governance: NavGroup | undefined = platformNav
-      .filter(isNavGroup)
-      .find((group) => group.name === "Governance");
-    expect(governance).toBeDefined();
-    const names = governance!.items.map((item) => item.name);
-    expect(names).toContain("Audit log");
-    expect(names[0]).toBe("Audit log");
-
-    // And explicitly NOT in Operate, so a move is a failure rather than a
-    // silently-passing duplicate.
-    const operate: NavGroup | undefined = platformNav
-      .filter(isNavGroup)
-      .find((group) => group.name === "Operate");
-    expect(operate!.items.map((item) => item.name)).not.toContain("Audit log");
-  });
-
   it("links the audit log rather than showing it as pending", () => {
     // The console serves this page. `pending` would render it inert with a
     // SOON badge — a built surface unreachable from the rail, which is the
@@ -175,25 +160,6 @@ describe("platformNav", () => {
     }
   });
 
-  it("puts the CRM in Growth, not Operate", () => {
-    // Growth exists because a sales queue does not belong beside service
-    // upkeep (Operate — the ticket queue) or
-    // policy/accountability (Governance) — it is revenue work, not platform
-    // upkeep. Service health is in neither: it has no rail entry at all, and
-    // is reached from the header indicator.
-    const growth: NavGroup | undefined = platformNav
-      .filter(isNavGroup)
-      .find((group) => group.name === "Growth");
-    expect(growth).toBeDefined();
-    const names = growth!.items.map((item) => item.route);
-    expect(names).toContain("platform.crm");
-
-    const operate: NavGroup | undefined = platformNav
-      .filter(isNavGroup)
-      .find((group) => group.name === "Operate");
-    expect(operate!.items.map((item) => item.route)).not.toContain("platform.crm");
-  });
-
   it("carries signups and announcements on mark8ly's rail, not the platform rail", () => {
     // Signups is mark8ly's funnel and is reached through the Overview tab row,
     // so it has no rail entry of its own; announcements is a rail entry.
@@ -211,11 +177,11 @@ describe("platformNav", () => {
     expect(isPending("mark8ly.announcements")).toBe(false);
   });
 
-  it("puts Organisations in Growth, ahead of import", () => {
+  it("puts Organisations in Sales, ahead of import", () => {
     // Browse is how an operator reaches a row that is on neither queue for
     // its first fourteen days; it belongs beside the queue, not after the
     // import flow that produced the unreachable rows.
-    const growth = platformNav.filter(isNavGroup).find((group) => group.name === "Growth");
+    const growth = platformNav.filter(isNavGroup).find((group) => group.name === "Sales");
     const names = growth?.items.map((item) => item.name) ?? [];
     expect(names).toContain("Organisations");
     expect(names.indexOf("Organisations")).toBeLessThan(names.indexOf("Import leads"));
@@ -264,15 +230,26 @@ describe("platformNav", () => {
     expect(isPending("platform.crmTemplates")).toBe(false);
   });
 
-  it("puts Templates in Growth, after Do-not-contact", () => {
-    // Position, not just presence. Do-not-contact is the constraint that binds
-    // every outreach path; templates are the copy those paths carry. Naming
-    // the constraint before the thing it constrains is the order the CRM's
-    // rail already tells its story in, and it is the same reason Organisations
-    // sits ahead of Import above.
-    const growth = platformNav.filter(isNavGroup).find((group) => group.name === "Growth");
-    const names = growth?.items.map((item) => item.name) ?? [];
-    expect(names).toContain("Templates");
-    expect(names.indexOf("Do-not-contact")).toBeLessThan(names.indexOf("Templates"));
+  it("has exactly the target groups, items and route ids, in order", () => {
+    const shape = platformNav.filter(isNavGroup).map((group) => [
+      group.name,
+      group.items.map((item) => [item.name, item.route]),
+    ]);
+    expect(platformNav.every(isNavGroup)).toBe(true);
+    expect(shape).toEqual([
+      ["Home", [["Dashboard", "platform.dashboard"]]],
+      ["Support", [["Tickets", "platform.tickets"]]],
+      [
+        "Sales",
+        [
+          ["Follow-ups", "platform.crm"],
+          ["Organisations", "platform.crmOrganisations"],
+          ["Templates", "platform.crmTemplates"],
+          ["Import leads", "platform.crmImport"],
+          ["Do-not-contact", "platform.crmSuppressions"],
+        ],
+      ],
+      ["Admin", [["Audit log", "platform.auditLog"]]],
+    ]);
   });
 });

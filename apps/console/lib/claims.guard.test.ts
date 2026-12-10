@@ -277,7 +277,6 @@ claim({
       JSON.stringify([...unadvertised].sort()) ===
       JSON.stringify(
         [
-          "platform.uptime",
           "platform.customDomains",
         ].sort(),
       )

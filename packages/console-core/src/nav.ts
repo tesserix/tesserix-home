@@ -136,9 +136,9 @@ export const mark8lyNav: readonly NavEntry[] = [
   // "Email templates", not "Templates": on a product rail the bare word would
   // read as "mark8ly's templates" generically, and mark8ly has storefront
   // themes too.
-  { name: "Email templates", route: "mark8ly.emailTemplates", icon: "mail" },
   // Signups is not here: it is the second tab on the Overview page.
   { name: "Announcements", route: "mark8ly.announcements", icon: "megaphone" },
+  { name: "Email templates", route: "mark8ly.emailTemplates", icon: "mail" },
   // Last. It was first when it was the only entry; it moves to the end
   // because it is the one entry still `pending`, and a rail whose first row
   // is an unclickable SOON badge reads as a rail that does not work. No
@@ -161,8 +161,8 @@ export const mark8lyNav: readonly NavEntry[] = [
  * The platform rail — the console's default context, and the one its own home
  * page serves.
  *
- * apps/web renders these as a flat list. Grouped here into Operate / Health /
- * Governance because a flat sixteen is a wall: the groups say what a reader is
+ * apps/web renders these as a flat list. Grouped here into Home / Support / Sales /
+ * Admin because a flat sixteen is a wall: the groups say what a reader is
  * looking at before they read any label. The grouping is presentational; route
  * identity is unchanged, so nothing downstream depends on it.
  *
@@ -172,7 +172,7 @@ export const mark8lyNav: readonly NavEntry[] = [
  */
 export const platformNav: readonly NavEntry[] = [
   {
-    name: "Operate",
+    name: "Home",
     icon: "layout-dashboard",
     items: [
       {
@@ -180,94 +180,37 @@ export const platformNav: readonly NavEntry[] = [
         route: "platform.dashboard",
         icon: "layout-dashboard",
       },
-      { name: "Tickets", route: "platform.tickets", icon: "life-buoy" },
-    ],
-  },
-  // No "Health" group: its entries were unbuilt `pending` placeholders that
-  // led nowhere, and the GKE-hosted estate health page is gone. Removed
-  // deliberately — do not re-add this group.
-  {
-    name: "Governance",
-    icon: "shield",
-    items: [
-      // #139 merged three product-scoped audit pages into it. Opened to
-      // answer "who did this, and when", hence Governance rather than Operate.
-      { name: "Audit log", route: "platform.auditLog", icon: "scroll-text" },
     ],
   },
   {
-    // Growth is a new group, not a fourth item bolted onto Operate. Operate
-    // is service upkeep — the ticket queue and
-    // announcements — all things done TO keep the platform running. A sales
-    // queue is not upkeep: it is revenue work, done to bring tenants in
-    // rather than to keep existing ones served. Filing it in Operate would
-    // blur that line the same way filing the audit log there would have
-    // blurred Governance's.
-    name: "Growth",
+    name: "Support",
+    icon: "life-buoy",
+    items: [{ name: "Tickets", route: "platform.tickets", icon: "life-buoy" }],
+  },
+  {
+    name: "Sales",
     icon: "users",
-    // All three CRM surfaces, not just the queue. Import and the
-    // do-not-contact list were reachable only by typing their URLs, and a
-    // page nobody can navigate to barely exists — which matters most for
-    // exactly these two: the spec's emphasis is that suppression must be in
-    // place BEFORE the first import, and an operator who cannot find the
-    // list will simply import without it. Ordered queue → do-not-contact →
-    // import so the rail reads in the order the work has to happen.
     items: [
-      // "Follow-ups", not "CRM". Every other entry in this group names what
-      // you do or what you see; "CRM" named the system all of them
-      // collectively are, which left it indistinguishable from Organisations
-      // one row below — the console's operator asked whether both were
-      // needed. They are different surfaces: this is the work (Due,
-      // Drifting, Handoff and Closed, ordered by urgency, with next-action
-      // affordances) and Organisations is the directory you browse. The page
-      // already calls itself this — apps/console/app/(console)/platform/crm/
-      // page.tsx heads its docblock "The CRM follow-up queue".
-      //
-      // "Work queue" was the alternative and is worse in this group: the
-      // Billing trials tab and Do-not-contact are work queues too, so it
-      // names the genre rather than this surface.
-      //
-      // `list-checks` rather than the `users` this shared with Organisations:
-      // one icon on both is the other half of why they read as one thing
-      // twice, and this queue is a list of leads each needing a next action.
-      // The keys already declared and unused — `activity`, `gauge`,
-      // `heart-pulse` — are metric and health glyphs that say nothing about
-      // work to be done, so this is a new key rather than one of those.
       { name: "Follow-ups", route: "platform.crm", icon: "list-checks" },
-      // Second, not last: an imported lead sits on neither queue for its
-      // first fourteen days (Due needs a next action, Drifting needs a
-      // quiet period), so browse is the only way to reach it in the
-      // meantime.
-      //
-      // `globe` rather than the `users` this used to share with the entry
-      // above. It is the icon `mark8ly.tenants`
-      // already carry for "a directory of organisations", and those two share
-      // it on exactly the reasoning that applies here: same KIND of surface,
-      // and the rail an entry sits on is what says whose organisations these
-      // are. Growth is the pre-signup pipeline, so nobody reads this row as
-      // the tenant directory.
-      //
-      // The note that used to sit here priced a dedicated key at "three
-      // renderers changed, one of them apps/web". That was false, and it was
-      // the whole justification for the duplicate icon: `apps/console` is the
-      // only package that depends on console-core, so the cost was always one
-      // registry entry. See icons.ts.
       {
         name: "Organisations",
         route: "platform.crmOrganisations",
         icon: "globe",
       },
+      { name: "Templates", route: "platform.crmTemplates", icon: "mail" },
+      { name: "Import leads", route: "platform.crmImport", icon: "inbox" },
       {
         name: "Do-not-contact",
         route: "platform.crmSuppressions",
         icon: "shield",
       },
-      // `mail`: this is outreach copy.
-      { name: "Templates", route: "platform.crmTemplates", icon: "mail" },
-      // `inbox` rather than a new "upload" key: leads arriving in bulk are
-      // the same shape of thing `inbox` marks elsewhere on this rail. Not a
-      // cost argument — a new key is one registry entry, see icons.ts.
-      { name: "Import leads", route: "platform.crmImport", icon: "inbox" },
+    ],
+  },
+  {
+    name: "Admin",
+    icon: "shield",
+    items: [
+      { name: "Audit log", route: "platform.auditLog", icon: "scroll-text" },
     ],
   },
 ];

@@ -32,6 +32,7 @@ describe("route identity", () => {
     "platform.settings",
     "platform.leadTemplates",
     "platform.supportAnalytics",
+    "platform.uptime",
   ])("%s is gone", (id) => {
     expect(ROUTE_IDS).not.toContain(id);
   });

@@ -103,7 +103,6 @@ describe("routeEntries", () => {
     // rail did.
     const ids = routeEntries().map((e) => e.id);
     for (const id of [
-      "platform.uptime",
       "platform.customDomains",
     ]) {
       expect(ids).not.toContain(`route:${id}`);

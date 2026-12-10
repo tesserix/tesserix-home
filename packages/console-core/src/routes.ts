@@ -558,12 +558,6 @@ export const ROUTES = {
     product: "mark8ly",
   },
 
-  "platform.uptime": {
-    web: "/admin/uptime",
-    mobile: "/platform/uptime",
-    pending: true,
-    capability: "platform",
-  },
   // Left at `read`: none of CAPABILITIES covers DNS mutation, and inventing a
   // mapping onto one that nearly fits would be worse than the default.
   "platform.customDomains": {

@@ -151,7 +151,7 @@ export const ESTATE: readonly EstateProduct[] = [
   {
     name: "Platform",
     context: "platform",
-    entries: 17,
+    entries: 4,
     migrated: false,
     summary: "Estate-wide operations: tickets, health, domains, governance.",
   },

@@ -83,8 +83,8 @@ describe("ConsoleSidebar", () => {
     render(<ConsoleSidebar />);
 
     expect(screen.getByText("Platform")).toBeInTheDocument();
-    expect(screen.getByText("Operate")).toBeInTheDocument();
-    expect(screen.getByText("Governance")).toBeInTheDocument();
+    expect(screen.getByText("Home")).toBeInTheDocument();
+    expect(screen.getByText("Admin")).toBeInTheDocument();
     expect(screen.getByText("Dashboard")).toBeInTheDocument();
     expect(screen.getByText("Audit log")).toBeInTheDocument();
   });
@@ -117,13 +117,13 @@ describe("ConsoleSidebar", () => {
     const user = userEvent.setup();
     render(<ConsoleSidebar />);
 
-    expect(screen.getByText("Operate")).toBeInTheDocument();
+    expect(screen.getByText("Home")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /platform/i }));
     await user.click(screen.getByRole("menuitem", { name: /mark8ly/i }));
 
     expect(screen.getByText("Tenants")).toBeInTheDocument();
-    expect(screen.queryByText("Operate")).toBeNull();
+    expect(screen.queryByText("Home")).toBeNull();
   });
 
   it("collapses a group from a real button, and says so", async () => {
@@ -133,7 +133,7 @@ describe("ConsoleSidebar", () => {
     const user = userEvent.setup();
     render(<ConsoleSidebar />);
 
-    const growth = screen.getByRole("button", { name: "Growth" });
+    const growth = screen.getByRole("button", { name: "Sales" });
     expect(growth).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Follow-ups")).toBeVisible();
 
@@ -159,12 +159,12 @@ describe("ConsoleSidebar", () => {
   it("remembers a collapsed group across a remount", async () => {
     const user = userEvent.setup();
     const first = render(<ConsoleSidebar />);
-    await user.click(screen.getByRole("button", { name: "Growth" }));
+    await user.click(screen.getByRole("button", { name: "Sales" }));
     first.unmount();
 
     render(<ConsoleSidebar />);
 
-    expect(screen.getByRole("button", { name: "Growth" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Sales" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
@@ -176,20 +176,20 @@ describe("ConsoleSidebar", () => {
     // the one landmark saying which part of the console this is.
     window.localStorage.setItem(
       COLLAPSED_GROUPS_KEY,
-      JSON.stringify(["Operate", "Governance", "Growth"]),
+      JSON.stringify(["Home", "Admin", "Sales"]),
     );
     pathname.current = "/platform/audit-log";
 
     render(<ConsoleSidebar />);
 
-    expect(screen.getByRole("button", { name: "Governance" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Admin" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
     expect(screen.getByText("Audit log")).toBeVisible();
     // Guards the guard: the other groups honour the stored preference, so the
     // assertion above is about the active group and not about ignoring storage.
-    expect(screen.getByRole("button", { name: "Growth" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Sales" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
@@ -199,7 +199,7 @@ describe("ConsoleSidebar", () => {
     window.localStorage.setItem(COLLAPSED_GROUPS_KEY, "{not json");
     render(<ConsoleSidebar />);
 
-    expect(screen.getByRole("button", { name: "Growth" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Sales" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
@@ -302,6 +302,6 @@ describe("ConsoleSidebar", () => {
     expect(screen.getByText("Mark8ly")).toBeInTheDocument();
     expect(screen.getByText("Tenants")).toBeInTheDocument();
     expect(screen.getByText("Product")).toBeInTheDocument();
-    expect(screen.queryByText("Governance")).toBeNull();
+    expect(screen.queryByText("Admin")).toBeNull();
   });
 });
