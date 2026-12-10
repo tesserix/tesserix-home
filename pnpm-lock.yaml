@@ -353,6 +353,9 @@ importers:
       '@types/aws-lambda':
         specifier: 8.10.147
         version: 8.10.147
+      '@types/node':
+        specifier: ^20
+        version: 20.19.43
       sst:
         specifier: 4.17.2
         version: 4.17.2

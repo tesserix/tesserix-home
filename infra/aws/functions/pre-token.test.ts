@@ -23,6 +23,9 @@ describe("pre-token", () => {
   it("unknown group gets nothing", async () => {
     expect(claims(await handler(event(["marketing"])))).toEqual({ capabilities: [], super_admin: false });
   });
+  it.each([["not-super-admin"], ["super-admin-x", "marketing"]])("group names are matched exactly: %j", async (...g) => {
+    expect(claims(await handler(event(g.flat() as string[])))).toEqual({ capabilities: [], super_admin: false });
+  });
   it("returns the same event and tolerates a missing groupConfiguration", async () => {
     const e = event();
     expect(await handler(e)).toBe(e);

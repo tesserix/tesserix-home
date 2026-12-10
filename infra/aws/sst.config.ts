@@ -1,0 +1,121 @@
+/// <reference path="./.sst/platform/config.d.ts" />
+
+// Tesserix platform account (ap-south-1): the invite-only staff sign-in for the console.
+//   npx sst deploy --stage dev          (automatic from main, via CI)
+//   npx sst deploy --stage production   (behind the production environment's reviewer)
+// See README.md for outputs and the console/platform-api settings they feed.
+
+const ACCOUNTS: Record<string, string> = {
+  dev: "916521377677",
+  production: "916521377677",
+};
+
+// Where the console runs for each stage.
+const CONSOLE_ORIGINS: Record<string, string> = {
+  dev: "http://localhost:3003",
+  production: "https://console.tesserix.app",
+};
+
+export default $config({
+  app(input) {
+    const stage = input?.stage ?? "";
+    if (!ACCOUNTS[stage]) throw new Error(`unknown stage "${stage}": use ${Object.keys(ACCOUNTS).join(" or ")}`);
+    const prod = stage === "production";
+    return {
+      name: "tesserix-platform",
+      home: "aws",
+      removal: prod ? "retain" : "remove",
+      protect: prod,
+      providers: {
+        aws: {
+          region: "ap-south-1",
+          // Refuses to run against the wrong account, whatever credentials are loaded.
+          allowedAccountIds: [ACCOUNTS[stage]],
+        },
+      },
+    };
+  },
+
+  async run() {
+    const stage = $app.stage;
+    const prod = stage === "production";
+    const region = "ap-south-1";
+    const origin = CONSOLE_ORIGINS[stage];
+
+    // ─── Staff user pool: invite-only, MFA on ───────────────────────────
+    const pool = new sst.aws.CognitoUserPool("StaffPool", {
+      usernames: ["email"],
+      mfa: "on",
+      softwareToken: true, // TOTP; SMS stays off (no `sms` config)
+      triggers: {
+        // V2 adds the access-token claims; V1 would ignore them.
+        preTokenGeneration: { handler: "functions/pre-token.handler", architecture: "arm64" },
+        preTokenGenerationVersion: "v2",
+      },
+      transform: {
+        userPool: (args) => {
+          args.adminCreateUserConfig = { allowAdminCreateUserOnly: true };
+          // Access-token customisation (V2 trigger) needs ESSENTIALS or PLUS.
+          args.userPoolTier = "ESSENTIALS";
+          args.passwordPolicy = {
+            minimumLength: 12,
+            requireLowercase: true,
+            requireUppercase: true,
+            requireNumbers: true,
+            requireSymbols: true,
+            temporaryPasswordValidityDays: 3,
+          };
+          args.accountRecoverySetting = { recoveryMechanisms: [{ name: "verified_email", priority: 1 }] };
+          args.deletionProtection = prod ? "ACTIVE" : "INACTIVE";
+        },
+      },
+    });
+
+    new aws.cognito.UserGroup("SuperAdmin", {
+      userPoolId: pool.id,
+      name: "super-admin",
+      description: "Tesserix staff with every console capability",
+    });
+
+    const client = pool.addClient("Console", {
+      providers: ["COGNITO"],
+      callbackUrls: [`${origin}/auth/callback`],
+      transform: {
+        client: (args) => {
+          args.generateSecret = true;
+          args.allowedOauthFlows = ["code"];
+          args.allowedOauthFlowsUserPoolClient = true;
+          args.allowedOauthScopes = ["openid", "email", "profile"];
+          args.logoutUrls = [`${origin}/login`];
+          args.tokenValidityUnits = { accessToken: "minutes", idToken: "minutes", refreshToken: "hours" };
+          args.accessTokenValidity = 15;
+          args.idTokenValidity = 15;
+          args.refreshTokenValidity = 12;
+          args.preventUserExistenceErrors = "ENABLED";
+          args.enableTokenRevocation = true;
+        },
+      },
+    });
+
+    // ─── Managed login (Cognito-hosted sign-in) ─────────────────────────
+    const domainPrefix = `tesserix-staff-${stage}`;
+    const domain = new aws.cognito.UserPoolDomain("StaffDomain", {
+      domain: domainPrefix,
+      userPoolId: pool.id,
+      managedLoginVersion: 2,
+    });
+    new aws.cognito.ManagedLoginBranding(
+      "StaffBranding",
+      { userPoolId: pool.id, clientId: client.id, useCognitoProvidedValues: true },
+      { dependsOn: [domain] },
+    );
+
+    return {
+      staffPoolId: pool.id,
+      staffPoolArn: pool.arn,
+      consoleClientId: client.id,
+      issuer: $interpolate`https://cognito-idp.${region}.amazonaws.com/${pool.id}`,
+      managedLoginDomain: `https://${domainPrefix}.auth.${region}.amazoncognito.com`,
+    };
+  },
+});
