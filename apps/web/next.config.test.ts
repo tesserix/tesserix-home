@@ -102,10 +102,11 @@ describe("content security policy", () => {
     );
   });
 
-  it("lets the Turnstile widget load, frame and call home", async () => {
+  it("lets the Turnstile widget load and frame its challenge, and nothing more", async () => {
     const csp = await cspDirectives();
-    for (const d of ["script-src", "frame-src", "connect-src"]) {
+    for (const d of ["script-src", "frame-src"]) {
       expect(csp[d]).toContain("https://challenges.cloudflare.com");
     }
+    expect(csp["connect-src"]).not.toContain("challenges.cloudflare.com");
   });
 });

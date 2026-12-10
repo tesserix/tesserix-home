@@ -29,7 +29,7 @@ const post = (body: unknown, headers: Record<string, string> = {}) =>
   );
 const guarded = (extra: Record<string, unknown> = {}) => ({
   ...VALID,
-  website: "",
+  hp_field_x: "",
   formStamp: issueFormStamp(Date.now() - 10_000),
   turnstileToken: "tok",
   ...extra,
@@ -122,12 +122,12 @@ describe("POST /api/contact, SITE_WRITES=platform-api (AWS)", () => {
 
   it("fails closed when TURNSTILE_SECRET_KEY is unset", async () => {
     vi.stubEnv("TURNSTILE_SECRET_KEY", "");
-    expect((await post(guarded())).status).toBe(400);
+    expect((await post(guarded())).status).toBe(503);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["the honeypot is filled", () => ({ website: "https://spam.example" })],
+    ["the honeypot is filled", () => ({ hp_field_x: "https://spam.example" })],
     ["the form was filled in under 3 s", () => ({ formStamp: issueFormStamp(Date.now() - 500) })],
   ])("answers the normal success body when %s, calling nothing", async (_, extra) => {
     const res = await post(guarded(extra()));

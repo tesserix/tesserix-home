@@ -1,7 +1,7 @@
 /**
  * Cheap bot filters for the public forms, run before anything else is spent:
  *
- * - a honeypot field (`website`), hidden from people and from assistive tech;
+ * - a honeypot field (`hp_field_x`), hidden from people and from assistive tech;
  * - a minimum fill time: `/api/form-stamp` hands the form an HMAC-signed
  *   timestamp (`SITE_FORM_SECRET`) when it loads, and a submission under 3 s
  *   after it is a script.
@@ -9,6 +9,8 @@
  * Both answer the normal success body, so a bot learns nothing. A stamp that is
  * forged, missing or older than 2 h is refused with a 400 asking for a reload:
  * that is also what a person with a tab left open overnight sees.
+ *
+ * The stamp is stateless, so it can be replayed for its 2 h life; Turnstile is the real gate.
  *
  * Without `SITE_FORM_SECRET` the stamp is skipped on GKE/local, and refused in
  * platform-api mode (AWS), where the secret must be configured.
@@ -51,7 +53,7 @@ export function screenSubmission(fields: Record<string, unknown>, now = Date.now
   const expired = () =>
     NextResponse.json({ error: "This form has expired. Please reload the page and try again." }, { status: 400 });
 
-  if (fields.website) return drop("honeypot");
+  if (fields.hp_field_x) return drop("honeypot");
 
   const secret = process.env.SITE_FORM_SECRET;
   if (!secret) {

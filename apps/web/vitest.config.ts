@@ -15,6 +15,8 @@ export default defineConfig({
       "scripts/**/*.test.ts",
       "next.config.test.ts",
       "middleware.test.ts",
+      // Render tests; each opts into jsdom with a `@vitest-environment` comment.
+      "components/**/*.test.tsx",
     ],
     exclude: ["node_modules", ".next", "tests"],
   },

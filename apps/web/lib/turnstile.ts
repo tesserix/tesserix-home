@@ -3,12 +3,16 @@
  *
  * Verifies the widget's token with `TURNSTILE_SECRET_KEY` and accepts it only
  * when Cloudflare says success for this site's hostname and the form's action.
- * Anything else — no token, a bad verdict, Cloudflare unreachable within 5 s —
- * is a refusal (fail closed). The token and secret are never logged.
+ * No token or a bad verdict is a 400. Cloudflare unreachable (5 s timeout) or
+ * answering `internal-error` is retried once, then a 503 with an honest
+ * "try again in a minute" — fail closed, but not blamed on the visitor. The
+ * token and secret are never logged.
  *
  * Without a secret the check is skipped on GKE/local (no widget is configured
  * there) and refused in platform-api mode (AWS), where it must be set.
  */
+
+import { randomUUID } from "node:crypto";
 
 import { logger } from "@/lib/logger";
 import { siteWritesViaPlatformApi } from "@/lib/platform-api";
@@ -24,42 +28,62 @@ function visitorIp(headers: Headers): string | undefined {
   return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || undefined;
 }
 
-export async function verifyTurnstile(token: unknown, action: string, headers: Headers): Promise<boolean> {
+type Verdict = { success?: boolean; hostname?: string; action?: string; "error-codes"?: string[] };
+
+const refused = () =>
+  Response.json({ error: "We couldn't verify you're human. Please try again." }, { status: 400 });
+const unavailable = () =>
+  Response.json(
+    { error: "We couldn't check your request right now — please try again in a minute." },
+    { status: 503 },
+  );
+
+/** Cloudflare's verdict, or null when it could not be had (network, timeout, unreadable answer). */
+async function siteverify(form: URLSearchParams): Promise<Verdict | null> {
+  try {
+    const res = await fetch(SITEVERIFY, { method: "POST", body: form, signal: AbortSignal.timeout(5_000) });
+    return (await res.json()) as Verdict;
+  } catch (error) {
+    logger.error("[Turnstile] siteverify call failed", { error: error instanceof Error ? error.name : "unknown" });
+    return null;
+  }
+}
+
+/** null when the visitor passed; otherwise the response to send instead. */
+export async function verifyTurnstile(token: unknown, action: string, headers: Headers): Promise<Response | null> {
   const secret = process.env.TURNSTILE_SECRET_KEY;
   if (!secret) {
-    if (!siteWritesViaPlatformApi()) return true;
+    if (!siteWritesViaPlatformApi()) return null;
     logger.error("[Turnstile] TURNSTILE_SECRET_KEY is not set; refusing submissions", { action });
-    return false;
+    return unavailable();
   }
   // Cloudflare's tokens are at most 2048 characters.
   if (typeof token !== "string" || !token || token.length > 2048) {
     logger.warn("[Turnstile] missing token", { action });
-    return false;
+    return refused();
   }
 
-  const form = new URLSearchParams({ secret, response: token });
+  // The same idempotency_key on the retry lets Cloudflare accept a token it
+  // already redeemed on an attempt whose answer we never got.
+  const form = new URLSearchParams({ secret, response: token, idempotency_key: randomUUID() });
   const ip = visitorIp(headers);
   if (ip) form.set("remoteip", ip);
 
-  try {
-    const res = await fetch(SITEVERIFY, { method: "POST", body: form, signal: AbortSignal.timeout(5_000) });
-    const verdict = (await res.json()) as { success?: boolean; hostname?: string; action?: string; "error-codes"?: string[] };
-    const ok =
-      verdict.success === true && verdict.hostname === new URL(siteOrigin()).hostname && verdict.action === action;
-    if (!ok) {
-      logger.warn("[Turnstile] verification failed", {
-        action,
-        codes: verdict["error-codes"],
-        hostname: verdict.hostname,
-        verdictAction: verdict.action,
-      });
-    }
-    return ok;
-  } catch (error) {
-    logger.error("[Turnstile] siteverify call failed", { action, error: error instanceof Error ? error.name : "unknown" });
-    return false;
+  const transient = (v: Verdict | null) => v === null || (v["error-codes"] ?? []).includes("internal-error");
+  let verdict = await siteverify(form);
+  if (transient(verdict)) verdict = await siteverify(form);
+  if (transient(verdict)) {
+    logger.error("[Turnstile] siteverify unavailable after a retry", { action, codes: verdict?.["error-codes"] });
+    return unavailable();
   }
-}
 
-export const turnstileRefusal = () =>
-  Response.json({ error: "We couldn't verify you're human. Please try again." }, { status: 400 });
+  const v = verdict as Verdict;
+  if (v.success === true && v.hostname === new URL(siteOrigin()).hostname && v.action === action) return null;
+  logger.warn("[Turnstile] verification failed", {
+    action,
+    codes: v["error-codes"],
+    hostname: v.hostname,
+    verdictAction: v.action,
+  });
+  return refused();
+}

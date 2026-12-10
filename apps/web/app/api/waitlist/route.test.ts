@@ -69,7 +69,7 @@ describe("POST /api/waitlist, SITE_WRITES=platform-api", () => {
   const guarded = (extra: Record<string, unknown> = {}) => ({
     productSlug: "newthing",
     email: "A@B.co",
-    website: "",
+    hp_field_x: "",
     formStamp: issueFormStamp(Date.now() - 10_000),
     turnstileToken: "tok",
     ...extra,
@@ -98,7 +98,7 @@ describe("POST /api/waitlist, SITE_WRITES=platform-api", () => {
   });
 
   it("a filled honeypot answers success and calls nothing", async () => {
-    const res = await post(guarded({ website: "x" }));
+    const res = await post(guarded({ hp_field_x: "x" }));
     expect(await res.json()).toEqual({ success: true });
     expect(fetchMock).not.toHaveBeenCalled();
   });

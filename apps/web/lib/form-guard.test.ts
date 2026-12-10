@@ -17,12 +17,12 @@ const stampAt = (msAgo: number) => issueFormStamp(NOW - msAgo);
 
 describe("screenSubmission", () => {
   it("passes a signed stamp between 3 s and 2 h old with an empty honeypot", async () => {
-    expect(await screen({ formStamp: stampAt(10_000), website: "" })).toBeNull();
+    expect(await screen({ formStamp: stampAt(10_000), hp_field_x: "" })).toBeNull();
     expect(await screen({ formStamp: stampAt(2 * 60 * 60 * 1000 - 1) })).toBeNull();
   });
 
   it("answers a filled honeypot with the normal success body", async () => {
-    expect(await screen({ formStamp: stampAt(10_000), website: "http://spam.example" })).toEqual({
+    expect(await screen({ formStamp: stampAt(10_000), hp_field_x: "http://spam.example" })).toEqual({
       status: 200,
       body: { success: true },
     });

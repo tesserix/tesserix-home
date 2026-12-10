@@ -11,7 +11,7 @@ import { tesserixQuery } from "@/lib/db/tesserix";
 import { screenSubmission } from "@/lib/form-guard";
 import { logger } from "@/lib/logger";
 import { siteWritesViaPlatformApi, submitToPlatformApi } from "@/lib/platform-api";
-import { turnstileRefusal, verifyTurnstile } from "@/lib/turnstile";
+import { verifyTurnstile } from "@/lib/turnstile";
 
 const contactInputSchema = z.object({
   firstName: z.string().trim().min(1, "First name is required").max(100),
@@ -44,9 +44,8 @@ export async function POST(request: NextRequest): Promise<Response> {
     );
   }
 
-  if (!(await verifyTurnstile(fields.turnstileToken, "contact", request.headers))) {
-    return turnstileRefusal();
-  }
+  const unverified = await verifyTurnstile(fields.turnstileToken, "contact", request.headers);
+  if (unverified) return unverified;
   if (siteWritesViaPlatformApi()) {
     return submitToPlatformApi("/v1/site/contact", parsed.data, CONTACT_FAILED, "[Contact]");
   }

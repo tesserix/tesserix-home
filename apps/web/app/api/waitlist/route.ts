@@ -15,7 +15,7 @@ import { screenSubmission } from "@/lib/form-guard";
 import { logger } from "@/lib/logger";
 import { getProducts } from "@/lib/cms/products";
 import { siteWritesViaPlatformApi, submitToPlatformApi } from "@/lib/platform-api";
-import { turnstileRefusal, verifyTurnstile } from "@/lib/turnstile";
+import { verifyTurnstile } from "@/lib/turnstile";
 
 const waitlistInputSchema = z.object({
   // Constrained to real product slugs so the table cannot be seeded with
@@ -54,9 +54,8 @@ export async function POST(request: NextRequest): Promise<Response> {
     return NextResponse.json({ error: "Unknown product" }, { status: 404 });
   }
 
-  if (!(await verifyTurnstile(fields.turnstileToken, "waitlist", request.headers))) {
-    return turnstileRefusal();
-  }
+  const unverified = await verifyTurnstile(fields.turnstileToken, "waitlist", request.headers);
+  if (unverified) return unverified;
   // platform-api cannot see the CMS, so the product check above stays here.
   if (siteWritesViaPlatformApi()) {
     return submitToPlatformApi("/v1/site/waitlist", parsed.data, WAITLIST_FAILED, "[Waitlist]");

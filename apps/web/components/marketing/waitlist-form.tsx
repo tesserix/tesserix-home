@@ -36,7 +36,7 @@ export function WaitlistForm({ slug, title }: WaitlistFormProps) {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    const website = new FormData(event.currentTarget).get("website") ?? "";
+    const honeypot = new FormData(event.currentTarget).get("hp_field_x") ?? "";
 
     const trimmed = email.trim();
     // Cheap client-side check purely for instant feedback; the API validates
@@ -58,7 +58,7 @@ export function WaitlistForm({ slug, title }: WaitlistFormProps) {
         body: JSON.stringify({
           productSlug: slug,
           email: trimmed,
-          website,
+          hp_field_x: honeypot,
           formStamp: stamp,
           turnstileToken: token,
         }),
