@@ -28,6 +28,9 @@ func FromContext(ctx context.Context) (*Principal, bool) {
 
 // Authenticate verifies the bearer token and attaches the principal.
 //
+// Every route must also carry RequireCapability/RequireAnyCapability: a Cognito
+// principal may hold no capabilities at all, so authentication alone grants nothing.
+//
 // It does NOT authorise. Separating the two is what lets a handler say which
 // capability it needs, rather than inheriting whatever the middleware decided —
 // the same mistake #261 spent an issue undoing on the console side, where 11 of

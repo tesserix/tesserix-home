@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -115,8 +116,8 @@ func TestCognitoRejects(t *testing.T) {
 		"no token_use": f.sign(t, "k1", f.key, map[string]any{"token_use": nil}),
 	}
 	for name, tok := range cases {
-		if _, err := f.verifier(t).Verify(context.Background(), tok); err == nil {
-			t.Errorf("%s: want error", name)
+		if _, err := f.verifier(t).Verify(context.Background(), tok); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
 		}
 	}
 	exp := f.sign(t, "k1", f.key, map[string]any{"exp": time.Now().Add(-time.Minute).Unix()})
@@ -167,5 +168,59 @@ func TestConfigCognitoOnly(t *testing.T) {
 	}
 	if err := (Config{Enabled: true}).Validate(); err == nil {
 		t.Error("nothing configured must fail")
+	}
+}
+
+// The parser's own issuer check, without the dispatcher in front of it.
+func TestCognitoParserChecksIssuerItself(t *testing.T) {
+	f := newCognitoFixture(t)
+	p, _ := NewCognitoParser(context.Background(), f.issuer, cognitoClient)
+	tok := f.sign(t, "k1", f.key, map[string]any{"iss": "https://evil.example"})
+	if _, err := p.Parse(context.Background(), tok); !errors.Is(err, ErrInvalid) {
+		t.Errorf("err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestCognitoRejectsAlgConfusion(t *testing.T) {
+	f := newCognitoFixture(t)
+	v := f.verifier(t)
+	enc := func(m map[string]any) string {
+		b, _ := json.Marshal(m)
+		return base64.RawURLEncoding.EncodeToString(b)
+	}
+	payload := enc(map[string]any{
+		"iss": f.issuer, "sub": "u-1", "token_use": "access", "client_id": cognitoClient,
+		"exp": time.Now().Add(time.Hour).Unix(), "capabilities": []string{"read"},
+	})
+	none := enc(map[string]any{"alg": "none", "typ": "JWT", "kid": "k1"}) + "." + payload + "."
+	// HS256 keyed with the public key's bytes (the classic downgrade).
+	pub := x509.MarshalPKCS1PublicKey(&f.key.PublicKey)
+	hs, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.HS256, Key: pub}, (&jose.SignerOptions{}).WithHeader("kid", "k1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hsTok, err := jwt.Signed(hs).Claims(map[string]any{
+		"iss": f.issuer, "sub": "u-1", "token_use": "access", "client_id": cognitoClient,
+		"exp": time.Now().Add(time.Hour).Unix(), "capabilities": []string{"read"},
+	}).Serialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tok := range map[string]string{"alg none": none, "HS256 with public key": hsTok} {
+		if _, err := v.Verify(context.Background(), tok); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
+		}
+	}
+}
+
+func TestCognitoIssuerWithTrailingSlash(t *testing.T) {
+	f := newCognitoFixture(t)
+	p, err := NewCognitoParser(context.Background(), f.issuer+"/", cognitoClient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := NewVerifier(nil, "", WithCognito(p))
+	if _, err := v.Verify(context.Background(), f.sign(t, "k1", f.key, nil)); err != nil {
+		t.Errorf("Verify: %v", err)
 	}
 }

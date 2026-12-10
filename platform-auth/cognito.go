@@ -29,7 +29,10 @@ func NewCognitoParser(ctx context.Context, issuer, clientID string) (*CognitoPar
 	if issuer == "" || clientID == "" {
 		return nil, errors.New("cognito issuer and console client id are both required")
 	}
-	keys := oidc.NewRemoteKeySet(ctx, strings.TrimSuffix(issuer, "/")+"/.well-known/jwks.json")
+	// Trimmed once: token `iss` never has a trailing slash, and dispatch and the
+	// verifier both compare against this value.
+	issuer = strings.TrimSuffix(issuer, "/")
+	keys := oidc.NewRemoteKeySet(ctx, issuer+"/.well-known/jwks.json")
 	return &CognitoParser{
 		issuer:   issuer,
 		clientID: clientID,
