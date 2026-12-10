@@ -138,6 +138,23 @@ Starting at 2 makes the migration net-neutral by construction — this pool rise
 as modules land while the console's falls as its data layer retires under D7.
 Raising it should be a deliberate act with a reason.
 
+## Migrations and the database bootstrap
+
+`migrations/` holds the platform schema (`NNNN_name.sql`, embedded by
+`migrations/embed.go`) and `cmd/migrate` applies it, recording each file in
+`schema_migrations` exactly as the retired `apps/web/scripts/db-migrate.mjs`
+did. It reads the same `TESSERIX_DB_*` variables as the service:
+
+```sh
+cd platform-api && go run ./cmd/migrate
+```
+
+With `BOOTSTRAP=1` and `ADMIN_SECRET_ARN` (an RDS-managed secret, JSON
+`{"username","password"}`) it first creates the database and the application
+role (`TESSERIX_DB_NAME` / `TESSERIX_DB_USER`, password `TESSERIX_DB_PASSWORD`),
+then migrates as that role. Re-running is safe. When `AWS_LAMBDA_FUNCTION_NAME`
+is set it runs as a Lambda handler and returns the applied filenames.
+
 ## Probes
 
 | | | |
@@ -180,7 +197,7 @@ go test ./internal/architecture/...            # the boundary rule
 ```
 
 **Most of what matters needs a database.** Every test that touches SQL goes
-through `internal/platform/testdb`, which applies `apps/web/db/migrations` to a
+through `internal/platform/testdb`, which applies `platform-api/migrations` to a
 fresh database per test — so a query is tested against the schema it will
 actually run on. They **skip** without `TESSERIX_TEST_DB_HOST`, which keeps
 `go test ./...` usable on a laptop, and CI fails if anything skipped there.

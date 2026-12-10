@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev -p 3003",
     "dev:db:up": "docker compose -f ../../docker-compose.dev.yml up -d --wait",
-    "dev:db:migrate": "node --env-file=.env.development ../web/scripts/db-migrate.mjs",
+    "dev:db:migrate": "set -a; . ./.env.development; set +a; cd ../../platform-api && go run ./cmd/migrate",
     "dev:db:seed": "node --env-file=.env.development scripts/seed-dev.mjs",
     "dev:db:reset": "npm run dev:db:up && npm run dev:db:migrate && npm run dev:db:seed",
     "dev:all": "npm run dev:db:up && npm run dev",

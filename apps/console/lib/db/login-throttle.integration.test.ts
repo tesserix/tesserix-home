@@ -69,7 +69,7 @@ beforeAll(async () => {
   dbHolder.db = db;
   const migration = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0050_login_totp_cooldown.sql",
+    "../../../../platform-api/migrations/0050_login_totp_cooldown.sql",
   );
   await db.exec(readFileSync(migration, "utf-8"));
 });

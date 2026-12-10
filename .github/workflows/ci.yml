@@ -516,8 +516,14 @@ jobs:
       # Deriving the schema from the migrations rather than a fixture is what
       # keeps this from drifting: a migration that breaks the console breaks
       # this job.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: platform-api/go.sum
+
       - name: Migrate the test database
-        run: node apps/web/scripts/db-migrate.mjs
+        working-directory: platform-api
+        run: go run ./cmd/migrate
 
       - name: Seed the test database
         run: node apps/console/scripts/seed-dev.mjs

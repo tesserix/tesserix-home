@@ -23,7 +23,7 @@ import { beforeAll, afterAll, beforeEach, describe, expect, it } from "vitest";
 
 const MIGRATION_PATH = path.resolve(
   __dirname,
-  "../../../web/db/migrations/0033_plan_catalog_parity_runs.sql",
+  "../../../../platform-api/migrations/0033_plan_catalog_parity_runs.sql",
 );
 
 let db: PGlite;

@@ -1,7 +1,7 @@
 // lib/db/product-waitlist.ts — the "notify me when this launches" list.
 //
 // Backs the product-page signup form, the one-click unsubscribe link, and the
-// automatic launch announcement. See db/migrations/0014_product_waitlist.sql
+// automatic launch announcement. See platform-api/migrations/0014_product_waitlist.sql
 // for why this is its own table rather than a flavour of `leads`.
 
 import { tesserixQuery } from "@/lib/db/tesserix";

@@ -347,7 +347,7 @@ an explicitly approved grant. The console performs a live capability check on
 writes, and platform-api independently validates the token's project capabilities.
 
 Apply `0058_console_feature_flag_commands.sql` with the existing
-`node apps/web/scripts/db-migrate.mjs` runner before merging/releasing the new
+platform-api migrator (`cd platform-api && go run ./cmd/migrate`) before merging/releasing the new
 console image. The runner must record version 58 in `schema_migrations`; do not
 pipe bare SQL into psql. The console startup preflight deliberately refuses a
 new image until the full migration ledger it was built with is present.

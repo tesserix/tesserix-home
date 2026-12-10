@@ -65,7 +65,7 @@ beforeAll(async () => {
   db = new PGlite();
   const migrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0019_crm_schema.sql",
+    "../../../../platform-api/migrations/0019_crm_schema.sql",
   );
   const migrationSql = readFileSync(migrationPath, "utf-8");
   await db.exec(migrationSql);
@@ -76,7 +76,7 @@ beforeAll(async () => {
   // describe block below seeds with, below.
   const normalizeMigrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0022_crm_suppressions_normalize.sql",
+    "../../../../platform-api/migrations/0022_crm_suppressions_normalize.sql",
   );
   await db.exec(readFileSync(normalizeMigrationPath, "utf-8"));
   // 0024 adds `crm_contacts.erased_at` — the column primary-contact selection
@@ -86,13 +86,13 @@ beforeAll(async () => {
   // than production has.
   const erasedAtMigrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0024_crm_contacts_erased_at.sql",
+    "../../../../platform-api/migrations/0024_crm_contacts_erased_at.sql",
   );
   await db.exec(readFileSync(erasedAtMigrationPath, "utf-8"));
   // Task 3/4: derived `country` column the filter tests below need.
   const countryMigrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0025_crm_organisations_country.sql",
+    "../../../../platform-api/migrations/0025_crm_organisations_country.sql",
   );
   await db.exec(readFileSync(countryMigrationPath, "utf-8"));
   // 0027 adds `crm_contacts.metadata`. This suite only reads contacts, but
@@ -101,7 +101,7 @@ beforeAll(async () => {
   // fixture for the real one.
   const metadataMigrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0027_crm_contacts_metadata.sql",
+    "../../../../platform-api/migrations/0027_crm_contacts_metadata.sql",
   );
   await db.exec(readFileSync(metadataMigrationPath, "utf-8"));
   // 0049 adds `crm_opportunities.voided_at`, which every queue read and the
@@ -109,7 +109,7 @@ beforeAll(async () => {
   // would fail on a missing column rather than on which rows they return.
   const voidedMigrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0049_crm_opportunities_voided.sql",
+    "../../../../platform-api/migrations/0049_crm_opportunities_voided.sql",
   );
   await db.exec(readFileSync(voidedMigrationPath, "utf-8"));
   dbHolder.db = db;
@@ -670,7 +670,7 @@ describe("migration 0022 refuses to normalise crm_suppressions when rows would c
     const collisionDb = new PGlite();
     try {
       const schemaMigrationSql = readFileSync(
-        path.resolve(__dirname, "../../../web/db/migrations/0019_crm_schema.sql"),
+        path.resolve(__dirname, "../../../../platform-api/migrations/0019_crm_schema.sql"),
         "utf-8",
       );
       await collisionDb.exec(schemaMigrationSql);
@@ -692,7 +692,7 @@ describe("migration 0022 refuses to normalise crm_suppressions when rows would c
       );
 
       const normalizeMigrationSql = readFileSync(
-        path.resolve(__dirname, "../../../web/db/migrations/0022_crm_suppressions_normalize.sql"),
+        path.resolve(__dirname, "../../../../platform-api/migrations/0022_crm_suppressions_normalize.sql"),
         "utf-8",
       );
 
@@ -726,7 +726,7 @@ describe("migration 0022 refuses to normalise crm_suppressions when rows would c
     const collisionDb = new PGlite();
     try {
       const schemaMigrationSql = readFileSync(
-        path.resolve(__dirname, "../../../web/db/migrations/0019_crm_schema.sql"),
+        path.resolve(__dirname, "../../../../platform-api/migrations/0019_crm_schema.sql"),
         "utf-8",
       );
       await collisionDb.exec(schemaMigrationSql);
@@ -737,7 +737,7 @@ describe("migration 0022 refuses to normalise crm_suppressions when rows would c
       );
 
       const normalizeMigrationSql = readFileSync(
-        path.resolve(__dirname, "../../../web/db/migrations/0022_crm_suppressions_normalize.sql"),
+        path.resolve(__dirname, "../../../../platform-api/migrations/0022_crm_suppressions_normalize.sql"),
         "utf-8",
       );
 
@@ -753,7 +753,7 @@ describe("migration 0022 refuses to normalise crm_suppressions when rows would c
     const cleanDb = new PGlite();
     try {
       const schemaMigrationSql = readFileSync(
-        path.resolve(__dirname, "../../../web/db/migrations/0019_crm_schema.sql"),
+        path.resolve(__dirname, "../../../../platform-api/migrations/0019_crm_schema.sql"),
         "utf-8",
       );
       await cleanDb.exec(schemaMigrationSql);
@@ -763,7 +763,7 @@ describe("migration 0022 refuses to normalise crm_suppressions when rows would c
       );
 
       const normalizeMigrationSql = readFileSync(
-        path.resolve(__dirname, "../../../web/db/migrations/0022_crm_suppressions_normalize.sql"),
+        path.resolve(__dirname, "../../../../platform-api/migrations/0022_crm_suppressions_normalize.sql"),
         "utf-8",
       );
       await expect(cleanDb.exec(normalizeMigrationSql)).resolves.not.toThrow();

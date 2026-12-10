@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
  *
  * This is a regression test for tesserix-home#509, and the failure it guards
  * is not a failure of 0040 itself — it is a failure of everything AFTER it.
- * `scripts/db-migrate.mjs` applies files in version order and `process.exit(1)`s
+ * the platform-api migrator applies files in version order and `process.exit(1)`s
  * on the first one that throws, so a migration that cannot survive meeting its
  * own effect twice does not merely fail: it wedges the runner, and every later
  * migration stops being applied, indefinitely and silently. In production 0040
@@ -31,7 +31,7 @@ import { describe, expect, it } from "vitest";
  * nothing to do with what it is asserting.
  */
 
-const MIGRATIONS_DIR = path.resolve(__dirname, "../../../web/db/migrations");
+const MIGRATIONS_DIR = path.resolve(__dirname, "../../../../platform-api/migrations");
 
 function readMigration(filename: string): string {
   return readFileSync(path.join(MIGRATIONS_DIR, filename), "utf-8");

@@ -25,7 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
  * whether or not a delete path ever exists.
  */
 
-const MIGRATIONS_DIR = path.resolve(__dirname, "../../../web/db/migrations");
+const MIGRATIONS_DIR = path.resolve(__dirname, "../../../../platform-api/migrations");
 const FK_MIGRATION = "0048_crm_activities_opportunity_set_null.sql";
 
 function readMigration(filename: string): string {
@@ -77,7 +77,7 @@ describe("crm_activities.opportunity_id referential action", () => {
   });
 
   it("applies cleanly onto a database that already has its effect", async () => {
-    // `scripts/db-migrate.mjs` exits on the first migration that throws, so a
+    // the platform-api migrator exits on the first migration that throws, so a
     // migration that cannot meet its own effect twice wedges the runner and
     // every LATER migration silently stops being applied (tesserix-home#509).
     // Its own pglite instance: this re-applies a migration, which the shared

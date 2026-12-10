@@ -61,7 +61,7 @@ beforeAll(async () => {
     // below fails on the INSERT rather than on the claim it is making.
     "0041_crm_erased_identifiers.sql",
   ]) {
-    const migrationPath = path.resolve(__dirname, "../../../web/db/migrations", migration);
+    const migrationPath = path.resolve(__dirname, "../../../../platform-api/migrations", migration);
     await db.exec(readFileSync(migrationPath, "utf-8"));
   }
 });

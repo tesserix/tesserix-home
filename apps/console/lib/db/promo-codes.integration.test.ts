@@ -68,7 +68,7 @@ const PERCENT_OFF: Discount = { kind: "percent_off", percentOff: 25, duration: "
 
 const MIGRATION_PATH = path.resolve(
   __dirname,
-  "../../../web/db/migrations/0046_promo_codes.sql",
+  "../../../../platform-api/migrations/0046_promo_codes.sql",
 );
 
 /**
@@ -82,7 +82,7 @@ const MIGRATION_PATH = path.resolve(
  */
 const SCOPING_MIGRATION_PATH = path.resolve(
   __dirname,
-  "../../../web/db/migrations/0051_promo_codes_scoping.sql",
+  "../../../../platform-api/migrations/0051_promo_codes_scoping.sql",
 );
 
 const ACTOR = "operator@tesserix.app";

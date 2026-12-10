@@ -48,7 +48,7 @@ const {
 
 const MIGRATION = path.resolve(
   __dirname,
-  "../../../web/db/migrations/0047_tenant_pricing_override_coupons.sql",
+  "../../../../platform-api/migrations/0047_tenant_pricing_override_coupons.sql",
 );
 
 const TENANT = "mark8ly:2b0f5f9e-1f2a-4c31-9c66-6f3d2b8e5a10";
@@ -89,7 +89,7 @@ beforeEach(async () => {
 
 describe("0047_tenant_pricing_override_coupons.sql", () => {
   it("is a no-op on a second application", async () => {
-    // The regression #509 left: `db-migrate.mjs` exits on the first migration
+    // The regression #509 left: the platform-api migrator exits on the first migration
     // that throws, so a file that cannot meet its own effect twice wedges every
     // migration after it. This file is hand-applied before its PR merges and
     // then re-attempted by the runner, which is exactly that situation.

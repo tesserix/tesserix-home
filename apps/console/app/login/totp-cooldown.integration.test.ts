@@ -85,7 +85,7 @@ beforeAll(async () => {
   dbHolder.db = db;
   await db.exec(
     readFileSync(
-      path.resolve(__dirname, "../../../web/db/migrations/0050_login_totp_cooldown.sql"),
+      path.resolve(__dirname, "../../../../platform-api/migrations/0050_login_totp_cooldown.sql"),
       "utf-8",
     ),
   );

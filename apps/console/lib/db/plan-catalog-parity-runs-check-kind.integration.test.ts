@@ -26,7 +26,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
  * two files, then 0053.
  */
 
-const MIGRATIONS_DIR = path.resolve(__dirname, "../../../web/db/migrations");
+const MIGRATIONS_DIR = path.resolve(__dirname, "../../../../platform-api/migrations");
 
 const readMigration = (name: string) =>
   readFileSync(path.join(MIGRATIONS_DIR, name), "utf-8");

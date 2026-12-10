@@ -15,7 +15,7 @@ import (
 // world is a migrated database plus the handful of inserts a queue test needs.
 //
 // Everything is written through explicit INSERTs against the REAL schema
-// (testdb applies apps/web/db/migrations verbatim), so a fixture that violates
+// (testdb applies platform-api/migrations verbatim), so a fixture that violates
 // a constraint fails here rather than agreeing with whatever the author
 // believed the schema was. `crm_opp_product_required_when_qualified` is the
 // one that bites: an opportunity at qualified/won/lost MUST carry a product,

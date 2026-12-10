@@ -61,13 +61,13 @@ beforeAll(async () => {
 
   const migrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0019_crm_schema.sql",
+    "../../../../platform-api/migrations/0019_crm_schema.sql",
   );
   await db.exec(readFileSync(migrationPath, "utf-8"));
 
   const normalizeMigrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0022_crm_suppressions_normalize.sql",
+    "../../../../platform-api/migrations/0022_crm_suppressions_normalize.sql",
   );
   await db.exec(readFileSync(normalizeMigrationPath, "utf-8"));
 
@@ -78,7 +78,7 @@ beforeAll(async () => {
   // `crm_contacts_instagram_lower_uq` does not exist without it.
   const instagramUniqueMigrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0023_crm_contacts_instagram_unique.sql",
+    "../../../../platform-api/migrations/0023_crm_contacts_instagram_unique.sql",
   );
   await db.exec(readFileSync(instagramUniqueMigrationPath, "utf-8"));
 
@@ -87,7 +87,7 @@ beforeAll(async () => {
   // unknown column.
   const countryMigrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0025_crm_organisations_country.sql",
+    "../../../../platform-api/migrations/0025_crm_organisations_country.sql",
   );
   await db.exec(readFileSync(countryMigrationPath, "utf-8"));
 
@@ -96,7 +96,7 @@ beforeAll(async () => {
   // unknown column.
   const metadataMigrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0027_crm_contacts_metadata.sql",
+    "../../../../platform-api/migrations/0027_crm_contacts_metadata.sql",
   );
   await db.exec(readFileSync(metadataMigrationPath, "utf-8"));
 
@@ -104,7 +104,7 @@ beforeAll(async () => {
   // converted_* test below calls — now reads it.
   const voidedMigrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0049_crm_opportunities_voided.sql",
+    "../../../../platform-api/migrations/0049_crm_opportunities_voided.sql",
   );
   await db.exec(readFileSync(voidedMigrationPath, "utf-8"));
 });

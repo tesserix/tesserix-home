@@ -53,7 +53,7 @@ const MIGRATIONS = [
   // that an entitlement run is not evidence about prices. See the
   // "entitlement runs" block at the bottom of this file.
   "0053_parity_runs_check_kind.sql",
-].map((name) => path.resolve(__dirname, "../../../web/db/migrations", name));
+].map((name) => path.resolve(__dirname, "../../../../platform-api/migrations", name));
 
 /** The one source `CATALOG_SOURCES` holds today, spelled out here rather than
  *  imported so this file's fixtures stay readable as SQL values. Kept in step

@@ -35,7 +35,7 @@ beforeAll(async () => {
     "0019_crm_schema.sql",
     "0043_crm_templates.sql",
   ]) {
-    const migrationPath = path.resolve(__dirname, "../../../web/db/migrations", migration);
+    const migrationPath = path.resolve(__dirname, "../../../../platform-api/migrations", migration);
     await db.exec(readFileSync(migrationPath, "utf-8"));
   }
 });

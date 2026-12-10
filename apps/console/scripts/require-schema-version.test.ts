@@ -188,7 +188,7 @@ describe("runSchemaPreflight — the failure message", () => {
     });
 
     const message = err.join("\n");
-    expect(message).toContain("apps/web/scripts/db-migrate.mjs");
+    expect(message).toContain("go run ./cmd/migrate");
     // The trap that produced failure 2 on 2026-09-07. Whoever reads this
     // message is the person about to reach for psql.
     expect(message).toMatch(/psql/i);
@@ -309,7 +309,7 @@ describe("runSchemaPreflight — a broken version file is NOT a pass", () => {
 
 /**
  * The ledger, read from a real `schema_migrations` — the DDL
- * `apps/web/scripts/db-migrate.mjs` creates, verbatim.
+ * `platform-api/cmd/migrate` creates, verbatim.
  */
 describe("readAppliedVersions — against a real Postgres", () => {
   let db: PGlite;
@@ -389,7 +389,7 @@ describe("readAppliedVersions — against a real Postgres", () => {
  * preflight reads.
  *
  * Both halves run for real — the emitter as a subprocess over the actual
- * `apps/web/db/migrations/` directory, the reader over its output. A test that
+ * `platform-api/migrations/` directory, the reader over its output. A test that
  * hand-wrote the JSON would pin this file's assumption about the format rather
  * than the format, and the two could then drift without anything failing until
  * a pod crash-looped in the cluster.
@@ -418,7 +418,7 @@ describe("emit-schema-version.mjs -> readExpectedVersions", () => {
       stdio: "pipe",
     });
 
-    const { listMigrationFiles } = await import("../../web/scripts/migration-files.mjs");
+    const { listMigrationFiles } = await import("./migration-files.mjs");
     const onDisk = (await listMigrationFiles()).map((f: { version: number }) => f.version);
 
     expect(await readExpectedVersions(out)).toEqual(onDisk);

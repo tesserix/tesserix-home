@@ -35,7 +35,7 @@ import { fileURLToPath } from "node:url";
 
 // The SAME listing the runner applies with. See migration-files.mjs for why a
 // second regex here would be a silent, production-only divergence.
-import { MIGRATIONS_DIR, listMigrationFiles } from "../../web/scripts/migration-files.mjs";
+import { MIGRATIONS_DIR, listMigrationFiles } from "./migration-files.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -77,7 +77,7 @@ async function main() {
         // Provenance, for whoever finds this file in a container and wonders
         // what wrote it.
         generatedBy: "apps/console/scripts/emit-schema-version.mjs",
-        source: "apps/web/db/migrations",
+        source: "platform-api/migrations",
         maxVersion,
         versions,
       },

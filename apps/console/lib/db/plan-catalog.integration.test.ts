@@ -18,7 +18,7 @@ import { beforeAll, afterAll, describe, expect, it } from "vitest";
  *   - The CHECK constraints reject. A constraint nobody tries to violate is a
  *     comment with SQL syntax.
  *
- * The expected side is `db/seeds/pricing-v1.csv`, read from disk rather than
+ * The expected side is `platform-api/migrations/seeds/pricing-v1.csv`, read from disk rather than
  * transcribed. Transcribing it here would make this file a THIRD copy of the
  * catalog (after mark8ly's `catalog.go` and the migration's seed), and the
  * duplication is the whole reason #326 exists.
@@ -35,11 +35,11 @@ import { beforeAll, afterAll, describe, expect, it } from "vitest";
  *\tcd services/marketplace-api && go run ./cmd/pricing-dump
  */
 
-const CSV_PATH = path.resolve(__dirname, "../../../web/db/seeds/pricing-v1.csv");
+const CSV_PATH = path.resolve(__dirname, "../../../../platform-api/migrations/seeds/pricing-v1.csv");
 
 const MIGRATION_PATH = path.resolve(
   __dirname,
-  "../../../web/db/migrations/0032_plan_catalog.sql",
+  "../../../../platform-api/migrations/0032_plan_catalog.sql",
 );
 
 type CatalogRow = {

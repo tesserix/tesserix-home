@@ -27,7 +27,7 @@ import { beforeAll, afterAll, beforeEach, describe, expect, it } from "vitest";
  */
 
 const MIGRATIONS = ["0033_plan_catalog_parity_runs.sql", "0034_parity_runs_mode.sql"].map(
-  (name) => path.resolve(__dirname, "../../../web/db/migrations", name),
+  (name) => path.resolve(__dirname, "../../../../platform-api/migrations", name),
 );
 
 let db: PGlite;

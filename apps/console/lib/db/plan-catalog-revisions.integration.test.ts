@@ -52,7 +52,7 @@ const MIGRATIONS = [
   "0033_plan_catalog_parity_runs.sql",
   "0034_parity_runs_mode.sql",
   "0035_plan_catalog_revisions.sql",
-].map((name) => path.resolve(__dirname, "../../../web/db/migrations", name));
+].map((name) => path.resolve(__dirname, "../../../../platform-api/migrations", name));
 
 let db: PGlite;
 

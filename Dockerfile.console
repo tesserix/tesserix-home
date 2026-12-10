@@ -63,7 +63,7 @@ RUN pnpm --filter console build:cron
 # `pg` stays external because it IS in the standalone node_modules. This bundle
 # touches no Stripe SDK, so there is nothing to inline.
 #
-# `build:schema-version` walks `apps/web/db/migrations/` and writes the list of
+# `build:schema-version` walks `platform-api/migrations/` and writes the list of
 # versions THIS SOURCE TREE ships into dist/schema-version.json. It runs here,
 # in the builder, because the answer is a property of the image and must not be
 # something a deployer can set — see the script's header. It fails the build if

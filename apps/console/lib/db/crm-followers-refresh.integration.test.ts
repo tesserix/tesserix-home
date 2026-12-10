@@ -50,7 +50,7 @@ beforeAll(async () => {
   db = new PGlite();
   dbHolder.db = db;
   for (const file of MIGRATIONS) {
-    await db.exec(readFileSync(path.resolve(__dirname, "../../../web/db/migrations", file), "utf-8"));
+    await db.exec(readFileSync(path.resolve(__dirname, "../../../../platform-api/migrations", file), "utf-8"));
   }
 });
 

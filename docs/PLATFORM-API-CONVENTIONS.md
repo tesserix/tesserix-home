@@ -537,7 +537,7 @@ two modules will both want belongs here — but see §9 on when to move it.
 ## 9. Testing
 
 - **The SQL is the substance, so it is tested against the real schema.**
-  `internal/platform/testdb` applies `apps/web/db/migrations` verbatim to a
+  `internal/platform/testdb` applies `platform-api/migrations` verbatim to a
   fresh database per test. A hand-written fixture agrees with whatever the
   author believed the schema was; drift then fails a deploy instead of a test.
   Two real bugs — a `text`/`uuid` mismatch from a CTE cast, and an

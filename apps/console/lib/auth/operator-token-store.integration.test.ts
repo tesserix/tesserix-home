@@ -56,7 +56,7 @@ beforeAll(async () => {
   ]) {
     const migrationPath = path.resolve(
       __dirname,
-      `../../../web/db/migrations/${migration}`,
+      `../../../../platform-api/migrations/${migration}`,
     );
     await db.exec(readFileSync(migrationPath, "utf-8"));
   }

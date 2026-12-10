@@ -2,7 +2,7 @@
 //
 // ONE definition, shared by everything that has an opinion about the ledger:
 //
-//   - `db-migrate.mjs`, which APPLIES the files and writes `schema_migrations`
+//   - the platform-api migrator (`platform-api/cmd/migrate`), which APPLIES the files and writes `schema_migrations`
 //   - `apps/console/scripts/emit-schema-version.mjs`, which bakes the set of
 //     versions a console image expects into that image at build time
 //
@@ -14,7 +14,7 @@
 // migration nobody remembered to run — which is the failure the preflight
 // exists to catch. Both halves of that drift are silent until production.
 //
-// File naming: db/migrations/NNNN_name.sql, NNNN a zero-padded integer
+// File naming: platform-api/migrations/NNNN_name.sql, NNNN a zero-padded integer
 // version. Anything else in the directory (a README, an editor swapfile, a
 // `.sql.bak`) is not a migration and is skipped.
 
@@ -25,8 +25,8 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /** The canonical location of the SQL migrations, resolved from this file so
- *  that a caller in another app does not have to hardcode `../../web/db/…`. */
-export const MIGRATIONS_DIR = path.join(__dirname, "..", "db", "migrations");
+ *  that a caller in another app does not have to hardcode the platform-api path. */
+export const MIGRATIONS_DIR = path.join(__dirname, "..", "..", "..", "platform-api", "migrations");
 
 export const FILE_PATTERN = /^(\d{4})_(.+)\.sql$/;
 
