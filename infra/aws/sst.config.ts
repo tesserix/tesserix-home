@@ -22,14 +22,6 @@ const CONSOLE_ORIGINS: Record<string, string> = {
   production: "https://console.tesserix.app",
 };
 
-// The console's and the site's CloudFront origins (https://<id>.cloudfront.net). They exist only
-// after the first deploy, and the Cognito client and both apps' env need them, which would be a
-// cycle; so they are filled in from /tesserix-platform/<stage>/{console,site}/url after the first
-// deploy and deployed again (README, "First deploy"). Empty: sign-in and the site forms refuse.
-const CLOUDFRONT_ORIGINS: Record<string, { console: string; site: string }> = {
-  production: { console: "", site: "" },
-};
-
 export default $config({
   app(input) {
     const stage = input?.stage ?? "";
@@ -56,9 +48,6 @@ export default $config({
     const region = "ap-south-1";
     const origin = CONSOLE_ORIGINS[stage];
     const googleSignin = GOOGLE_SIGNIN[stage];
-    const cloudfront = CLOUDFRONT_ORIGINS[stage];
-    // The console's own origins: the custom domain (still on GKE) and, once known, CloudFront.
-    const consoleOrigins = [origin, ...(cloudfront.console ? [cloudfront.console] : [])];
 
     // Pre-sign-up Lambda role, made here (not by SST) so its policy can name the pool's ARN without
     // a cycle: pool -> trigger -> role, and the policy below depends on the pool, not the reverse.
@@ -139,32 +128,6 @@ export default $config({
         })
       : undefined;
 
-    const client = pool.addClient("Console", {
-      providers: googleSignin ? ["COGNITO", "Google"] : ["COGNITO"],
-      callbackUrls: consoleOrigins.map((o) => `${o}/auth/callback`),
-      transform: {
-        client: (args, opts) => {
-          // Cognito rejects a client that lists a provider which does not exist yet.
-          if (google) opts.dependsOn = [...(Array.isArray(opts.dependsOn) ? opts.dependsOn : []), google];
-          args.generateSecret = true;
-          // The console's own sign-in (InitiateAuth USER_PASSWORD_AUTH with
-          // SECRET_HASH, server-side only) plus refresh; the managed-login code
-          // flow is unaffected by this list and stays for federated sign-in.
-          args.explicitAuthFlows = ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"];
-          args.allowedOauthFlows = ["code"];
-          args.allowedOauthFlowsUserPoolClient = true;
-          args.allowedOauthScopes = ["openid", "email", "profile"];
-          args.logoutUrls = consoleOrigins.map((o) => `${o}/login`);
-          args.tokenValidityUnits = { accessToken: "minutes", idToken: "minutes", refreshToken: "hours" };
-          args.accessTokenValidity = 15;
-          args.idTokenValidity = 15;
-          args.refreshTokenValidity = 12;
-          args.preventUserExistenceErrors = "ENABLED";
-          args.enableTokenRevocation = true;
-        },
-      },
-    });
-
     // ─── Managed login (Cognito-hosted sign-in) ─────────────────────────
     const domainPrefix = `tesserix-staff-${stage}`;
     // Renaming "StaffDomain" replaces the domain (and it hangs off the pool, so the same user-loss warning applies).
@@ -173,31 +136,8 @@ export default $config({
       userPoolId: pool.id,
       managedLoginVersion: 2,
     });
-    new aws.cognito.ManagedLoginBranding(
-      "StaffBranding",
-      { userPoolId: pool.id, clientId: client.id, useCognitoProvidedValues: true },
-      { dependsOn: [domain] },
-    );
-
-    // Non-secret outputs as SSM String parameters: sst 4 has no `sst output`, and the invite script
-    // and the platform stack read these. Renaming a parameter breaks those readers.
     const issuer = $interpolate`https://cognito-idp.${region}.amazonaws.com/${pool.id}`;
     const managedLoginDomain = `https://${domainPrefix}.auth.${region}.amazoncognito.com`;
-    const published: Record<string, $util.Input<string>> = {
-      "pool-id": pool.id,
-      "pool-arn": pool.arn,
-      "console-client-id": client.id,
-      issuer,
-      "managed-login-domain": managedLoginDomain,
-    };
-    for (const [key, value] of Object.entries(published)) {
-      new aws.ssm.Parameter(`Staff${key.replace(/(^|-)(\w)/g, (_, __, c: string) => c.toUpperCase())}Param`, {
-        name: `/tesserix-platform/${stage}/staff/${key}`,
-        type: "String",
-        value,
-      });
-    }
-
     // ─── Platform: shared inputs ────────────────────────────────────────
     const { iamPrincipals, invokeUrlPolicy } = await import("./iam");
     const account = ACCOUNTS[stage];
@@ -240,8 +180,10 @@ export default $config({
         conditions: [{ test: "StringEquals", variable: "kms:ViaService", values: [`ssm.${region}.amazonaws.com`] }],
       },
     ];
-    // platform-api's own URL, published below. The apps read it through SSM_ENV rather than as
-    // env because platform-api's IAM_PRINCIPALS needs their roles first (a cycle otherwise).
+    // Values this stack publishes below and the apps read at runtime through SSM_ENV, not as
+    // env: each would otherwise be a cycle. platform-api's IAM_PRINCIPALS needs the apps' roles;
+    // the Cognito client's callback URLs need the console's URL; each app's own origin is its
+    // distribution's URL. A cold start before they exist fails and the next request reads again.
     const platformApiUrlParam = "platform-api/url";
 
     // shortcut: we build the Go binaries ourselves, as mark8ly does. SST 4.17's Go runtime runs
@@ -299,20 +241,22 @@ export default $config({
       STRIPE_WRITE_KEY_TEST: "stripe/write-key-test",
       STRIPE_WRITE_KEY_LIVE: "stripe/write-key-live",
       PLATFORM_API_ORIGIN: platformApiUrlParam,
+      COGNITO_CLIENT_ID: "staff/console-client-id",
+      CONSOLE_PUBLIC_ORIGIN: "console/url",
+      COGNITO_REDIRECT_URI: "console/redirect-uri",
     };
     const consoleSite = new sst.aws.Nextjs("Console", {
       path: "../../apps/console",
       openNextVersion,
+      // The server's function URL accepts only this distribution (OAC; a Lambda@Edge function in
+      // us-east-1 signs each request, bodies up to 1 MB), so the edge ACL cannot be bypassed.
+      protection: "oac-with-edge-signing",
       vpc,
       server: { architecture: "arm64", layers: [ssmLayer] },
       environment: {
         IDENTITY_PROVIDER: "cognito",
         COGNITO_ISSUER: issuer,
         COGNITO_DOMAIN: managedLoginDomain,
-        COGNITO_CLIENT_ID: client.id,
-        ...(cloudfront.console
-          ? { CONSOLE_PUBLIC_ORIGIN: cloudfront.console, COGNITO_REDIRECT_URI: `${cloudfront.console}/auth/callback` }
-          : {}),
         PLATFORM_API_SIGV4: "true",
         ...dbEnv,
         ...asLambdaSsm(consoleSecrets),
@@ -326,6 +270,59 @@ export default $config({
         },
       },
     });
+
+    // ─── Staff pool console client ──────────────────────────────────────
+    // After the console: its callback URLs name the console's CloudFront URL, and the console
+    // reads the client id from SSM at runtime (staff/console-client-id), so there is no cycle.
+    const client = pool.addClient("Console", {
+      providers: googleSignin ? ["COGNITO", "Google"] : ["COGNITO"],
+      // The custom domain (still served by GKE until Plan 6) and the console's CloudFront URL.
+      callbackUrls: [`${origin}/auth/callback`, $interpolate`${consoleSite.url}/auth/callback`],
+      transform: {
+        client: (args, opts) => {
+          // Cognito rejects a client that lists a provider which does not exist yet.
+          if (google) opts.dependsOn = [...(Array.isArray(opts.dependsOn) ? opts.dependsOn : []), google];
+          args.generateSecret = true;
+          // The console's own sign-in (InitiateAuth USER_PASSWORD_AUTH with
+          // SECRET_HASH, server-side only) plus refresh; the managed-login code
+          // flow is unaffected by this list and stays for federated sign-in.
+          args.explicitAuthFlows = ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"];
+          args.allowedOauthFlows = ["code"];
+          args.allowedOauthFlowsUserPoolClient = true;
+          args.allowedOauthScopes = ["openid", "email", "profile"];
+          args.logoutUrls = [`${origin}/login`, $interpolate`${consoleSite.url}/login`];
+          args.tokenValidityUnits = { accessToken: "minutes", idToken: "minutes", refreshToken: "hours" };
+          args.accessTokenValidity = 15;
+          args.idTokenValidity = 15;
+          args.refreshTokenValidity = 12;
+          args.preventUserExistenceErrors = "ENABLED";
+          args.enableTokenRevocation = true;
+        },
+      },
+    });
+
+    new aws.cognito.ManagedLoginBranding(
+      "StaffBranding",
+      { userPoolId: pool.id, clientId: client.id, useCognitoProvidedValues: true },
+      { dependsOn: [domain] },
+    );
+
+    // Non-secret outputs as SSM String parameters: sst 4 has no `sst output`, and the invite script
+    // and the apps read these. Renaming a parameter breaks those readers.
+    const published: Record<string, $util.Input<string>> = {
+      "pool-id": pool.id,
+      "pool-arn": pool.arn,
+      "console-client-id": client.id,
+      issuer,
+      "managed-login-domain": managedLoginDomain,
+    };
+    for (const [key, value] of Object.entries(published)) {
+      new aws.ssm.Parameter(`Staff${key.replace(/(^|-)(\w)/g, (_, __, c: string) => c.toUpperCase())}Param`, {
+        name: `/tesserix-platform/${stage}/staff/${key}`,
+        type: "String",
+        value,
+      });
+    }
 
     // The site's own edge ACL: the form endpoints are public and unauthenticated, so they get a
     // per-IP limit that blocks now; the managed groups count first, so false positives show in
@@ -404,15 +401,18 @@ export default $config({
       CMS_WEBHOOK_SECRET: "site/cms-webhook-secret",
       POSTHOG_KEY: "site/posthog-key",
       PLATFORM_API_ORIGIN: platformApiUrlParam,
+      SITE_ORIGIN: "site/url",
     };
     const site = new sst.aws.Nextjs("Site", {
       path: "../../apps/web",
       openNextVersion,
+      // The server's function URL accepts only this distribution (OAC; a Lambda@Edge function in
+      // us-east-1 signs each request, bodies up to 1 MB), so the edge ACL cannot be bypassed.
+      protection: "oac-with-edge-signing",
       // ≥ 15 s: Turnstile verification alone can take ~10 s with its one retry.
       server: { architecture: "arm64", layers: [ssmLayer], timeout: "20 seconds" },
       environment: {
         SITE_WRITES: "platform-api",
-        ...(cloudfront.site ? { SITE_ORIGIN: cloudfront.site } : {}),
         // The CMS's public host: the in-cluster URL GKE uses is not reachable from AWS.
         CMS_URL: "https://cms.tesserix.app",
         POSTHOG_HOST: "https://eu.i.posthog.com",
@@ -448,7 +448,10 @@ export default $config({
       environment: { NODE_ENV: "production", PLATFORM_API_SIGV4: "true", ...dbEnv, ...asLambdaSsm(paritySecrets) },
       permissions: ssmRead(paritySecrets),
     });
-    new sst.aws.Cron("ParityCheckSchedule", { schedule: "cron(15 2 * * ? *)", function: parity.arn });
+    // Created disabled: the entitlement pass asks mark8ly through platform-api, and mark8ly is
+    // not reachable from here until Plan 5 wires it; enabled now, every night would record a
+    // failed day. Turn on with mark8ly's wiring.
+    new sst.aws.Cron("ParityCheckSchedule", { schedule: "cron(15 2 * * ? *)", function: parity.arn, enabled: false });
 
     // ─── platform-api (Lambda, IAM-only function URL) ───────────────────
     // SECURITY: platform-api identifies callers from the request-context header the Lambda Web
@@ -481,8 +484,9 @@ export default $config({
         ...dbEnv,
         COGNITO_ISSUER: issuer,
         COGNITO_CONSOLE_CLIENT_ID: client.id,
-        // PRODUCT_SCOPE_* stays unset: nothing here speaks for a product. mark8ly's roles are
-        // declared with it when mark8ly calls in (Plan 5).
+        // PRODUCT_SCOPE_PRODUCTS stays unset in Plan 4: declaring mark8ly without
+        // PRODUCT_SCOPE_MARK8LY_SUBJECTS makes platform-api refuse to boot, and mark8ly's IAM role
+        // ARNs (its subjects) exist only in Plan 5, which sets both. Nothing here is product-scoped.
         IAM_PRINCIPALS: $util.all([consoleRole, siteRole, parityRole]).apply(([c, s, p]) =>
           iamPrincipals([
             [c, { kind: "operator-proxy" }],
@@ -531,6 +535,7 @@ export default $config({
       "console/url": consoleSite.url,
       "site/url": site.url,
       "event-bus/arn": bus.arn,
+      "console/redirect-uri": $interpolate`${consoleSite.url}/auth/callback`,
       "migrate/function-name": migrate.name,
     };
     for (const [key, value] of Object.entries(platformOutputs)) {

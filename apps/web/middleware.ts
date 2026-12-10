@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
+import { ensureSsmEnv } from "@tesserix/aws-runtime/ssm-env";
+
 import { siteOrigin } from "@/lib/site-origin";
 
 // CSRF guard for the public forms. The site has no session, but /api/contact
@@ -30,12 +32,15 @@ const originOf = (raw: string): string | null => {
   }
 };
 
-export function middleware(request: NextRequest): NextResponse {
+export async function middleware(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
   // The CMS publish webhook has no Origin; the route verifies x-cms-secret.
   if (!pathname.startsWith("/api/") || !MUTATING.has(request.method) || pathname === "/api/revalidate") {
     return NextResponse.next();
   }
+  // On AWS, SITE_ORIGIN arrives through SSM_ENV (infra/aws). A failed load throws, so the request
+  // fails closed and the next one reads again.
+  if (process.env.SSM_ENV) await ensureSsmEnv();
 
   const origin = request.headers.get("origin");
   const referer = request.headers.get("referer");

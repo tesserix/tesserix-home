@@ -1,8 +1,9 @@
 /**
  * Secrets on AWS (infra/aws): SSM_ENV is "NAME=/param/path,..."; each variable
  * not already set is read through the Parameters and Secrets Lambda extension
- * the server Lambda carries. Unset on GKE and locally, so a no-op there.
- * Values are never logged. Same contract as platform-api's config.LoadSSMEnv.
+ * the Lambda carries. Unset on GKE and locally, so a no-op there. Values are
+ * never logged. Same contract as platform-api's config.LoadSSMEnv, which also
+ * refuses an empty entry. No Node imports: the site's edge middleware uses it.
  */
 const EXTENSION_URL = "http://localhost:2773/systemsmanager/parameters/get";
 
@@ -10,10 +11,9 @@ export async function loadSsmEnv(
   spec: string | undefined = process.env.SSM_ENV,
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
-  if (!spec) return;
+  if (!spec?.trim()) return;
   for (const raw of spec.split(",")) {
     const entry = raw.trim();
-    if (!entry) continue;
     const eq = entry.indexOf("=");
     const name = entry.slice(0, eq).trim();
     const path = entry.slice(eq + 1).trim();
@@ -33,9 +33,12 @@ export async function loadSsmEnv(
 
 let loaded: Promise<void> | null = null;
 
-/** loadSsmEnv once per process; a failure is not cached, so the next request retries. */
-export function ensureSsmEnv(): Promise<void> {
-  loaded ??= loadSsmEnv().catch((err: unknown) => {
+/**
+ * loadSsmEnv once per process. A failure is not cached: the caller fails
+ * closed and the next call reads again (only the variables still unset).
+ */
+export function ensureSsmEnv(fetchImpl?: typeof fetch): Promise<void> {
+  loaded ??= loadSsmEnv(process.env.SSM_ENV, fetchImpl).catch((err: unknown) => {
     loaded = null;
     throw err;
   });

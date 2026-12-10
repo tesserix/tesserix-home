@@ -8,7 +8,7 @@ import {
   evaluateCsrf,
 } from "@tesserix/platform-auth";
 
-import { ensureSsmEnv } from "@/lib/aws/ssm-env";
+import { ensureSsmEnv } from "@tesserix/aws-runtime/ssm-env";
 import { isInternal, requiresCapability } from "@/lib/internal-access";
 import { identityProvider } from "@/lib/auth/oidc";
 import {

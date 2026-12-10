@@ -6,7 +6,7 @@ The `tesserix-platform` SST app for the platform AWS account (916521377677, ap-s
 - **platform-api** on Lambda (Go, Lambda Web Adapter) behind an IAM-only function URL;
 - the **console** and the **marketing site** (`apps/web`) on OpenNext (`sst.aws.Nextjs`, CloudFront);
 - **Migrate**, the Lambda that creates the database and role and applies the migrations;
-- **ParityCheck**, the nightly plan-catalog parity check (02:15 UTC, as the GKE CronJob);
+- **ParityCheck**, the nightly plan-catalog parity check (02:15 UTC, as the GKE CronJob; schedule disabled until Plan 5);
 - the **`tesserix-platform` event bus**, which mark8ly production (838547582458) may put events on. No rules yet.
 
 No custom domains: the console and the site are served on their CloudFront URLs, platform-api on its function URL. `console.tesserix.app` and `tesserix.app` stay on GKE until the cutover (Plan 6).
@@ -53,7 +53,7 @@ openssl rand -base64 24 | tr -d '\n' | put console/session-encrypt-key
 | `site/cms-webhook-secret` | site | Copy from OpenBao `tesserix-cms/app/tesserix-cms-tesserix-webhook-secret` (the CMS sends it on `POST /api/revalidate`). |
 | `site/posthog-key` | site | The PostHog project key the GKE site uses (`POSTHOG_KEY`). |
 
-The stack writes `platform-api/url` itself (a String; the apps read platform-api's address from it).
+The stack writes the String parameters `platform-api/url`, `console/url`, `console/redirect-uri` and `site/url` itself, and the apps read them (with `staff/console-client-id`) through `SSM_ENV` at start-up rather than as env: that is what lets one deploy create the distributions and the apps that need their URLs. A cold start before a parameter exists fails closed, and the next request reads again.
 
 ### Turnstile
 
@@ -63,18 +63,14 @@ The stack writes `platform-api/url` itself (a String; the apps read platform-api
 
 ### First deploy
 
-The CloudFront URLs exist only once the distributions do, and the Cognito client and both apps need them, so the first deploy is two:
-
-1. Deploy. Migrate runs after it and must succeed. The console's sign-in and the site's forms refuse to work yet (no origin).
-2. Read the URLs: `aws ssm get-parameter --name /tesserix-platform/production/console/url` and `…/site/url`.
-3. Put them in `CLOUDFRONT_ORIGINS` in `sst.config.ts` (`https://<id>.cloudfront.net`, no trailing slash), add the site host to the Turnstile widget, merge, and let it deploy again. This adds the console's CloudFront `/auth/callback` and `/login` to the Cognito client (next to `console.tesserix.app`'s) and sets `CONSOLE_PUBLIC_ORIGIN`, `COGNITO_REDIRECT_URI` and the site's `SITE_ORIGIN`.
+One deploy creates everything; Migrate runs after it and must succeed. Then add the site's CloudFront host (`/tesserix-platform/production/site/url`) to the Turnstile widget's hostnames: until then the site's forms are refused by Turnstile.
 
 ### Testing on the CloudFront URLs
 
 - Console: open the console URL, sign in with a staff account (password, then TOTP). Check CRM and audit load (database) and a page that calls platform-api (e.g. tickets).
 - Site: open the site URL, send the contact form and join a product waitlist; each should succeed and appear in the console's CRM. `GET <site>/api/form-stamp` must answer with `cache-control: no-store` and a new stamp each time (no `x-cache: Hit from cloudfront`).
 - platform-api is not reachable without SigV4 from one of the three roles below: `curl <platform-api url>/health` answers 403.
-- ParityCheck: `aws lambda invoke --function-name <ParityCheck function> /tmp/parity.json`, then look for today's rows in `plan_catalog_parity_runs`. Invoking it by hand writes a second row for the day; do it only once, before the schedule has run.
+- ParityCheck: its schedule is created **disabled** (the entitlement pass needs mark8ly, reachable from Plan 5). To try it, `aws lambda invoke --function-name <ParityCheck function> /tmp/parity.json` and look for today's rows in `plan_catalog_parity_runs`; each invocation writes a row per pair, so do it once a day at most.
 
 Custom domains (`console.tesserix.app`, `tesserix.app`) move to these distributions in Plan 6.
 
@@ -86,6 +82,7 @@ Contact and waitlist submissions from the site are recorded with lawful basis **
 
 - platform-api's function URL is IAM-only. Exactly three roles may call it, each through an identity policy that grants `lambda:InvokeFunctionUrl` and `lambda:InvokeFunction`, the latter only via the function URL (`lambda:InvokedViaFunctionUrl`): the console's server (`operator-proxy`: it forwards the signed-in operator's Cognito token in `x-operator-token`), the site's server (service, `site-intake`) and ParityCheck (service, `read-entitlements`). `IAM_PRINCIPALS` is built from those roles' actual ARNs. platform-api trusts the caller identity in the request context only because nothing else can invoke it (see `platform-auth/iam.go`): add no event source, resource-policy grant or other front to it.
 - The console and platform-api run in the private subnets with the `tesserix` Postgres client group (`/platform/postgres/clients/tesserix/security-group-id`), and so does ParityCheck. The site is not in the VPC.
+- The console's and the site's server functions only accept their own CloudFront distribution (`protection: "oac-with-edge-signing"`): their function URLs are IAM-only and a Lambda@Edge function in **us-east-1** signs each request at the edge. Request bodies are capped at 1 MB there; the console's largest (a CRM import of up to 500 rows through a server action) is already held to 1 MB by Next's server-action limit. Removing the stack takes 5 to 10 minutes longer while AWS deletes the edge replicas.
 - The console's distribution uses the platform edge ACL (`/platform/waf/cloudfront-web-acl-arn`). The site's has its own (`tesserix-site-production`, us-east-1): `POST` to `/api/contact` and `/api/waitlist` is limited to 100 per 5 minutes per IP and blocked above that; the AWS IP reputation, known bad inputs and common rule sets only count for now. After a week or so of sampled requests without false positives, switch them to blocking (remove their `overrideAction: { count: {} }`).
 - Federation into mark8ly stays off (no `FEDERATION_*`), and so does product scoping (`PRODUCT_SCOPE_*`): mark8ly's roles are added when it calls platform-api (Plan 5).
 
@@ -115,7 +112,7 @@ aws ssm get-parameter --name /tesserix-platform/production/staff/pool-id --query
 
 The platform stack reads these parameters. Do not rename them.
 
-The platform outputs are published the same way, as `/tesserix-platform/<stage>/<name>` with `<name>` one of `platform-api/url` (no trailing slash), `console/url`, `site/url`, `event-bus/arn`, `migrate/function-name`.
+The platform outputs are published the same way, as `/tesserix-platform/<stage>/<name>` with `<name>` one of `platform-api/url` (no trailing slash), `console/url`, `console/redirect-uri`, `site/url`, `event-bus/arn`, `migrate/function-name`.
 
 | Output | Feeds |
 | --- | --- |

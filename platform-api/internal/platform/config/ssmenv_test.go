@@ -44,7 +44,8 @@ func TestLoadSSMEnv(t *testing.T) {
 		t.Errorf("token %q query %q", gotToken, gotQuery)
 	}
 
-	for _, spec := range []string{"SSMENV_TEST_C=/t/missing", "SSMENV_TEST_D=/t/empty", "garbage"} {
+	// A stray comma is refused, as the TypeScript loader does (packages/aws-runtime).
+	for _, spec := range []string{"SSMENV_TEST_C=/t/missing", "SSMENV_TEST_D=/t/empty", "garbage", "SSMENV_TEST_B=/t/b,,"} {
 		t.Setenv("SSM_ENV", spec)
 		if err := LoadSSMEnv(); err == nil {
 			t.Errorf("%q must fail the boot", spec)

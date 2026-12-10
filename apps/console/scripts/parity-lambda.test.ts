@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/aws/ssm-env", () => ({ ensureSsmEnv: vi.fn() }));
+vi.mock("@tesserix/aws-runtime/ssm-env", () => ({ ensureSsmEnv: vi.fn() }));
 vi.mock("./parity-check", () => ({ EXIT_OK: 0, runParityCheckJob: vi.fn() }));
 
-import { ensureSsmEnv } from "@/lib/aws/ssm-env";
+import { ensureSsmEnv } from "@tesserix/aws-runtime/ssm-env";
 
 import { runParityCheckJob } from "./parity-check";
 import { handler } from "./parity-lambda";

@@ -25,12 +25,11 @@
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1188.0",
-    "@aws-sdk/credential-provider-node": "^3.972.102",
+    "@tesserix/aws-runtime": "workspace:*",
     "@tesserix/console-core": "workspace:*",
     "@tesserix/crm-country": "workspace:*",
     "@tesserix/platform-auth": "workspace:*",
     "@tesserix/web": "^2.3.0",
-    "aws4fetch": "^1.0.18",
     "clsx": "^2.1.1",
     "lucide-react": "^0.561.0",
     "next": "16.4.6",

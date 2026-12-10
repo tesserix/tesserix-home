@@ -17,7 +17,8 @@ var ssmExtensionURL = "http://localhost:2773/systemsmanager/parameters/get"
 // Parameters and Secrets Lambda Extension (infra/aws). SSM_ENV lists
 // NAME=/parameter/path pairs separated by commas; unset everywhere but Lambda,
 // so this is a no-op on GKE and locally. A variable already set is left alone.
-// Values are never logged or put in errors. Same contract as mark8ly's loader.
+// Values are never logged or put in errors. Same contract as
+// packages/aws-runtime/src/ssm-env.ts; an empty entry is refused.
 func LoadSSMEnv() error {
 	spec := strings.TrimSpace(os.Getenv("SSM_ENV"))
 	if spec == "" {

@@ -1,4 +1,4 @@
-import { ensureSsmEnv } from "@/lib/aws/ssm-env";
+import { ensureSsmEnv } from "@tesserix/aws-runtime/ssm-env";
 
 import { EXIT_OK, runParityCheckJob } from "./parity-check";
 

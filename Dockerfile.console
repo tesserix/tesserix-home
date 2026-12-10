@@ -11,6 +11,7 @@ COPY apps/console/package.json apps/console/package.json
 COPY packages/console-core/package.json packages/console-core/package.json
 COPY packages/crm-country/package.json packages/crm-country/package.json
 COPY packages/platform-auth/package.json packages/platform-auth/package.json
+COPY packages/aws-runtime/package.json packages/aws-runtime/package.json
 COPY packages/tsconfig/package.json packages/tsconfig/package.json
 COPY packages/eslint-config/package.json packages/eslint-config/package.json
 
@@ -40,7 +41,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # has no deployment id and behaves as before.
 ARG NEXT_DEPLOYMENT_ID=""
 ENV NEXT_DEPLOYMENT_ID=$NEXT_DEPLOYMENT_ID
-RUN pnpm --filter @tesserix/platform-auth build && pnpm --filter @tesserix/console-core build && pnpm --filter console build
+RUN pnpm --filter @tesserix/platform-auth build && pnpm --filter @tesserix/aws-runtime build && pnpm --filter @tesserix/console-core build && pnpm --filter console build
 
 # The plan-catalog parity CronJob's entry point (#326 P1a), bundled by esbuild
 # to a single plain-JS module.
