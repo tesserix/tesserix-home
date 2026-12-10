@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/cognito-signin", () => ({}));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Error(`NEXT_REDIRECT:${to}`);
+  },
+}));
 vi.mock("@/lib/auth/zitadel-login-client", () => ({
   loginClientConfig: vi.fn(),
   listLoginPolicyIdps: vi.fn(),
@@ -36,5 +41,19 @@ describe("/login with IDENTITY_PROVIDER=cognito", () => {
     vi.stubEnv("IDENTITY_PROVIDER", "cognito");
     const page = await LoginPage({ searchParams: Promise.resolve({ returnTo: "//evil.example" }) });
     expect(find(page, CognitoLoginForm)?.props.returnTo).toBe("/");
+  });
+});
+
+describe("/login under Zitadel, reached from a console 'sign in again' link", () => {
+  it("forwards to the /auth/login flow with the same return path", async () => {
+    await expect(
+      LoginPage({ searchParams: Promise.resolve({ returnTo: "/platform/crm?stage=new" }) }),
+    ).rejects.toThrow("NEXT_REDIRECT:/auth/login?returnTo=%2Fplatform%2Fcrm%3Fstage%3Dnew");
+  });
+
+  it("never forwards an off-site returnTo", async () => {
+    await expect(
+      LoginPage({ searchParams: Promise.resolve({ returnTo: "//evil.example" }) }),
+    ).rejects.toThrow("NEXT_REDIRECT:/auth/login?returnTo=%2F");
   });
 });

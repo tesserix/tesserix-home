@@ -69,6 +69,14 @@ export async function admitCognito(
   return { identity };
 }
 
+/**
+ * One rule for every sign-in cookie: Secure unless the console's own redirect
+ * URI is plain http (local dev), where a Secure cookie would be dropped.
+ */
+export function secureCookies(config: ConsoleOidcConfig): boolean {
+  return new URL(config.redirectUri).protocol === "https:";
+}
+
 export interface MintedSession {
   readonly token: string;
   readonly cookie: {
@@ -136,7 +144,7 @@ export async function mintSession(
   logFields: Record<string, unknown> = {},
 ): Promise<MintedSession | null> {
   // Minted once, held in a variable, and used twice: as the session's `sid`
-  // claim below, and as the key `saveTokens` writes the Zitadel tokens under
+  // claim below, and as the key `saveTokens` writes the IdP's tokens under
   // further down. Generating it twice would mint a cookie whose `sid` names a
   // row that was never written.
   const sid = randomBytes(16).toString("hex");
@@ -161,7 +169,7 @@ export async function mintSession(
     // unrecognised role cannot be checked meaningfully, and carrying it invites
     // code elsewhere to match on a string the capability model never sanctioned.
     roles: capabilities,
-    // THE ZITADEL ACCESS AND REFRESH TOKENS ARE DELIBERATELY NOT HERE.
+    // THE IdP'S ACCESS AND REFRESH TOKENS (Zitadel or Cognito) ARE DELIBERATELY NOT HERE.
     //
     // They were, for ADR-003 D8, and it broke console login outright. The
     // browser enforces a 4096-byte per-cookie limit by DISCARDING the whole
@@ -173,17 +181,15 @@ export async function mintSession(
     //
     // So the cookie carries IDENTITY only, and the credentials move to a
     // server-side store keyed by `sid` below, read on the requests that
-    // actually call the platform API rather than on every request. That store
-    // is step 2 and is not built yet; until it lands
-    // `getPlatformApiToken()` returns null, which every caller already
-    // handles — see `lib/auth/platform-token.ts`.
+    // actually call the platform API rather than on every request — the
+    // encrypted operator token store (`operator-token-store.ts`), written
+    // below and read by `lib/auth/platform-token.ts`.
     //
     // Do not put a token back in here to "just make the tickets module work".
     // The guard below will refuse to mint it and login will fail loudly, which
     // is the improvement.
     //
-    // `sid` is minted here even though nothing reads it yet: it is the key
-    // the token-store row will be found by, the same CSPRNG pattern
+    // `sid` is the key the token-store row is found by, the same CSPRNG pattern
     // /auth/login already uses for its state/nonce cookies. Adds ~40 bytes to
     // a cookie currently measuring 499 — the size guard below still applies
     // and is the thing that would catch it if that ever stopped being true.
@@ -273,7 +279,7 @@ export async function mintSession(
           {
             accessToken: tokens.access_token,
             accessExpiresAt: accessTokenExpiresAt(tokens.expires_in),
-            // `?? null`, not `?? ""`: Zitadel omitting a refresh token must
+            // `?? null`, not `?? ""`: an IdP omitting a refresh token must
             // be stored as "no refresh token"
             // (`OperatorTokensInput.refreshToken` is `string | null |
             // undefined`), never as an empty string that would later decrypt
@@ -285,7 +291,7 @@ export async function mintSession(
             // computed — so the two cannot start out disagreeing.
             //
             // `new Date()` and not a value from the token: this records when
-            // ZITADEL WAS ASKED, which is now. The exchange that produced
+            // THE IdP WAS ASKED, which is now. The exchange that produced
             // `identity.roles` completed moments ago, so an operator whose
             // grant is revoked one second later still holds it for
             // CAPABILITY_REVALIDATE_SECONDS — that bound is the acceptance
@@ -319,7 +325,7 @@ export async function mintSession(
       );
     }
   } else {
-    // Zitadel can return an id_token without an access_token depending on
+    // The IdP can return an id_token without an access_token depending on
     // grant configuration. Not fatal — the session is still minted below —
     // but worth a line, since it means this operator's session cannot reach
     // the platform API until they sign in again with it fixed.
@@ -334,7 +340,7 @@ export async function mintSession(
     cookie: {
       name: sessionCookieName(),
       httpOnly: true,
-      secure: new URL(config.redirectUri).protocol === "https:",
+      secure: secureCookies(config),
       sameSite: "lax",
       path: "/",
       domain: cookie.domain,

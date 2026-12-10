@@ -101,7 +101,7 @@ beforeEach((ctx) => {
 function installFetchStub<T extends (...args: never[]) => unknown>(impl: T): T {
   const owner = scope;
   if (!owner) {
-    // Unreachable today — all 29 call sites are inside `it()` bodies or helpers
+    // Unreachable today — all 30 call sites are inside `it()` bodies or helpers
     // called from them, so `beforeEach` has always run. Guarded anyway because
     // it is the one path that would fail silently: with no scope to record a
     // leak against, every call would be withheld and the test would hang to a
@@ -1357,6 +1357,29 @@ describe("fetchProductEntitlements as the console's machine identity", () => {
     expect(call).toBeDefined();
     const headers = new Headers(call?.[1]?.headers);
     expect(headers.get("authorization")).toBe("Bearer machine-token-1");
+  });
+
+  it("under PLATFORM_API_SIGV4 signs as the console's IAM role and sends no operator token", async () => {
+    vi.stubEnv("PLATFORM_API_ORIGIN", "https://abc.lambda-url.ap-south-1.on.aws");
+    vi.stubEnv("PLATFORM_API_SIGV4", "true");
+    vi.stubEnv("AWS_REGION", "ap-south-1");
+    vi.stubEnv("AWS_ACCESS_KEY_ID", "AKIDEXAMPLE");
+    vi.stubEnv("AWS_SECRET_ACCESS_KEY", "secret");
+    // Neither credential may be reached for: the role is the identity.
+    vi.stubEnv("ZITADEL_MACHINE_CLIENT_ID", "");
+    withToken("access-token-1");
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      json(envelope({ data: [MATRIX], failures: [] })),
+    );
+    installFetchStub(fetchMock);
+
+    await fetchProductEntitlements(undefined, { as: "machine" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const headers = new Headers(fetchMock.mock.calls[0][1]?.headers);
+    expect(headers.get("authorization")).toMatch(/^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE\//);
+    expect(headers.get("x-operator-token")).toBeNull();
+    expect(JSON.stringify([...headers])).not.toContain("access-token-1");
   });
 
   it("refuses without a credential, and does NOT tell an operator to sign in again", async () => {

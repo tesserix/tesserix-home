@@ -375,20 +375,26 @@ describe("no enumeration", () => {
 });
 
 describe("forgot password", () => {
-  it("sends a code, then resets with the username held server-side", async () => {
+  beforeEach(() => {
     cognito.ForgotPassword = () => ({});
     cognito.ConfirmForgotPassword = () => ({});
+  });
 
-    const sent = await signin.requestPasswordReset({ email: "ops@tesserix.app" });
+  it("sends a code, then resets with no flow cookie involved", async () => {
+    const sent = await signin.requestPasswordReset({ email: " ops@tesserix.app " });
     expect(sent).toMatchObject({ outcome: "reset-code" });
     expect(call("ForgotPassword")[0].input).toEqual({
       ClientId: CLIENT_ID,
       Username: "ops@tesserix.app",
       SecretHash: hash("ops@tesserix.app"),
     });
-    expect(jar.get(FLOW)!.value).not.toContain("ops@");
+    expect(jar.has(FLOW)).toBe(false);
 
-    const done = await signin.confirmPasswordReset({ code: "112233", password: "N3w-password!!" });
+    const done = await signin.confirmPasswordReset({
+      email: "ops@tesserix.app",
+      code: "112233",
+      password: "N3w-password!!",
+    });
     expect(call("ConfirmForgotPassword")[0].input).toEqual({
       ClientId: CLIENT_ID,
       Username: "ops@tesserix.app",
@@ -397,21 +403,34 @@ describe("forgot password", () => {
       Password: "N3w-password!!",
     });
     expect(done).toMatchObject({ outcome: "credentials" });
-    expect(jar.has(FLOW)).toBe(false);
     expect(state.claims).toBeNull();
   });
 
-  it("answers the same for an unknown address", async () => {
+  it("still confirms long after 3 minutes, and after a sign-in started in between", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await signin.requestPasswordReset({ email: "ops@tesserix.app" });
+    await signin.signInWithPassword({ email: "other@tesserix.app", password: "pw", returnTo: "/" });
+    vi.setSystemTime(Date.now() + 181_000);
+
+    await expect(
+      signin.confirmPasswordReset({ email: "ops@tesserix.app", code: "112233", password: "N3w-password!!" }),
+    ).resolves.toMatchObject({ outcome: "credentials" });
+    expect(call("ConfirmForgotPassword")[0].input).toMatchObject({ Username: "ops@tesserix.app" });
+  });
+
+  it("answers the same for an unknown address, and one generic error for a wrong code", async () => {
     cognito.ForgotPassword = () => {
       throw named("UserNotFoundException");
     };
     cognito.ConfirmForgotPassword = () => {
-      throw named("CodeMismatchException");
+      throw named("CodeMismatchException", "detail that must not leak");
     };
     const sent = await signin.requestPasswordReset({ email: "nobody@tesserix.app" });
     expect(sent).toMatchObject({ outcome: "reset-code" });
-    await expect(signin.confirmPasswordReset({ code: "1", password: "x" })).resolves.toMatchObject({
+    const out = await signin.confirmPasswordReset({ email: "nobody@tesserix.app", code: "1", password: "x" });
+    expect(out).toEqual({
       outcome: "failed",
+      message: "That code or password didn't work. Check both and try again.",
     });
   });
 });

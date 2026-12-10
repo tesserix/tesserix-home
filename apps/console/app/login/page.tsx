@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { identityProvider, safeReturnPath } from "@/lib/auth/oidc";
 import { listLoginPolicyIdps, loginClientConfig } from "@/lib/auth/zitadel-login-client";
@@ -30,7 +31,7 @@ export default async function LoginPage({
     step?: string;
     /** A code, never a message — see `RETURN_MESSAGES`. */
     error?: string;
-    /** Cognito only: where to go after sign-in, same-origin paths only. */
+    /** Where to go after sign-in, same-origin paths only. */
     returnTo?: string;
   }>;
 }) {
@@ -52,6 +53,10 @@ export default async function LoginPage({
   const authRequestId = params.authRequest ?? params.authRequestID ?? "";
 
   if (!authRequestId) {
+    // A "sign in again" link from the console itself: start the Zitadel flow.
+    if (params.returnTo) {
+      redirect(`/auth/login?returnTo=${encodeURIComponent(safeReturnPath(params.returnTo))}`);
+    }
     return (
       <Shell>
         <p className="text-sm text-muted-foreground">

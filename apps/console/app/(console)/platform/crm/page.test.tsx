@@ -234,7 +234,7 @@ describe("CrmPage", () => {
 
     const link = screen.getByRole("link", { name: /sign in again/i });
     const href = link.getAttribute("href")!;
-    expect(href.startsWith("/auth/login?returnTo=")).toBe(true);
+    expect(href.startsWith("/login?returnTo=")).toBe(true);
     expect(decodeURIComponent(href.split("returnTo=")[1])).toBe("/platform/crm?product=mark8ly");
   });
 

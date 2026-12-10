@@ -115,15 +115,15 @@ describe("SurfaceStateView — reauth-required", () => {
     );
     expect(screen.getByRole("link", { name: /sign in again/i })).toHaveAttribute(
       "href",
-      "/auth/login?returnTo=%2Fplatform%2Fcrm%3Fstage%3Dnew",
+      "/login?returnTo=%2Fplatform%2Fcrm%3Fstage%3Dnew",
     );
   });
 
-  it("falls back to a bare login link when no returnTo is given", () => {
+  it("returns to the console root when no returnTo is given", () => {
     render(<SurfaceStateView state={{ kind: "reauth-required" }} emptyMessage="no tickets" />);
     expect(screen.getByRole("link", { name: /sign in again/i })).toHaveAttribute(
       "href",
-      "/auth/login",
+      "/login?returnTo=%2F",
     );
   });
 

@@ -192,7 +192,7 @@ export function CognitoLoginForm({ returnTo }: { readonly returnTo: string }) {
           onConfirmPasswordChange={setConfirm}
           onSubmit={(next) => {
             const resetCode = step.code;
-            run(() => confirmPasswordReset({ code: resetCode, password: next }));
+            run(() => confirmPasswordReset({ email, code: resetCode, password: next }));
           }}
           loading={pending}
           error={error}

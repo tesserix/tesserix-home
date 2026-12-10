@@ -218,16 +218,15 @@ describe("IDENTITY_PROVIDER=cognito", () => {
     readTokensMock.mockReset().mockResolvedValue({ refreshToken: "rt-1" });
   });
 
-  it("clears the session, revokes the refresh token, then ends the hosted session", async () => {
+  it("clears the session, revokes the refresh token, then lands on the console's own /login", async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     signIn(["read"], "sid-1");
 
     const res = await GET(request());
 
-    expect(res.headers.get("location")).toBe(
-      "https://staff.auth.ap-south-1.amazoncognito.com/logout?client_id=cid&logout_uri=https%3A%2F%2Fconsole.tesserix.app%2Flogin",
-    );
+    // No hosted /logout hop: sign-in is the console's own page.
+    expect(res.headers.get("location")).toBe("https://console.tesserix.app/login");
     expect((res.headers.get("set-cookie") ?? "").toLowerCase()).toContain("max-age=0");
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://staff.auth.ap-south-1.amazoncognito.com/oauth2/revoke");
@@ -243,7 +242,7 @@ describe("IDENTITY_PROVIDER=cognito", () => {
 
     const res = await GET(request());
 
-    expect(res.headers.get("location")).toContain("/logout?client_id=cid");
+    expect(res.headers.get("location")).toBe("https://console.tesserix.app/login");
     expect((res.headers.get("set-cookie") ?? "").toLowerCase()).toContain("max-age=0");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(deleteTokensMock).toHaveBeenCalledWith("sid-3");

@@ -158,20 +158,13 @@ export function SurfaceStateView({
                 This session can no longer reach the platform. Signing in again
                 restores it — nothing is lost.{" "}
                 {/* A plain anchor, matching "Sign out" in
-                    `components/nav/operator-menu.tsx`, and NOT `next/link`.
-                    `/auth/login` is a route handler, not a page: it mints
-                    `cx_oauth_state` and `cx_oidc_nonce` and redirects to
-                    Zitadel. `<Link>` prefetches on viewport entry in
-                    production, which EXECUTES that handler — writing a fresh
-                    state/nonce pair over the operator's and firing an authorize
-                    request nobody asked for, on a callout that renders without
-                    anyone clicking anything. */}
+                    `components/nav/operator-menu.tsx`, and NOT `next/link`:
+                    under Zitadel `/login` forwards to the `/auth/login` route
+                    handler, which mints state/nonce cookies, and a viewport
+                    prefetch would execute it. `/login` because it serves both
+                    providers: Cognito's own form, or the hop to Zitadel. */}
                 <a
-                  href={
-                    reauthReturnTo
-                      ? `/auth/login?returnTo=${encodeURIComponent(reauthReturnTo)}`
-                      : "/auth/login"
-                  }
+                  href={`/login?returnTo=${encodeURIComponent(reauthReturnTo ?? "/")}`}
                   className="underline underline-offset-4"
                 >
                   Sign in again

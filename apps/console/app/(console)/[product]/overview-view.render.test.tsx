@@ -128,7 +128,7 @@ describe("ProductOverview", () => {
     renderOverview({ metrics: null, state: { kind: "reauth-required" } });
     expect(screen.getByRole("link", { name: "Sign in again" })).toHaveAttribute(
       "href",
-      "/auth/login?returnTo=%2Fmark8ly",
+      "/login?returnTo=%2Fmark8ly",
     );
   });
 });

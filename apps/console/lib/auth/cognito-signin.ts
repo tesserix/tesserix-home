@@ -31,7 +31,7 @@ import {
   UNAVAILABLE,
   totpCooldownMessage,
 } from "./login-messages";
-import { admitCognito, mintSession } from "./mint-session";
+import { admitCognito, mintSession, secureCookies } from "./mint-session";
 import { getOidcConfig, safeReturnPath, type ConsoleOidcConfig } from "./oidc";
 
 /**
@@ -71,7 +71,7 @@ const RESET_DONE = "Password changed. Sign in with the new one.";
 const RESET_FAILED = "That code or password didn't work. Check both and try again.";
 const PASSWORD_REJECTED = "That password doesn't meet the policy. Try a longer one.";
 
-type Step = "totp" | "new-password" | "mfa-setup" | "reset";
+type Step = "totp" | "new-password" | "mfa-setup";
 
 interface Flow {
   /** Throttle key for this flow; never sent anywhere. */
@@ -228,31 +228,29 @@ export async function requestPasswordReset(input: { email: string }): Promise<Co
   } catch (error) {
     console.warn("[login] cognito forgot-password refused", { name: errorName(error) });
   }
-  await writeFlow({
-    id: randomBytes(16).toString("hex"),
-    step: "reset",
-    username: email,
-    email,
-    session: "",
-    returnTo: "/",
-  });
   return { outcome: "reset-code", message: RESET_SENT };
 }
 
+/**
+ * No flow cookie: an emailed code can take longer than 3 minutes to arrive,
+ * and the code itself is the proof (Cognito rate-limits attempts). The email
+ * comes from the form, so a sign-in started meanwhile cannot interfere.
+ */
 export async function confirmPasswordReset(input: {
+  email: string;
   code: string;
   password: string;
 }): Promise<CognitoSignInOutcome> {
   const config = cognitoConfig();
   if (!config) return unavailable();
-  const flow = await readFlow("reset");
-  if (!flow) return restart();
+  const email = String(input?.email ?? "").trim();
+  if (!email) return { outcome: "failed", message: RESET_FAILED };
   try {
     await cognito(config).send(
       new ConfirmForgotPasswordCommand({
         ClientId: config.clientId,
-        Username: flow.username,
-        SecretHash: secretHash(config, flow.username),
+        Username: email,
+        SecretHash: secretHash(config, email),
         ConfirmationCode: String(input?.code ?? "").trim(),
         Password: String(input?.password ?? ""),
       }),
@@ -261,7 +259,6 @@ export async function confirmPasswordReset(input: {
     console.warn("[login] cognito reset confirmation refused", { name: errorName(error) });
     return { outcome: "failed", message: RESET_FAILED };
   }
-  await clearFlow();
   return { outcome: "credentials", message: RESET_DONE };
 }
 
@@ -276,17 +273,17 @@ async function advance(
 ): Promise<CognitoSignInOutcome> {
   if (challenge && session) {
     if (challenge === "SOFTWARE_TOKEN_MFA") {
-      await writeFlow({ ...flow, step: "totp", session });
+      await writeFlow(config, { ...flow, step: "totp", session });
       return { outcome: "totp" };
     }
     if (challenge === "NEW_PASSWORD_REQUIRED") {
-      await writeFlow({ ...flow, step: "new-password", session });
+      await writeFlow(config, { ...flow, step: "new-password", session });
       return { outcome: "new-password" };
     }
     if (challenge === "MFA_SETUP") {
       const assoc = await cognito(config).send(new AssociateSoftwareTokenCommand({ Session: session }));
       if (!assoc.SecretCode || !assoc.Session) throw new Error("cognito: no TOTP secret");
-      await writeFlow({ ...flow, step: "mfa-setup", session: assoc.Session });
+      await writeFlow(config, { ...flow, step: "mfa-setup", session: assoc.Session });
       const uri =
         `otpauth://totp/Tesserix:${encodeURIComponent(flow.email)}` +
         `?secret=${assoc.SecretCode}&issuer=Tesserix`;
@@ -460,7 +457,7 @@ function flowKey(): Buffer {
   return createHash("sha256").update(`cognito-flow:${raw}`).digest();
 }
 
-async function writeFlow(flow: Omit<Flow, "exp">): Promise<void> {
+async function writeFlow(config: ConsoleOidcConfig, flow: Omit<Flow, "exp">): Promise<void> {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", flowKey(), iv);
   const body = Buffer.concat([
@@ -469,8 +466,7 @@ async function writeFlow(flow: Omit<Flow, "exp">): Promise<void> {
   ]);
   (await cookies()).set(FLOW_COOKIE, Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64url"), {
     httpOnly: true,
-    // Same rule as the session cookie: plain-http local dev would drop a Secure cookie.
-    secure: !process.env.COGNITO_REDIRECT_URI?.startsWith("http://"),
+    secure: secureCookies(config),
     sameSite: "strict",
     path: "/login",
     maxAge: FLOW_MAX_AGE_SECONDS,
