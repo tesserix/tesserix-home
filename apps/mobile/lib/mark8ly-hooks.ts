@@ -83,21 +83,6 @@ export function useLogLeadActivity(id: string) {
   });
 }
 
-export function useSendLeadEmail(id: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (templateKey: string) =>
-      plat.post<{ sent: true; recipient: string; messageId: string }>(`/leads/${id}/send-email`, {
-        templateKey,
-        idempotencyKey: `lead-${id}-${templateKey}-${Date.now()}`,
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: mk.leadActivities(id) });
-      qc.invalidateQueries({ queryKey: ['mk', 'leads'] });
-    },
-  });
-}
-
 // ---- Tenants ----------------------------------------------------------------
 export const useTenants = (status: string) =>
   useQuery({

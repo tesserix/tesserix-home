@@ -735,6 +735,5 @@ code precondition of setting it** — the Go module has no notion of a voided
 deal, so flipping this on today would put voided deals back on Due and
 Drifting and let one be rescheduled. Ship §9b first.
 
-Until step 5, `apps/console/dev/admin-stub.mjs` keeps its four ticket routes.
-It sheds them when the switch is on by default — #271 is explicit that the stub
-shrinks as the platform API replaces these endpoints.
+The console's dev stub (`admin-stub`) has since been deleted; the console reaches
+tickets through platform-api only.

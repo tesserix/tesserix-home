@@ -77,51 +77,8 @@ async function resolveRedirect(url: string): Promise<string | null> {
   return null;
 }
 
-describe("the admin surfaces #199 and #207 retired are served, not redirected", () => {
-  // Inverted from the assertions #199 and #207 left here. Nothing under
-  // /admin/ is retired until the console app is complete, so these six pages
-  // exist again and their redirects are gone. Asserting "no redirect matches"
-  // is the guard that rule wants: re-adding one for any of these is exactly
-  // the retirement it forbids, and it fails here rather than in review.
-  //
-  // The console's own surfaces are untouched. Both systems serve the same
-  // work from their own origins and read the same API.
-  it.each([
-    ["the ticket queue", "/admin/platform-tickets"],
-    ["a ticket detail page", "/admin/platform-tickets/abc-123"],
-    ["support analytics", "/admin/analytics/support"],
-    ["mark8ly's audit log", "/admin/apps/mark8ly/audit-logs"],
-    ["kora's audit trail", "/admin/apps/kora/audit"],
-    ["homechef's audit log", "/admin/apps/homechef/audit-logs"],
-  ])("serves %s", async (_label, path) => {
-    expect(await resolveRedirect(path)).toBeNull();
-  });
-
-  it("serves them with their own query params too", async () => {
-    // A redirect added with a query-bearing source would slip past a
-    // bare-path assertion. These are the params the restored pages read.
-    expect(
-      await resolveRedirect("/admin/platform-tickets?status=open&priority=urgent"),
-    ).toBeNull();
-    expect(
-      await resolveRedirect("/admin/apps/mark8ly/audit-logs?severity=critical"),
-    ).toBeNull();
-    expect(
-      await resolveRedirect("/admin/apps/kora/audit?target_id=f-1&offset=50"),
-    ).toBeNull();
-  });
-
-  it("leaves live chat alone", async () => {
-    // #197 owns /admin/support/live-chat and it never had a redirect.
-    expect(await resolveRedirect("/admin/support/live-chat")).toBeNull();
-  });
-
-  it("does not swallow the rest of the admin", async () => {
-    // Guards the guard: a resolver that returned null for everything would
-    // pass every assertion above. The non-admin redirects that predate this
-    // work still resolve, so the resolver is doing real matching.
-    expect(await resolveRedirect("/admin/dashboard")).toBeNull();
-    expect(await resolveRedirect("/admin/apps/kora/foods")).toBeNull();
+describe("redirects", () => {
+  it("still resolves the kept redirects", async () => {
     expect(await resolveRedirect("/launch")).toBe("/products");
   });
 });

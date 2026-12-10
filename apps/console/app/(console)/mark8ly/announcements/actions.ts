@@ -15,7 +15,7 @@ import { SEVERITIES } from "@/lib/announcements";
 
 // Every action here gates on `mass-send`, and that gate is the point of #150.
 //
-// The surface this replaces — apps/web's /api/admin/platform-announcements —
+// The surface this replaces — the old apps/web platform-announcements admin route —
 // has NO capability check: its middleware enforces a session and nothing more,
 // so any operator with a login can publish to every merchant of every product.
 // Nobody is over-privileged today because every operator currently holds all
@@ -30,6 +30,11 @@ import { SEVERITIES } from "@/lib/announcements";
 // `announcements.draft`, `.publish`, `.expire` and `.edit` in the same
 // transaction as the write, so an audit here would be a second, weaker record
 // of the same act — and one that could disagree with the first.
+
+// This page speaks for mark8ly only. The product list is set here, server-side,
+// because an action is a public endpoint and anything the client posts is
+// untrusted. Existing announcements are never rewritten; only create/preview.
+const PRODUCTS = ["mark8ly"];
 
 export type AnnouncementActionResult = { ok: true } | { ok: false; message: string };
 
@@ -69,18 +74,17 @@ async function withMassSend<T>(
  * not send is a disclosure that buys nobody anything.
  */
 export async function previewAudienceAction(
-  products: string[],
   statuses: string[],
 ): Promise<{ ok: true; audience: Audience } | { ok: false; message: string }> {
   const result = await withMassSend(
-    () => fetchAnnouncementAudience(products, statuses),
+    () => fetchAnnouncementAudience(PRODUCTS, statuses),
     "The audience could not be counted right now.",
   );
   return result.ok ? { ok: true, audience: result.value } : result;
 }
 
 export async function createAnnouncementAction(
-  draft: AnnouncementDraft,
+  draft: Omit<AnnouncementDraft, "products">,
 ): Promise<AnnouncementActionResult> {
   const title = draft.title.trim();
   const body = draft.body.trim();
@@ -96,7 +100,7 @@ export async function createAnnouncementAction(
   }
 
   const result = await withMassSend(
-    () => createAnnouncement({ ...draft, title, body }),
+    () => createAnnouncement({ ...draft, title, body, products: PRODUCTS }),
     "The announcement could not be saved.",
   );
   if (!result.ok) return result;

@@ -15,12 +15,10 @@ import { expect, test, type Page } from "@playwright/test";
  * What this file does NOT cover, and why:
  *
  * - The ticket journey (queue, detail, reply, status transition) is
- *   server-rendered from apps/web's admin API. Playwright can only intercept
+ *   server-rendered from platform-api. Playwright can only intercept
  *   requests the browser makes, not a server-side fetch, so this data never
- *   passes through page.route. Covering it needs either apps/web running
- *   against a seeded database, or a stub upstream selected via
- *   WEB_INTERNAL_ORIGIN. The stub is the cheaper path and is the obvious
- *   next increment. The reply flow is the console's only write verb and it
+ *   passes through page.route. Covering it needs a platform-api running
+ *   against a seeded database. The reply flow is the console's only write verb and it
  *   has no browser coverage today. (routes.spec.ts now opens the ticket
  *   detail route, but only to assert it renders at all — the journey, and
  *   everything about its content, is still uncovered.)
@@ -40,6 +38,16 @@ import { expect, test, type Page } from "@playwright/test";
  */
 
 const MOD_KEY = process.platform === "darwin" ? "Meta" : "Control";
+
+// goto resolves at `load`, before React hydrates in a cold dev server, and a
+// shortcut pressed before hydration is dropped. Re-press until the dialog is
+// up. Only for the first open after a navigation.
+async function openPalette(page: Page): Promise<void> {
+  await expect(async () => {
+    await page.keyboard.press(`${MOD_KEY}+k`);
+    await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+}
 
 async function stubClientEndpoints(page: Page): Promise<void> {
   await page.route("**/api/notifications*", (route) =>
@@ -165,9 +173,8 @@ test.describe("console command palette", () => {
     // keyboard events through this component tree the way Chromium does.
 
     // 1. Open from the console home via the real shortcut.
-    await page.keyboard.press(`${MOD_KEY}+k`);
+    await openPalette(page);
     const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
     const input = dialog.getByRole("combobox");
     await expect(input).toBeFocused();
 
@@ -269,7 +276,7 @@ test.describe("console command palette", () => {
     // result. That is exactly the case that surfaced a real defect (see the
     // finding at the bottom of this test), so this assertion is left as
     // written rather than adapted to dodge it.
-    await page.keyboard.press(`${MOD_KEY}+k`);
+    await openPalette(page);
     const dialog = page.getByRole("dialog");
     const input = dialog.getByRole("combobox");
 

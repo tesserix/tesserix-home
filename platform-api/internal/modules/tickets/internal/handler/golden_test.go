@@ -15,11 +15,10 @@ import (
 //
 // # What they are for
 //
-// #269 requires the console's four ticket call sites to migrate onto this
-// module, and #271 built the equivalence harness for it — apps/console/dev/
-// admin-stub.test.ts runs the console's OWN parsers over the stub, so a drift
-// between the contract and the parsers is a failing test rather than a
-// discovery in production.
+// #269 required the console's four ticket call sites to migrate onto this
+// module, and #271 built the equivalence harness for it — the console's OWN
+// parsers run over these responses, so a drift between the contract and the
+// parsers is a failing test rather than a discovery in production.
 //
 // These files are the other half of that harness. The console's parsers cannot
 // run against a Go process in CI, but they can run against its recorded

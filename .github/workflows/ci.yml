@@ -506,9 +506,9 @@ jobs:
       - name: Install Playwright (Chromium only)
         run: npx playwright install --with-deps chromium
 
-      # Playwright starts BOTH servers itself (playwright.config.ts): the
-      # admin-API stub on 3002 and the console on 3003. No step is needed here
-      # to launch them, and adding one would fight with reuseExistingServer.
+      # Playwright starts the console itself (playwright.config.ts) on 3003. No
+      # step is needed here to launch it, and adding one would fight with
+      # reuseExistingServer.
       - name: Console browser tests
         run: pnpm --filter console e2e
 

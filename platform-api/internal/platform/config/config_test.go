@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -337,57 +338,17 @@ func TestOnlyAnExactFalseDisablesAuth(t *testing.T) {
 	}
 }
 
-// LoadDatabase exists for the ingest binary, which writes the AI usage ledger
-// and serves no authenticated route. Load() would refuse to start it for want
-// of Zitadel settings it has no use for — and setting
-// PLATFORM_API_AUTH_ENABLED=false to get past that would say something untrue
-// about the process.
-
-func TestLoadDatabaseNeedsNoZitadelConfiguration(t *testing.T) {
-	setEnv(t, map[string]string{
-		"TESSERIX_DB_HOST":     "10.0.0.1",
-		"TESSERIX_DB_USER":     "platform_api",
-		"TESSERIX_DB_PASSWORD": "hunter2",
-	})
-
-	db, err := config.LoadDatabase()
-	if err != nil {
-		t.Fatalf("LoadDatabase: %v", err)
-	}
-	if db.Host != "10.0.0.1" || db.User != "platform_api" {
-		t.Errorf("got %s", db.String())
-	}
-	if db.Name != "tesserix_admin" {
-		t.Errorf("want the estate's database by default, got %q", db.Name)
-	}
-}
-
-func TestClusterReadIsOffUnlessExplicitlyEnabled(t *testing.T) {
-	// Not "unset means on in production". The grant this needs is applied by
-	// hand, so the default must be the state that works without it.
-	e := validEnv()
-	e["PLATFORM_API_CLUSTER_READ_ENABLED"] = ""
-	setEnv(t, e)
-
+// The modules for the cut console pages are gone, so their config is too: a
+// minimal environment loads, and Config carries no block only they read.
+func TestLoadNeedsNoConfigForRemovedModules(t *testing.T) {
+	setEnv(t, validEnv())
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.ClusterRead.Enabled {
-		t.Error("cluster read defaulted to enabled")
-	}
-}
-
-func TestLoadDatabaseNamesEveryMissingVariableAtOnce(t *testing.T) {
-	setEnv(t, map[string]string{"TESSERIX_DB_HOST": "10.0.0.1"})
-
-	_, err := config.LoadDatabase()
-	if err == nil {
-		t.Fatal("want an error when the credentials are missing")
-	}
-	for _, want := range []string{"TESSERIX_DB_USER", "TESSERIX_DB_PASSWORD"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("%q does not mention %s", err, want)
+	for _, f := range []string{"FeatureFlags", "ClusterRead", "Repos"} {
+		if _, ok := reflect.TypeOf(cfg).FieldByName(f); ok {
+			t.Errorf("Config still has %s", f)
 		}
 	}
 }

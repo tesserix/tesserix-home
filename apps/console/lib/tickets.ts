@@ -64,39 +64,11 @@ function str(value: unknown, path: string): string {
 }
 
 /**
- * Parse the listing.
- *
- * Rejects a malformed payload rather than coercing it. A queue that silently
- * renders an empty row for a ticket is worse than one that errors: the row
- * looks handled.
- */
-export function parseTickets(json: unknown): TicketsPage {
-  const root = obj(json, "response");
-  const s = obj(root.summary, "summary");
-  return {
-    summary: {
-      open: num(s.open, "summary.open"),
-      inProgress: num(s.inProgress, "summary.inProgress"),
-      resolvedThisWeek: num(s.resolvedThisWeek, "summary.resolvedThisWeek"),
-      urgentOpen: num(s.urgentOpen, "summary.urgentOpen"),
-    },
-    rows: asArray(root.rows, "rows").map((raw, i) => parseTicketRow(raw, `rows[${i}]`)),
-  };
-}
-
-/**
  * Parse the platform API's ticket listing — `{ tickets: [...] }`.
  *
- * The counterpart to `parseTickets`, and the reason there are two.
- *
- * `apps/web` answers one screen-shaped payload: a standing count of the whole
- * queue welded to a filtered page of it, because this component wanted both.
- * The platform API refuses that shape (#269) and serves two domain resources,
- * leaving the composition to whoever is drawing a screen — which is this
- * application, in `fetchTickets`.
- *
- * Both parsers exist while both backends do. `parseTickets` retires with the
- * last call site that reads `/api/admin/*`.
+ * The API serves the listing and the standing count as two resources and leaves
+ * the composition to whoever is drawing a screen — which is this application,
+ * in `fetchTickets`.
  */
 export function parseTicketList(json: unknown): readonly Ticket[] {
   const root = obj(json, "response");
@@ -123,11 +95,8 @@ export function parseTicketsSummary(json: unknown): TicketsSummary {
 }
 
 /**
- * One row, from either backend.
- *
- * Extracted from `parseTickets` rather than duplicated, so the two listings
- * cannot disagree about what a ticket is — the failure this whole file exists
- * to prevent is a payload that renders as a plausible-looking blank row.
+ * One row. The failure this whole file exists to prevent is a payload that
+ * renders as a plausible-looking blank row.
  */
 function parseTicketRow(raw: unknown, path: string): Ticket {
   const r = obj(raw, path);
@@ -275,7 +244,7 @@ export interface TicketDetail {
 }
 
 /**
- * Parse `GET /api/admin/platform-tickets/[id]` — `{ ticket, replies }`.
+ * Parse `GET /v1/tickets/{id}` — `{ ticket, replies }`.
  *
  * `author_type` is validated against the two known values rather than carried
  * through as a string: it decides whether a message renders as the customer's

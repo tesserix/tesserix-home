@@ -1,66 +1,57 @@
 import { describe, expect, it } from "vitest";
-import { isPublicPath } from "./middleware";
+import { NextRequest } from "next/server";
+import { middleware } from "./middleware";
 
-/**
- * What an anonymous visitor can reach.
- *
- * Written because the legal pages were behind the session gate and nothing
- * noticed: /privacy, /terms and /cookies all 307'd to /login in production.
- * A privacy policy that requires an account is not published, and the people
- * with the strongest claim to read one — a regulator, an app-store reviewer,
- * someone deciding whether to sign up — are exactly the ones who have no
- * account.
- */
-describe("isPublicPath — the legal pages", () => {
-  it.each(["/privacy", "/terms", "/cookies"])("%s is reachable without a session", (path) => {
-    expect(isPublicPath(path)).toBe(true);
+const SITE = "https://tesserix.app";
+const req = (path: string, init: { method?: string; headers?: Record<string, string> } = {}) =>
+  middleware(
+    new NextRequest(`${SITE}${path}`, {
+      method: init.method ?? "POST",
+      headers: init.headers,
+      body: init.method === "GET" ? undefined : "{}",
+    }),
+  );
+const passes = (r: Response) => {
+  expect(r.status).toBe(200);
+  expect(r.headers.get("location")).toBeNull();
+  expect(r.headers.get("x-middleware-next")).toBe("1");
+};
+
+describe("CSRF guard on public API writes", () => {
+  it.each(["/api/contact", "/api/waitlist"])("%s: cross-origin Origin is 403", async (p) => {
+    expect((await req(p, { headers: { origin: "https://evil.example" } })).status).toBe(403);
   });
 
-  // The GDPR Art 14 notice. Art 12(1) requires it be "easily accessible", and
-  // its whole audience is people who got a cold DM and have no relationship
-  // with us at all — a login wall would make it unreadable by precisely the
-  // people it exists for.
-  it("covers /privacy/outreach through the prefix rule, not a second entry", () => {
-    expect(isPublicPath("/privacy/outreach")).toBe(true);
+  it("same-origin Origin passes", async () => {
+    passes(await req("/api/contact", { headers: { origin: SITE } }));
   });
 
-  // Kora's App Store and Google Play listings link these two. Store reviewers
-  // open them signed out, and Play's Data safety form rejects a deletion URL
-  // that needs an account to read.
-  it.each(["/privacy/kora", "/privacy/kora/delete-account"])(
-    "%s is reachable without a session",
-    (path) => {
-      expect(isPublicPath(path)).toBe(true);
-    },
-  );
+  it("no Origin but same-origin Referer passes", async () => {
+    passes(await req("/api/waitlist", { headers: { referer: `${SITE}/products/fe3dr` } }));
+  });
 
-  // The guard against fixing this by making the prefix rule too generous:
-  // "/privacy" must not make "/privacy-internal" public, and the console
-  // surfaces must stay gated.
-  it.each(["/admin", "/admin/erasure-requests", "/privacyinternal"])(
-    "%s still requires a session",
-    (path) => {
-      expect(isPublicPath(path)).toBe(false);
-    },
-  );
-});
+  it("no Origin and cross-origin Referer is 403", async () => {
+    expect((await req("/api/contact", { headers: { referer: "https://evil.example/x" } })).status).toBe(403);
+  });
 
-// The CMS publish webhook is server-to-server: no cookie, no Origin, a shared
-// secret the route itself verifies. The CSRF gate was answering 403 "Origin
-// header required" before the route ever saw it, so publishes never expired
-// the cache (found live on tesserix.app, 2026-11-19).
-describe("CMS revalidate webhook", () => {
-  it("POST /api/revalidate without Origin or cookie reaches the route", async () => {
-    const { NextRequest } = await import("next/server");
-    const { middleware } = await import("./middleware");
-    const r = await middleware(
-      new NextRequest("https://tesserix.app/api/revalidate", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-cms-secret": "x" },
-        body: JSON.stringify({ collection: "products" }),
-      }),
-    );
-    expect(r.status).toBe(200);
-    expect(r.headers.get("x-middleware-next")).toBe("1");
+  it("a cross-origin Origin is not rescued by a same-origin Referer", async () => {
+    const r = await req("/api/contact", { headers: { origin: "https://evil.example", referer: SITE } });
+    expect(r.status).toBe(403);
+  });
+
+  it("neither header is 403", async () => {
+    expect((await req("/api/contact")).status).toBe(403);
+  });
+
+  it("POST /api/revalidate without Origin passes (x-cms-secret)", async () => {
+    passes(await req("/api/revalidate", { headers: { "x-cms-secret": "x" } }));
+  });
+
+  it.each(["/", "/products", "/contact", "/privacy", "/admin", "/login"])("GET %s passes, never redirected", async (p) => {
+    passes(await req(p, { method: "GET" }));
+  });
+
+  it("POST /webhooks/sendgrid without Origin passes (signature-verified, outside /api)", async () => {
+    passes(await req("/webhooks/sendgrid"));
   });
 });

@@ -4,15 +4,7 @@ import {
 } from "./email-templates";
 import { PlatformApiError } from "./platform-api-error";
 
-const LEAD_STATUSES = [
-  "new",
-  "contacted",
-  "qualified",
-  "converted",
-  "lost",
-] as const;
-
-export type LeadStatus = (typeof LEAD_STATUSES)[number];
+export type LeadStatus = "new" | "contacted" | "qualified" | "converted" | "lost";
 
 export interface PlatformDashboard {
   tenants: { total: number; active: number };
@@ -41,116 +33,10 @@ function describe(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-function num(value: unknown, path: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new PlatformApiError(`dashboard: ${path} is not a number`);
-  }
-  return value;
-}
-
-function obj(value: unknown, path: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null) {
-    throw new PlatformApiError(`dashboard: ${path} is missing`);
-  }
-  return value as Record<string, unknown>;
-}
-
-export function parseDashboard(json: unknown): PlatformDashboard {
-  const root = obj(json, "response");
-  const tenants = obj(root.tenants, "tenants");
-  const stores = obj(root.stores, "stores");
-  const leads = obj(root.leads, "leads");
-  const apps = obj(root.apps, "apps");
-  const byStatus = obj(leads.by_status, "leads.by_status");
-
-  const buckets = {} as Record<LeadStatus, number>;
-  for (const status of LEAD_STATUSES) {
-    buckets[status] = num(byStatus[status], `leads.by_status.${status}`);
-  }
-
-  if (typeof root.generated_at !== "string") {
-    throw new PlatformApiError("dashboard: generated_at is missing");
-  }
-
-  return {
-    tenants: {
-      total: num(tenants.total, "tenants.total"),
-      active: num(tenants.active, "tenants.active"),
-    },
-    stores: { total: num(stores.total, "stores.total") },
-    leads: { total: num(leads.total, "leads.total"), by_status: buckets },
-    apps: { active: num(apps.active, "apps.active") },
-    generated_at: root.generated_at,
-  };
-}
-
-// Cluster-internal by default so dashboard reads never egress to the public
-// internet. Overridden per environment; the localhost default is dev only.
-const WEB_ORIGIN = process.env.WEB_INTERNAL_ORIGIN ?? "http://localhost:3002";
-
-export async function fetchDashboard(
-  cookieHeader: string,
-): Promise<PlatformDashboard> {
-  let response: Response;
-  try {
-    response = await fetch(`${WEB_ORIGIN}/api/admin/dashboard`, {
-      headers: { cookie: cookieHeader },
-      cache: "no-store",
-    });
-  } catch (cause) {
-    throw new PlatformApiError(
-      `dashboard: request failed (${describe(cause)})`,
-      undefined,
-      { cause },
-    );
-  }
-
-  if (!response.ok) {
-    throw new PlatformApiError(
-      `dashboard: responded ${response.status}`,
-      response.status,
-    );
-  }
-
-  // Inside the boundary too: an ok response carrying HTML (a proxy or ingress
-  // error page) must surface as a PlatformApiError like every other failure
-  // here, not as a raw SyntaxError. parseDashboard already throws
-  // PlatformApiError itself, so it stays outside and keeps its own messages.
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch (cause) {
-    throw new PlatformApiError(
-      `dashboard: response was not JSON (${describe(cause)})`,
-      response.status,
-      { cause },
-    );
-  }
-
-  return parseDashboard(body);
-}
-
 /**
- * The platform API's origin, when the console is pointed at it.
- *
- * # Why this is a switch and not a replacement
- *
- * #269 migrates the four ticket call sites off `/api/admin/*`. Doing that as a
- * straight swap would break the deployed console the moment it shipped, for a
- * reason that has nothing to do with the module: the platform API takes a
- * Zitadel access token (ADR-003 D8) and this console does not have one yet —
- * `app/auth/callback/route.ts` keeps the ID token and discards the rest. See
- * `lib/auth/platform-token.ts`.
- *
- * So the client learns to speak both, and the environment decides. Unset — the
- * deployed state today — is byte-for-byte the current behaviour. Set, with a
- * token available, and tickets come from the Go module. Flipping it is then a
- * one-line environment change made when login and token retention are ready,
- * rather than a code change made under pressure.
- *
- * The alternative was to hold the migration on a branch until login is fixed.
- * That trades a reviewable switch for a long-lived branch that rots against a
- * moving console, which is the worse of the two.
+ * The platform API's origin. Every read and write in this module goes there; when
+ * it is unset, `platformCall` throws a `PlatformApiError` and the surface shows
+ * its normal error state.
  */
 export function platformApiOrigin(): string | null {
   const origin = process.env.PLATFORM_API_ORIGIN?.trim();
@@ -397,8 +283,8 @@ function idempotencyKey(): string {
  * "no filter", which is why a blank value is dropped rather than sent — web
  * reads `?status=` as the empty string and would filter on it.
  *
- * The names are apps/web's query params verbatim (`product`, not `productId`),
- * so there is no translation table to keep in step.
+ * The names are the platform API's query params verbatim (`product`, not
+ * `productId`), so there is no translation table to keep in step.
  */
 export interface TicketFilters {
   readonly status?: string;
@@ -420,66 +306,24 @@ export function ticketsQuery(filters: TicketFilters): string {
 /**
  * The cross-product ticket queue.
  *
- * Same shape as `fetchDashboard` deliberately — one failure type, one place
- * that decides what "the upstream misbehaved" looks like. The parser lives in
- * `lib/tickets.ts` so this file stays about transport.
+ * The parsers live in `lib/tickets.ts` so this file stays about transport.
  *
- * Filtering happens upstream, in SQL (`listPlatformTickets`), not here: the
+ * Filtering happens upstream, not here: the
  * queue is capped at 200 rows, so filtering the fetched page would narrow the
  * wrong set — the first 200 unfiltered tickets rather than the first 200
  * matching ones.
  */
 export async function fetchTickets(
-  cookieHeader: string,
+  _cookieHeader: string,
   filters: TicketFilters = {},
 ): Promise<import("./tickets").TicketsPage> {
-  if (platformApiOrigin()) {
-    return fetchTicketsFromPlatformApi(filters);
-  }
-
-  const { parseTickets } = await import("./tickets");
-
-  const query = ticketsQuery(filters);
-  let response: Response;
-  try {
-    response = await fetch(
-      `${WEB_ORIGIN}/api/admin/platform-tickets${query ? `?${query}` : ""}`,
-      {
-        headers: { cookie: cookieHeader },
-        cache: "no-store",
-      },
-    );
-  } catch (cause) {
-    throw new PlatformApiError(
-      `tickets: request failed (${describe(cause)})`,
-      undefined,
-      { cause },
-    );
-  }
-
-  if (!response.ok) {
-    throw new PlatformApiError(
-      `tickets: responded ${response.status}`,
-      response.status,
-    );
-  }
-
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch (cause) {
-    throw new PlatformApiError(`tickets: response was not JSON`, undefined, {
-      cause,
-    });
-  }
-  return parseTickets(body);
+  return fetchTicketsFromPlatformApi(filters);
 }
 
 /**
  * The queue, composed from the platform API's two resources.
  *
- * **This function is #269's answer, and the whole reason the API refused to
- * serve `{summary, rows}` itself.** The listing and the standing count are two
+ * The API refuses to serve `{summary, rows}` itself. The listing and the standing count are two
  * different questions — one is a filtered page, the other is a property of the
  * queue — and welding them into one payload is what made the old endpoint
  * screen-shaped. The API serves domain resources; the composition belongs
@@ -501,9 +345,8 @@ async function fetchTicketsFromPlatformApi(
   const { parseTicketList, parseTicketsSummary } = await import("./tickets");
 
   const query = new URLSearchParams(ticketsQuery(filters));
-  // The page size the console asks for. Matches what apps/web served, so the
-  // surface behaves as it does today; the difference is that this one is a
-  // page with a cursor behind it rather than a silent cap.
+  // The page size the console asks for; a page with a cursor behind it rather
+  // than a silent cap.
   query.set("limit", "200");
 
   const [list, summary] = await Promise.all([
@@ -517,156 +360,48 @@ async function fetchTicketsFromPlatformApi(
   };
 }
 
-// The origin apps/web's CSRF gate checks writes against. A server-to-server
-// fetch carries no Origin of its own, and evaluateCsrf treats "cookie-bearing
-// mutation, no Origin" as a forgery — so the console names itself explicitly.
-// Must stay in lockstep with DEFAULT_CSRF_HOSTNAMES in @tesserix/platform-auth
-// (plus any CSRF_ALLOWED_DOMAINS the company deployment adds on top).
-const CONSOLE_ORIGIN =
-  process.env.CONSOLE_PUBLIC_ORIGIN ?? "https://console.tesserix.app";
-
-async function readBody(response: Response, label: string): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch (cause) {
-    throw new PlatformApiError(
-      `${label}: response was not JSON (${describe(cause)})`,
-      response.status,
-      { cause },
-    );
-  }
-}
-
-async function request(
-  label: string,
-  path: string,
-  init: RequestInit,
-): Promise<Response> {
-  let response: Response;
-  try {
-    response = await fetch(`${WEB_ORIGIN}${path}`, { cache: "no-store", ...init });
-  } catch (cause) {
-    throw new PlatformApiError(
-      `${label}: request failed (${describe(cause)})`,
-      undefined,
-      { cause },
-    );
-  }
-  if (!response.ok) {
-    throw new PlatformApiError(
-      `${label}: responded ${response.status}`,
-      response.status,
-    );
-  }
-  return response;
-}
-
 export async function fetchTicketDetail(
   id: string,
-  cookieHeader: string,
+  _cookieHeader: string,
 ): Promise<import("./tickets").TicketDetail> {
   const { parseTicketDetail } = await import("./tickets");
-
-  if (platformApiOrigin()) {
-    // parseTicketDetail is used UNCHANGED against the module's payload — the
-    // envelope is stripped by platformRequest and what is left is
-    // `{ticket, replies}`, the shape this parser already reads. Verified
-    // against the module's committed golden files.
-    const data = await platformRequest("ticket", `/v1/tickets/${encodeURIComponent(id)}`);
-    return parseTicketDetail(data);
-  }
-
-  const response = await request(
-    "ticket",
-    `/api/admin/platform-tickets/${encodeURIComponent(id)}`,
-    { headers: { cookie: cookieHeader } },
-  );
-  return parseTicketDetail(await readBody(response, "ticket"));
+  // The envelope is stripped by platformRequest; what is left is
+  // `{ticket, replies}`, the shape parseTicketDetail reads.
+  const data = await platformRequest("ticket", `/v1/tickets/${encodeURIComponent(id)}`);
+  return parseTicketDetail(data);
 }
 
 export async function postTicketReply(
   id: string,
   input: { content: string; newStatus?: import("./tickets").TicketStatus },
-  cookieHeader: string,
+  _cookieHeader: string,
 ): Promise<void> {
-  if (platformApiOrigin()) {
-    await platformRequest("ticket reply", `/v1/tickets/${encodeURIComponent(id)}/replies`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        // Makes a retried submission land once. The API records the key in the
-        // same transaction as the reply, so a key that exists always
-        // corresponds to a reply that committed.
-        "idempotency-key": idempotencyKey(),
-      },
-      body: JSON.stringify(input),
-    });
-    return;
-  }
-
-  await request(
-    "ticket reply",
-    `/api/admin/platform-tickets/${encodeURIComponent(id)}/replies`,
-    {
-      method: "POST",
-      headers: {
-        cookie: cookieHeader,
-        origin: CONSOLE_ORIGIN,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(input),
+  await platformRequest("ticket reply", `/v1/tickets/${encodeURIComponent(id)}/replies`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      // Makes a retried submission land once. The API records the key in the
+      // same transaction as the reply, so a key that exists always
+      // corresponds to a reply that committed.
+      "idempotency-key": idempotencyKey(),
     },
-  );
+    body: JSON.stringify(input),
+  });
 }
 
 export async function patchTicketStatus(
   id: string,
   status: import("./tickets").TicketStatus,
-  cookieHeader: string,
+  _cookieHeader: string,
 ): Promise<void> {
-  if (platformApiOrigin()) {
-    await platformRequest("ticket status", `/v1/tickets/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      headers: {
-        "content-type": "application/json",
-        "idempotency-key": idempotencyKey(),
-      },
-      body: JSON.stringify({ status }),
-    });
-    return;
-  }
-
-  await request(
-    "ticket status",
-    `/api/admin/platform-tickets/${encodeURIComponent(id)}`,
-    {
-      method: "PATCH",
-      headers: {
-        cookie: cookieHeader,
-        origin: CONSOLE_ORIGIN,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ status }),
+  await platformRequest("ticket status", `/v1/tickets/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": idempotencyKey(),
     },
-  );
-}
-
-/**
- * Platform-wide support analytics.
- *
- * Read through apps/web like everything else on this surface, and for a reason
- * beyond consistency: that route enriches otto's raw tenant ids with names from
- * the mark8ly database, which the console cannot reach. Talking to otto
- * directly would trade a column of store names for a column of UUIDs.
- */
-export async function fetchSupportAnalytics(
-  cookieHeader: string,
-): Promise<import("./support-analytics").SupportAnalytics> {
-  const { parseSupportAnalytics } = await import("./support-analytics");
-  const response = await request("support analytics", "/api/admin/analytics/support", {
-    headers: { cookie: cookieHeader },
+    body: JSON.stringify({ status }),
   });
-  return parseSupportAnalytics(await readBody(response, "support analytics"));
 }
 
 /**
@@ -691,69 +426,43 @@ export const AUDIT_LIMIT = 200;
  * Every product's audit trail, aggregated.
  *
  * `product` is a product id or `"all"`, which fans out across every source at
- * once. **One request, not three, on either transport** — the fan-out lives
- * behind the endpoint, and so do the partial-failure semantics. The point of
- * this function is that the two transports answer the same way, because
- * unsetting `PLATFORM_API_ORIGIN` has to be a true rollback:
+ * once. **One request, not three** — the fan-out lives behind the endpoint, and
+ * so do the partial-failure semantics:
  *
  * - **200 with a populated `failures` array** when some sources answered and
- *   others did not. Both paths.
- * - **501** when the surface is not instrumented at all: apps/web returns it
- *   when every source is unconfigured, and the platform API returns it when
- *   `FEDERATION_PRODUCTS` names no product. Both paths.
- * - A source the endpoint does not know is visible rather than an empty
- *   timeline on both paths, but the two do not agree on the status: the
- *   platform API answers **400** naming the bad `source`, while apps/web's
- *   aggregate endpoint answers **404** `unsupported_product`. Both are
- *   refusals a typo'd filter cannot mistake for zero rows, which is the
- *   property this surface relies on — the exact code is not.
- * - **502** when every source genuinely failed — apps/web only. The platform
- *   API expresses that as a 200 whose `failures` covers every source, which
- *   the surface renders identically: rows it has beside the sources it lost.
+ *   others did not; a 200 whose `failures` covers every source is the "all
+ *   failed" case, rendered as the rows it has beside the sources it lost.
+ * - **501** when the surface is not instrumented at all
+ *   (`FEDERATION_PRODUCTS` names no product).
+ * - **400** naming the bad `source` for a source the API does not know, so a
+ *   typo'd filter cannot be mistaken for zero rows.
  *
- * Both paths are asked for the same `limit` and `since_hours`, so the two
- * transports cover the same window. Unbounded, the platform API asks each
- * product for its entire audit log and truncates the answer at 1 MiB.
+ * Asked for an explicit `limit` and `since_hours`: unbounded, the platform API
+ * asks each product for its entire audit log and truncates at 1 MiB.
  *
- * `request` and `platformRequest` both throw on any non-2xx, so a 501 arrives
- * here as a `PlatformApiError` carrying `status: 501` — which `resolveState`
- * maps to `instrumentation-unavailable` rather than to an error an operator
- * would try to retry. That mapping is the reason the status is kept rather
- * than flattened into a message.
+ * `platformRequest` throws on any non-2xx, so a 501 arrives here as a
+ * `PlatformApiError` carrying `status: 501` — which `resolveState` maps to
+ * `instrumentation-unavailable` rather than to an error an operator would try to
+ * retry. That mapping is the reason the status is kept rather than flattened.
  */
 export async function fetchEstateAuditLog(
-  cookieHeader: string,
+  _cookieHeader: string,
   product: string,
 ): Promise<import("./audit").EstateAuditLog> {
   const { parseEstateAuditLog } = await import("./audit");
 
-  // The same bounds on both transports, because the promise of the cutover is
-  // that the two answer the same question. Sent rather than left to the API's
-  // defaults so the window is stated by the caller that renders it.
-  const bounds = {
+  // Sent rather than left to the API's defaults so the window is stated by the
+  // caller that renders it.
+  const query = new URLSearchParams({
     limit: String(AUDIT_LIMIT),
     since_hours: String(AUDIT_SINCE_HOURS),
-  };
-
-  if (platformApiOrigin()) {
-    const query = new URLSearchParams(bounds);
-    // `all` is the absence of a filter, not a source. Sending `source=all`
-    // would ask the API for a product it has never heard of, and it refuses
-    // an unknown source with a 400 rather than returning nothing — which is
-    // the behaviour that makes a typo visible instead of silent.
-    if (product !== "all") query.set("source", product);
-    return parseEstateAuditLog(
-      await platformRequest("audit log", `/v1/audit?${query.toString()}`),
-    );
-  }
-
-  const query = new URLSearchParams(bounds);
-  const response = await request(
-    "audit log",
-    `/api/admin/apps/${encodeURIComponent(product)}/audit-logs?${query.toString()}`,
-    { headers: { cookie: cookieHeader } },
+  });
+  // `all` is the absence of a filter, not a source: the API refuses an unknown
+  // source with a 400, which is what makes a typo visible instead of silent.
+  if (product !== "all") query.set("source", product);
+  return parseEstateAuditLog(
+    await platformRequest("audit log", `/v1/audit?${query.toString()}`),
   );
-  return parseEstateAuditLog(await readBody(response, "audit log"));
 }
 
 /** Rows asked of each product. The platform API defaults to 100; stated here
@@ -763,16 +472,10 @@ const TENANTS_LIMIT = 100;
 /**
  * Every product's tenants, aggregated.
  *
- * **One transport, deliberately — no apps/web fallback**, unlike
- * `fetchEstateAuditLog` above.
- *
- * That asymmetry is the point rather than an omission. The audit surface HAS
- * an apps/web predecessor serving the same question, so unsetting
- * `PLATFORM_API_ORIGIN` is a true rollback. This surface does not: apps/web's
- * `/admin/tenants` reads and WRITES mark8ly's tenants table directly over the
- * cross-database grant (#210), bypassing validation, domain events, cache
- * invalidation and mark8ly's own audit row. Falling back to it would not be a
- * rollback — it would be a return to the write path this replaces.
+ * apps/web's `/admin/tenants` reads and WRITES mark8ly's tenants table directly
+ * over the cross-database grant (#210), bypassing validation, domain events,
+ * cache invalidation and mark8ly's own audit row; that is the write path this
+ * surface replaces, so it has no other transport.
  *
  * So with no origin configured, this surface is unavailable, and says so.
  *
@@ -1189,11 +892,8 @@ export async function fetchOnboardingSessions(
 
 // ---- announcements (#150) ------------------------------------------------
 //
-// PLATFORM-API ONLY, with no apps/web fallback, unlike the ticket functions
-// above. Those have one because the console read tickets from apps/web before
-// the module existed; announcements were never a console surface at all, so
-// there is no older path to fall back TO. A fallback here would be a route
-// nobody has ever called, written on the assumption it might be needed.
+// PLATFORM-API ONLY. Announcements were never a console surface before the
+// module existed, so there is no older path to fall back to.
 
 /** Every announcement, drafts and expired included. Authoring view. */
 export async function fetchAnnouncements(): Promise<
@@ -1299,12 +999,10 @@ export async function patchAnnouncement(
 
 // ---- mark8ly email templates (#588) ---------------------------------------
 //
-// PLATFORM-API ONLY, with no apps/web fallback, and unlike the ticket
-// functions above that is not merely because the console never had this
-// surface. apps/web DOES serve it — over a direct connection to mark8ly's
-// database plus an internal cache-eviction ping — and that transport is the
-// thing this surface exists to stop using. The console holds no mark8ly
-// credential and must not acquire one, so there is no path to fall back to.
+// PLATFORM-API ONLY. apps/web serves this too — over a direct connection to
+// mark8ly's database plus an internal cache-eviction ping — and that transport
+// is the thing this surface exists to stop using. The console holds no mark8ly
+// credential and must not acquire one.
 //
 // The four functions mirror the module's route table exactly
 // (`emailtemplates/internal/handler/handler.go`). Both writes send an

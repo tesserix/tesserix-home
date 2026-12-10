@@ -10,15 +10,13 @@ The Tesserix platform console — the operator surface at `console.tesserix.app`
 npm install                      # from the repo root
 cd apps/console
 npm run dev:db:reset             # start Postgres, migrate, seed
-npm run dev:all                  # the admin stub + the console together
+npm run dev:all                  # database up, then the console
 ```
 
 Then open <http://localhost:3003>.
 
-`dev:all` runs two processes because the console needs both: a database it
-reads directly, and a stand-in for `apps/web`'s admin API. Running `npm run dev`
-alone gives you a console whose CRM surfaces error and whose dashboard, tickets,
-support-analytics and audit-log surfaces have no upstream.
+The tickets and audit-log surfaces are served by platform-api; without
+`PLATFORM_API_ORIGIN` they render their unavailable state.
 
 ### Why this exists
 
@@ -46,12 +44,11 @@ rather than that they fail politely.
 | `npm run dev:db:migrate` | Apply `apps/web/db/migrations/` — the real ones |
 | `npm run dev:db:seed` | Representative CRM data |
 | `npm run dev:db:reset` | All three, in order |
-| `npm run dev:stub` | The admin-API stub alone, on `:3002` |
 | `npm run dev` | The console alone, on `:3003` |
-| `npm run dev:all` | Stub and console together |
+| `npm run dev:all` | Database up, then the console |
 
 Configuration lives in `.env.development`, which is **committed on purpose** —
-every value points at the throwaway database or the local stub. Real
+every value points at the throwaway database. Real
 credentials belong in `.env.local`, which is gitignored.
 
 The dev database uses **trust auth**, so it has no password at all; the
@@ -87,38 +84,11 @@ What it produces, and why each part is there:
 | **Two suppressions** | One by email, one by handle — both unique indexes and both lookup paths |
 | **A few multi-product organisations** | The shape the schema exists for: one business prospected for two products independently |
 
-### The admin-API stub
-
-`dev/admin-stub.mjs` serves the eight endpoints the console reads from
-`apps/web`, selected by `WEB_INTERNAL_ORIGIN`.
-
-**It is scaffolding with a known end.** #271 puts it in M13 because it *shrinks*
-as the platform API replaces those endpoints — by the end of M13 most of it is
-unnecessary. It should not grow features the real endpoints lack.
-
-It reproduces what production actually returns, including the awkward parts:
-the dashboard's four-domains-in-one-object payload, a populated `failures` array
-on a `200` audit response, and a **404 from `conversion-status`** — that
-endpoint exists for no product, and #246 records that every Handoff signal
-therefore reads `unknown`. A stub that invented a `200` would make a broken
-feature look healthy. Set `ADMIN_STUB_CONVERSION=200` to develop the other
-branch.
-
-**The stub is verified by the console's own parsers.** `dev/admin-stub.test.ts`
-runs `parseDashboard`, `parseTickets`, `parseTicketDetail`,
-`parseSupportAnalytics` and `parseEstateAuditLog` over real stub responses, so
-a stub that drifts from the contract is a failing test rather than a silently
-wrong local environment.
-
-That test is also the **equivalence harness** for the platform API migration:
-when a Go module replaces one of these endpoints, the same parsers must accept
-its responses.
-
 ## Tests
 
 ```bash
-npm run test:unit    # vitest — lib/, app/, components/, dev/
-npm run e2e          # Playwright; starts the stub and the console itself
+npm run test:unit    # vitest — lib/, app/, components/
+npm run e2e          # Playwright; starts the console itself
 ```
 
 E2E needs the database seeded first (`npm run dev:db:reset`). CI does this with

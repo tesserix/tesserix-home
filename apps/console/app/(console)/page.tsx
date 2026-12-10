@@ -11,7 +11,7 @@ export default function ConsoleHome() {
       {/* No stat tiles here. Tenants, stores and leads are MARK8LY's business
           numbers, and a platform home that leads with one product's figures is
           the mistake the console spec exists to correct. They belong in
-          Mark8ly's own rail; DashboardView and fetchDashboard are kept for it.
+          Mark8ly's own rail; DashboardView is kept for it.
 
           What replaces them is the cross-product ticket queue (#133), which is
           a platform-wide signal rather than one product's. */}
