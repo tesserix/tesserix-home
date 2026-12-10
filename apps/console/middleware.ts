@@ -252,6 +252,9 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   // `Authorization: Bearer <token>` header carrying the same encrypted session
   // (a mobile client — it can't use the .tesserix.app httpOnly cookie).
   // Both are the identical JWE minted by signSession, so verification is shared.
+  // The Bearer path is GKE-only: on AWS CloudFront's edge signing replaces the
+  // Authorization header, so it never arrives; the reworked mobile app calls
+  // platform-api instead.
   const bearer = bearerToken(request.headers.get("authorization"));
   const sessionToken =
     request.cookies.get(sessionCookieName())?.value ?? bearer;

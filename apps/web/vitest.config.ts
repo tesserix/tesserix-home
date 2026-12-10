@@ -10,7 +10,10 @@ export default defineConfig({
   plugins: [tsconfigPaths()],
   // The workspace package's source, not its gitignored dist (see apps/console/vitest.config.ts).
   resolve: {
-    alias: { "@tesserix/aws-runtime/sigv4": join(import.meta.dirname, "../../packages/aws-runtime/src/sigv4.ts") },
+    alias: {
+      "@tesserix/aws-runtime/ssm-env": join(import.meta.dirname, "../../packages/aws-runtime/src/ssm-env.ts"),
+      "@tesserix/aws-runtime/sigv4": join(import.meta.dirname, "../../packages/aws-runtime/src/sigv4.ts"),
+    },
   },
   test: {
     environment: "node",

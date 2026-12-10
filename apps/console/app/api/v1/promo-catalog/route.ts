@@ -1,3 +1,6 @@
+// GKE-only. On AWS the console sits behind CloudFront's edge signing, which replaces the
+// caller's Authorization header, so this route's Bearer machine token never arrives there. On AWS
+// mark8ly reads the promo catalog from platform-api's /v1/promo-catalog (Plan 5); this route goes in Plan 6.
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import {
