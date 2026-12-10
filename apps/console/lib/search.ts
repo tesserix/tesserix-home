@@ -136,7 +136,7 @@ const RAILED_ROUTES: ReadonlySet<string> = new Set(
  * and a disabled palette row says the same thing in the same words. A pending
  * route with NO rail entry is different — nothing advertises it anywhere, so a
  * greyed, unclickable row with no explanation says LESS than the deleted rail
- * group did. Uptime and Custom domains are exactly those two.
+ * group did. Custom domains is the one such route.
  *
  * A rule, not a hardcoded id list: the next surface whose rail entry is
  * deleted, or added, is handled without editing this file.

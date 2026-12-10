@@ -3,7 +3,6 @@ import { PlatformApiError } from "./platform-api-error";
 import {
   declarationsMention,
   parsePlatformSources,
-  slugsDeclaring,
   slugsServing,
 } from "./platform-sources";
 
@@ -48,22 +47,6 @@ describe("parsePlatformSources", () => {
   it("refuses a response that is not an object", () => {
     expect(() => parsePlatformSources(null)).toThrow(/response is not an object/);
     expect(() => parsePlatformSources([])).toThrow(/response is not an object/);
-  });
-});
-
-describe("slugsDeclaring", () => {
-  it("returns the declarers in the order the API sorted them", () => {
-    const sources = parsePlatformSources({
-      endpoints: { onboarding: ["kora", "mark8ly"] },
-      entities: {},
-    });
-    expect(slugsDeclaring(sources, "onboarding")).toEqual(["kora", "mark8ly"]);
-  });
-
-  it("treats an endpoint nobody declares as no products, not as an error", () => {
-    // Absent and present-but-empty mean the same thing to a caller: nothing to
-    // ask. The API omits the key entirely when nobody declares.
-    expect(slugsDeclaring(parsePlatformSources(BODY), "inbox")).toEqual([]);
   });
 });
 

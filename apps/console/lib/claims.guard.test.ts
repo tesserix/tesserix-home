@@ -262,11 +262,11 @@ claim({
 
 claim({
   file: "apps/console/lib/search.ts",
-  says: "Uptime and Custom domains are exactly those two",
+  says: "Custom domains is the one such route",
   // A join of the route table's `pending` flag against every rail's items, which
   // no grep expresses honestly. Recomputed the way `search.ts` derives
   // `RAILED_ROUTES` — not by importing `search.ts`, which would test the check
-  // against the code it checks. Sorted: the sentence asserts which two, not an
+  // against the code it checks. Sorted: the sentence asserts which one, not an
   // order.
   check: () => {
     const railed = new Set(

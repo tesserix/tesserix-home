@@ -73,12 +73,12 @@ describe("estate", () => {
     expect(declaring[0]?.contracts).toEqual(["inbox"]);
   });
 
-  it("reports exactly one product as migrated today", () => {
-    expect(ESTATE.filter((p) => p.migrated).map((p) => p.name)).toEqual(["Kora"]);
+  it("reports no product as migrated today", () => {
+    expect(ESTATE.filter((p) => p.migrated)).toEqual([]);
     // Derived from ESTATE rather than hardcoded: a count that has to be edited
     // every time a product is added is a count that gets edited without being
     // read, which is how the DevAI and Dwellm8 summaries went stale.
-    expect(unmigrated()).toHaveLength(ESTATE.length - 1);
+    expect(unmigrated()).toHaveLength(ESTATE.length);
   });
 
   it("defaults end-user lookup to false for every product without exception", () => {

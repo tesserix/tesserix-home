@@ -80,8 +80,8 @@ import { ProductOverview } from "./overview-view";
  *
  * # Why the declarations cannot decide this on their own
  *
- * `/mark8ly/signups` reads `/v1/platform/sources` first and treats its
- * answer as the whole truth about which products it may ask. This page cannot:
+ * `/v1/platform/sources` is the deployment's declarations, and treating them
+ * as the whole truth about which products may be asked would be wrong here:
  * `sources` is the inversion of `FEDERATION_<SLUG>_ENDPOINTS` and `_ENTITIES`,
  * both OPTIONAL in `registry.go`, while `/v1/kpis` is scoped to
  * `FEDERATION_PRODUCTS` itself. So a federated product that declares no

@@ -375,12 +375,11 @@ function NavLink({
   // Not `isRouteActive`: a rail entry whose target is a prefix of a sibling's
   // (`platform.crm` under `platform.crmImport`) is active on the
   // sibling's pages too, and both rendered `aria-current="page"` at once.
-  const active = isMostSpecificActiveRoute(
-    pathname,
-    entry.route,
-    railRoutes,
-    "console",
-  );
+  // Signups is a tab of Overview, not a rail entry, so Overview owns its paths.
+  const active =
+    isMostSpecificActiveRoute(pathname, entry.route, railRoutes, "console") ||
+    (entry.route === "mark8ly.overview" &&
+      isRouteActive(pathname, "mark8ly.signups", "console"));
 
   // Not built here yet. Deliberately NOT a link to apps/web: the old admin is
   // being retired, and pointing at it would make the console a shell around

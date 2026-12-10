@@ -283,6 +283,23 @@ describe("ConsoleSidebar", () => {
     );
   });
 
+  it.each(["/mark8ly/signups", "/mark8ly/signups/sessions"])(
+    "lights Overview alone on %s, since Signups is a tab of Overview",
+    (path) => {
+      pathname.current = path;
+      render(<ConsoleSidebar />);
+
+      expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      const lit = screen
+        .getAllByRole("link")
+        .filter((a) => a.getAttribute("aria-current") === "page");
+      expect(lit).toHaveLength(1);
+    },
+  );
+
   it("draws a letter mark for a rail with no logo asset", () => {
     // `apps/console/public/` has no mark8ly artwork, so the rail falls back to
     // `mark: "M"`. Asserted because the alternative failure is silent: a

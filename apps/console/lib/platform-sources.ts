@@ -11,9 +11,7 @@ import { PlatformApiError } from "./platform-api-error";
  *
  * Several federated routes are scoped to the products DECLARING an endpoint,
  * require a `source`, and answer 400 for a product that did not declare one.
- * Until this route there was nothing a caller could read to avoid that 400,
- * which is why `/mark8ly/signups` carried a hardcoded `mark8ly` and could
- * not offer a picker: the picker would have offered sources the API refuses.
+ * Until this route there was nothing a caller could read to avoid that 400.
  *
  * The list is the DEPLOYMENT's own declarations rather than a console-side
  * literal, so a second product appears here without a console change — and,
@@ -83,25 +81,9 @@ export function parsePlatformSources(json: unknown): PlatformSources {
 }
 
 /**
- * The slugs declaring one endpoint, in the order the API sorted them.
- *
- * An endpoint nobody declares is absent from the map, not present-and-empty,
- * and both mean the same thing to a caller: no product to ask. The order is
- * the API's — it sorts, so two identical deployments render an identical
- * picker rather than looking like different estates.
- */
-export function slugsDeclaring(
-  sources: PlatformSources,
-  endpoint: string,
-): readonly string[] {
-  return sources.endpoints[endpoint] ?? [];
-}
-
-/**
  * The slugs serving one §3.4 entity type, in the order the API sorted them.
  *
- * The entity twin of {@link slugsDeclaring}, reading the other map. Same
- * absent-means-none rule: platform-api's `invert` only creates a key when some
+ * Absent-means-none rule: platform-api's `invert` only creates a key when some
  * product declared that name, so a type nobody serves is absent rather than
  * present-and-empty, and both mean "no product to ask".
  *

@@ -52,11 +52,13 @@ describe("EstateMap", () => {
     expect(card?.textContent).toContain("still in apps/web");
   });
 
-  it("still marks a migrated product as living in console-core", () => {
+  it("shows Kora as switched off, with no rail count and no link", () => {
     render(<EstateMap />);
 
     const card = screen.getByRole("heading", { name: "Kora" }).closest("li");
-    expect(card?.textContent).toContain("in console-core");
-    expect(card?.textContent).not.toContain("not yet live");
+    expect(card?.textContent).toContain("Switched off");
+    expect(card?.textContent).not.toContain("in console-core");
+    expect(card?.textContent).not.toContain("rail entries");
+    expect(card?.querySelector("a")).toBeNull();
   });
 });
