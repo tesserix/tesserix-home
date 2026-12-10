@@ -98,7 +98,7 @@ describe("the console access gate", () => {
   it("answers not-found, never forbidden, when the capability is unheld", async () => {
     checkOperatorCapabilityLive.mockRejectedValue(new CapabilityError("platform"));
 
-    await expect(renderAt(consolePath("platform.secrets"))).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(renderAt(consolePath("platform.auditLog"))).rejects.toThrow("NEXT_NOT_FOUND");
     expect(notFound).toHaveBeenCalled();
   });
 
@@ -126,7 +126,7 @@ describe("the console access gate", () => {
     requiresCapability.mockReturnValue(false);
     enforcesRouteCapabilities.mockReturnValue(false);
 
-    await expect(renderAt(consolePath("platform.secrets"))).resolves.toBeTruthy();
+    await expect(renderAt(consolePath("platform.auditLog"))).resolves.toBeTruthy();
     expect(checkOperatorCapabilityLive).not.toHaveBeenCalled();
     expect(notFound).not.toHaveBeenCalled();
   });
@@ -152,7 +152,7 @@ describe("the console access gate", () => {
     enforcesRouteCapabilities.mockReturnValue(false);
     checkOperatorCapabilityLive.mockRejectedValue(new CapabilityError("platform"));
 
-    await expect(renderAt(consolePath("platform.secrets"))).resolves.toBeTruthy();
+    await expect(renderAt(consolePath("platform.auditLog"))).resolves.toBeTruthy();
     expect(checkOperatorCapabilityLive).not.toHaveBeenCalled();
     expect(notFound).not.toHaveBeenCalled();
   });
@@ -170,12 +170,12 @@ describe("the console access gate", () => {
   it("records the refusal before answering not-found", async () => {
     checkOperatorCapabilityLive.mockRejectedValue(new CapabilityError("platform"));
 
-    await expect(renderAt(consolePath("platform.secrets"))).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(renderAt(consolePath("platform.auditLog"))).rejects.toThrow("NEXT_NOT_FOUND");
 
     expect(recordDeniedAttempt).toHaveBeenCalledWith({
       actor: "op-1",
-      required: routeCapability("platform.secrets"),
-      target: consolePath("platform.secrets"),
+      required: routeCapability("platform.auditLog"),
+      target: consolePath("platform.auditLog"),
       kind: "surface",
     });
   });
@@ -191,7 +191,7 @@ describe("the console access gate", () => {
     // gate must not DEPEND on that promise: the one thing worse than an
     // unrecorded denial is a denial that becomes a 500 because the log failed,
     // and a 500 is a different answer from a 404 to whoever is probing.
-    await expect(renderAt(consolePath("platform.secrets"))).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(renderAt(consolePath("platform.auditLog"))).rejects.toThrow("NEXT_NOT_FOUND");
     expect(notFound).toHaveBeenCalled();
   });
 });

@@ -85,7 +85,7 @@ describe("ConsoleSidebar", () => {
     expect(screen.getByText("AI")).toBeInTheDocument();
     expect(screen.getByText("Governance")).toBeInTheDocument();
     expect(screen.getByText("Dashboard")).toBeInTheDocument();
-    expect(screen.getByText("Break-glass")).toBeInTheDocument();
+    expect(screen.getByText("GDPR queue")).toBeInTheDocument();
   });
 
   it("does not link unbuilt surfaces anywhere — including to the old admin", () => {
@@ -96,7 +96,7 @@ describe("ConsoleSidebar", () => {
 
     // Dashboard is no longer pending — it is the console root, and is
     // asserted as a real link below.
-    expect(screen.getByText("Break-glass").closest("a")).toBeNull();
+    expect(screen.getByText("GDPR queue").closest("a")).toBeNull();
     expect(document.querySelectorAll('a[href*="localhost:3002"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href^="http"]')).toHaveLength(0);
   });
@@ -149,10 +149,10 @@ describe("ConsoleSidebar", () => {
     // entry, still as a non-navigable span.
     render(<ConsoleSidebar />);
 
-    const breakGlass = screen.getByText("Break-glass");
-    expect(breakGlass).toBeVisible();
-    expect(breakGlass.closest("a")).toBeNull();
-    expect(breakGlass.closest("[aria-disabled='true']")).not.toBeNull();
+    const gdprQueue = screen.getByText("GDPR queue");
+    expect(gdprQueue).toBeVisible();
+    expect(gdprQueue.closest("a")).toBeNull();
+    expect(gdprQueue.closest("[aria-disabled='true']")).not.toBeNull();
   });
 
   it("remembers a collapsed group across a remount", async () => {
@@ -202,44 +202,6 @@ describe("ConsoleSidebar", () => {
       "aria-expanded",
       "true",
     );
-  });
-
-  // Two rail entries rendered `aria-current="page"` at once on the reviews
-  // queue, because `/platform/secrets` is a segment-boundary prefix of
-  // `/platform/secrets/reviews`. Every row asserts the dark entry as well as
-  // the lit one: only the pairing catches an over-eager narrowing, which
-  // would put Secrets out on its own pages too.
-  describe.each([
-    { path: "/platform/secrets", lit: "Secrets", dark: "Secrets reviews" },
-    { path: "/platform/secrets/new", lit: "Secrets", dark: "Secrets reviews" },
-    {
-      path: "/platform/secrets/openbao/marketplace-api/stripe-key",
-      lit: "Secrets",
-      dark: "Secrets reviews",
-    },
-    {
-      path: "/platform/secrets/reviews",
-      lit: "Secrets reviews",
-      dark: "Secrets",
-    },
-    {
-      path: "/platform/secrets/reviews/42",
-      lit: "Secrets reviews",
-      dark: "Secrets",
-    },
-  ])("on $path", ({ path, lit, dark }) => {
-    it(`marks only ${lit} as the current page`, () => {
-      pathname.current = path;
-      render(<ConsoleSidebar />);
-
-      expect(screen.getByRole("link", { name: lit })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-      expect(
-        screen.getByRole("link", { name: dark }),
-      ).not.toHaveAttribute("aria-current");
-    });
   });
 
   it("offers every rail the registry declares, in registry order", async () => {

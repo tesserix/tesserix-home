@@ -48,8 +48,8 @@ const ENTRY_CAPABILITY: Capability = "read";
 /**
  * The surface a path belongs to, or `undefined` when no surface claims it.
  *
- * Most specific wins: `/platform/secrets/reviews` belongs to the reviews
- * queue, not to the inventory it nests under.
+ * Most specific wins: `/platform/crm/import` belongs to the import surface,
+ * not to the CRM it nests under.
  */
 export function routeForPath(currentPath: string): RouteId | undefined {
   let best: { id: RouteId; length: number } | undefined;

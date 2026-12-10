@@ -6,6 +6,16 @@ describe("route identity", () => {
     expect(ROUTE_IDS.some((id) => id.startsWith("kora."))).toBe(false);
   });
 
+  // One literal on purpose: later cuts append ids here.
+  it.each([
+    "platform.secrets",
+    "platform.newSecret",
+    "platform.secretsReviews",
+    "platform.breakGlass",
+  ])("%s is gone", (id) => {
+    expect(ROUTE_IDS).not.toContain(id);
+  });
+
   it("treats a product root as exact, not prefix", () => {
     // Regression: "/mark8ly" is a strict prefix of every nested mark8ly
     // route, so a startsWith match kept Overview highlighted everywhere.
@@ -81,42 +91,6 @@ describe("route capability", () => {
     expect(onEntry).toEqual([]);
   });
 
-  it("gives the secrets review queue the SURFACE capability, not the verb it gates", () => {
-    // The property `platform.secretsReviews`'s own comment in `routes.ts`
-    // exists to hold: if reading the queue required `rotate-credentials` —
-    // the capability that gates approve/merge/reject — every operator able
-    // to see a proposal would also be able to merge it, and the two-tier
-    // review design would collapse to one tier even though the routing table
-    // still claimed two. `platform` is the wider door the merge button has
-    // to sit behind for that door to mean anything.
-    //
-    // This is the one place that pins the value: a page-level test
-    // (`reviews/page.test.tsx`) proves no approve/merge/reject control
-    // renders on the queue, but that bypasses the routing table entirely —
-    // `capability` also drives ⌘K palette visibility and nav filtering
-    // (`lib/search.ts`), and nothing else in this suite checks its value for
-    // this specific route. Confirmed by mutation: flipping it to
-    // `"rotate-credentials"` left every other test in this file green.
-    expect(routeCapability("platform.secretsReviews")).toBe("platform");
-  });
-
-  it("offers the create route on the surface capability, wider than the write it leads to", () => {
-    // The property `platform.newSecret`'s own comment in `routes.ts` exists
-    // to hold, and it is NOT "creating a secret is a `platform` act": the
-    // page gates itself on `platform` AND `rotate-credentials` together and
-    // refuses to draw the form without both, because `PUT /api/secrets/*path`
-    // sits in secrets-api's `live` tier and refuses the write without both.
-    //
-    // This field is DISCOVERY only — it drives the ⌘K palette and nav
-    // filtering (`lib/search.ts`'s `routeEntries`) and nothing else. Narrowing
-    // it to `rotate-credentials` would hide the surface from an operator who
-    // can reach it and read why they cannot finish, which is a worse answer
-    // than the refusal the page itself gives: they would conclude the console
-    // cannot create secrets at all. Discovery has to be at least as wide as
-    // the real gate or the palette misleads by omission.
-    expect(routeCapability("platform.newSecret")).toBe("platform");
-  });
-
   it("gives the identity lookup a surface, now that one exists", () => {
     // #134 recorded this staying at `read` because none of the seven
     // capabilities described "may look people up" — every one above `read`
@@ -138,7 +112,6 @@ describe("route capability", () => {
   });
 
   it("returns the declared capability where a route sets one", () => {
-    expect(routeCapability("platform.breakGlass")).toBe("rotate-credentials");
     expect(routeCapability("platform.gdprQueue")).toBe("hard-delete");
     expect(routeCapability("platform.announcements")).toBe("mass-send");
     expect(routeCapability("platform.liveChat")).toBe("respond");

@@ -587,91 +587,6 @@ export const ROUTES = {
     capability: "platform",
   },
 
-  // The secrets inventory. `platform` because reading the estate's secret
-  // NAMES and their reader state is a governance read, not a mutation — the
-  // credential verb gates writing a value, not seeing that one exists.
-  //
-  // No `web` path: apps/web never served this. Its predecessor is
-  // secret-service's own UI, a separate application being retired, which is
-  // not what this field records.
-  //
-  // NOT pending: the console serves this page, and the backend it talks to
-  // is real. The chart cutover (tesserix-k8s#808/#809) redeployed
-  // `secrets-api` against Zitadel; verified live in production, the
-  // inventory lists 602 real secrets across OpenBao and GSM and detail pages
-  // render live version history. It now has a sidebar entry in `nav.ts`,
-  // beside Break-glass — a window that used to justify leaving it unlisted
-  // (the backend was pinned pre-cutover) has closed, and there is no longer
-  // a reason to route operators through ⌘K instead of the rail.
-  "platform.secrets": { mobile: "/platform/secrets", capability: "platform" },
-
-  // The review queue for access-change proposals raised against
-  // `tesserix-k8s` — `secrets-api`'s `GET /api/reviews`.
-  //
-  // `platform`, not `rotate-credentials` — see `platform.secrets`'s comment
-  // above for what this field actually gates: DISCOVERY, not access. This
-  // `capability` only drives ⌘K palette visibility and nav filtering
-  // (`lib/search.ts`'s `routeEntries`) — this console has no per-route view
-  // enforcement on the render path (`middleware.ts` checks only session
-  // validity and `isInternal(...)`). The real read gate lives entirely in
-  // `secrets-api`: `GET /api/reviews` and `GET /api/reviews/:number` sit
-  // behind the operator's own `RequireCapability(CapPlatform)` token check
-  // (`secrets-api/internal/api/server.go`'s `authed` group), independent of
-  // whatever this field says.
-  //
-  // Given that, the reason this ID is offered under `platform` rather than
-  // `rotate-credentials` is still a two-tier design choice, just one about
-  // what gets DISCOVERED, not what gets ALLOWED: if the palette only
-  // surfaced this route to operators holding `rotate-credentials`, an
-  // operator who could see a proposal (per the real, server-side gate) but
-  // not act on it would have no way to find the queue at all. Discovery has
-  // to be at least as wide as the real gate, or the palette misleads by
-  // omission.
-  //
-  // Listed, like `platform.secrets`, now that the chart cutover
-  // (tesserix-k8s#808/#809) has redeployed `secrets-api` against Zitadel and
-  // it is verified live — the reviews queue returns a genuine empty state
-  // from GitHub, not a "not configured" error. It also carries its own
-  // rail-placement reasoning in `nav.ts` beyond just "the backend works
-  // now": an approver needs to find someone else's proposal proactively,
-  // which reaching the queue only from the secret you just changed does not
-  // offer.
-  //
-  // No `web` predecessor, matching `platform.secrets`.
-  //
-  // The detail route (`/platform/secrets/reviews/[number]`) gets no id of its
-  // own — detail routes are not registered in this console, matching
-  // `secrets/[...path]` above.
-  "platform.secretsReviews": {
-    mobile: "/platform/secrets/reviews",
-    capability: "platform",
-  },
-
-  // Creating a secret — the route the write form's create mode never had.
-  // `[...path]/page.tsx` turns a 404 into `notFound()`, so a path holding
-  // nothing has no detail page to offer a create from; this is the way in,
-  // and the inventory's header action is the way to it.
-  //
-  // `platform`, not `rotate-credentials`, and NOT because the page is
-  // harmless — the page itself gates on `platform` AND `rotate-credentials`
-  // together and refuses to draw the form without both, because secrets-api
-  // refuses the write without both. This field is DISCOVERY, and discovery
-  // has to be at least as wide as the real gate or the palette misleads by
-  // omission: an operator who can reach the surface but not complete the
-  // write should find it and read why, not fail to find it and conclude the
-  // console cannot create secrets. Same reasoning as `platform.secrets` and
-  // `platform.secretsReviews` above, where it is written out in full.
-  //
-  // NO nav entry, deliberately, and here that is a statement rather than a
-  // leftover: the rail lists SURFACES, and a create action is not one.
-  // Operators arrive from the inventory's header, which is where this
-  // console puts page actions.
-  //
-  // No `web` predecessor, matching the two secrets routes above.
-  "platform.newSecret": {
-    mobile: "/platform/secrets/new",
-    capability: "platform",
-  },
   // The org's GitHub repositories: visibility, archive state and security
   // signals. Console-only, like `platform.tools` — no `mobile`, because
   // expo-router has no screen for it, and no `web`, because apps/web never had
@@ -903,14 +818,6 @@ export const ROUTES = {
     mobile: "/platform/gdpr",
     pending: true,
     capability: "hard-delete",
-  },
-  // The unambiguous one: `rotate-credentials` names break-glass rotation
-  // outright, and this is the highest-blast-radius surface in the estate.
-  "platform.breakGlass": {
-    web: "/admin/break-glass",
-    mobile: "/platform/break-glass",
-    pending: true,
-    capability: "rotate-credentials",
   },
   // Left at `read` despite `rotate-credentials` naming "Stripe settings":
   // platform settings is a container whose contents are not yet decided, and
@@ -1168,18 +1075,13 @@ export function isRouteActive(
  * Why this exists: `isRouteActive` matches on segment boundaries, so a route
  * whose target is a prefix of a sibling's is active on the sibling's pages
  * too. With both in one rail, two entries render as the current page at once
- * — `platform.secrets` (`/platform/secrets`) and `platform.secretsReviews`
- * (`/platform/secrets/reviews`) did exactly that on the reviews queue.
+ * — `platform.crm` (`/platform/crm`) and `platform.crmImport`
+ * (`/platform/crm/import`) do exactly that.
  *
- * WHY NOT `exact: true` on the parent, which fixes that one pair in a line:
- * `exact` would ALSO stop the parent highlighting on the pages that really
- * are its own — `/platform/secrets/new` and a secret's detail page
- * `/platform/secrets/<ns>/<app>/<name>` — where the rail should stay lit
- * because there is no other entry those pages belong to. `exact` is for a
- * product root whose children are owned by OTHER rail entries
- * (`kora.overview`); it is not a way to say "prefer my sibling", which is the
- * actual rule here. Hence a narrowing that asks what else is in the rail,
- * rather than a flag on the route.
+ * WHY NOT `exact: true` on the parent: it would also stop the parent
+ * highlighting on pages that really are its own. `exact` is for a product
+ * root whose children are owned by OTHER rail entries (`mark8ly.overview`);
+ * it is not a way to say "prefer my sibling", which is the actual rule here.
  *
  * This narrows `isRouteActive`, it does not replace it: `exact` still applies
  * first, inside the delegated call.

@@ -373,7 +373,7 @@ function NavLink({
   }
 
   // Not `isRouteActive`: a rail entry whose target is a prefix of a sibling's
-  // (`platform.secrets` under `platform.secretsReviews`) is active on the
+  // (`platform.crm` under `platform.crmImport`) is active on the
   // sibling's pages too, and both rendered `aria-current="page"` at once.
   const active = isMostSpecificActiveRoute(
     pathname,

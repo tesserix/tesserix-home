@@ -10,7 +10,7 @@ const { recordDeniedAttempt, resetDeniedAttemptCollapsing } = await import("./de
 const SURFACE = {
   actor: "zitadel-operator-1",
   required: "platform",
-  target: "/platform/secrets",
+  target: "/platform/audit-log",
   kind: "surface",
 } as const;
 
@@ -27,7 +27,7 @@ describe("recording a denied attempt", () => {
     expect(writeAuditEntry).toHaveBeenCalledWith({
       actor: "zitadel-operator-1",
       action: "capability.refused.surface",
-      target: "/platform/secrets",
+      target: "/platform/audit-log",
       summary: { platform: 1 },
     });
   });

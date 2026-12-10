@@ -186,13 +186,6 @@ describe("console-native surfaces record no apps/web path", () => {
     //   - platform.onboardingSessions: the same, one level down. The rows
     //     behind the funnel's counts come from a federated read (#447) that
     //     postdates apps/web entirely.
-    //   - platform.secrets: apps/web never served this. Its predecessor is
-    //     secret-service's own UI, a separate application being retired, which
-    //     is not what this field records.
-    //   - platform.secretsReviews: same predecessor gap as platform.secrets —
-    //     apps/web never served a review queue for secret access changes.
-    //   - platform.newSecret: same predecessor gap again. secret-service's own
-    //     UI had a create dialog; apps/web never did.
     //   - platform.repos: apps/web never had a repositories surface.
     //   - platform.profile: the operator's own record. apps/web had no such
     //     page — capabilities did not exist as a vocabulary until #261, so
@@ -215,9 +208,6 @@ describe("console-native surfaces record no apps/web path", () => {
       "platform.helivantaFlags",
       "platform.profile",
       "platform.auditLog",
-      "platform.secrets",
-      "platform.secretsReviews",
-      "platform.newSecret",
       "platform.repos",
       "platform.inbox",
       "platform.billing",
@@ -309,59 +299,8 @@ describe("isMostSpecificActiveRoute picks one rail entry, not two", () => {
   // route added to Governance is covered here the day it lands.
   const railRoutes = navItems(platformNav).map((item) => item.route);
 
-  // The reported defect: on the reviews queue, Secrets and Secrets reviews
-  // both rendered as the current page. Each row asserts BOTH entries, because
-  // "the right one is lit" and "the wrong one is not" are different failures —
-  // and an over-eager narrowing fixes the second by breaking the first.
-  const cases: ReadonlyArray<{
-    path: string;
-    secrets: boolean;
-    reviews: boolean;
-  }> = [
-    { path: "/platform/secrets", secrets: true, reviews: false },
-    // The create form. `platform.secrets` must stay lit: there is no other
-    // rail entry these pages belong to, which is why `exact: true` on the
-    // parent is the wrong fix.
-    { path: "/platform/secrets/new", secrets: true, reviews: false },
-    // A secret's own detail page, `/platform/secrets/[...path]` — no route id
-    // of its own, so it can only ever highlight through its parent.
-    {
-      path: "/platform/secrets/openbao/marketplace-api/stripe-key",
-      secrets: true,
-      reviews: false,
-    },
-    { path: "/platform/secrets/reviews", secrets: false, reviews: true },
-    // The proposal detail route, which is likewise unregistered: it must
-    // highlight the queue, still not the inventory.
-    { path: "/platform/secrets/reviews/42", secrets: false, reviews: true },
-  ];
-
-  for (const { path, secrets, reviews } of cases) {
-    it(`lights ${secrets ? "Secrets" : "Secrets reviews"} on ${path}`, () => {
-      expect(
-        isMostSpecificActiveRoute(
-          path,
-          "platform.secrets",
-          railRoutes,
-          "console",
-        ),
-        `Secrets on ${path}`,
-      ).toBe(secrets);
-      expect(
-        isMostSpecificActiveRoute(
-          path,
-          "platform.secretsReviews",
-          railRoutes,
-          "console",
-        ),
-        `Secrets reviews on ${path}`,
-      ).toBe(reviews);
-    });
-  }
-
-  it("applies to the rail's other nested pair — CRM and its four children", () => {
-    // Collateral, pinned deliberately: Secrets is not the only nested pair in
-    // platformNav. `platform.crm` (/platform/crm) is a segment-boundary prefix
+  it("applies to the rail's nested pair — CRM and its four children", () => {
+    // Pinned deliberately: `platform.crm` (/platform/crm) is a segment-boundary prefix
     // of Organisations, Do-not-contact, Templates and Import, and all five are
     // rail entries, so CRM used to stay lit alongside each of them. It is the
     // same defect and this is the same fix; the change is intended, not

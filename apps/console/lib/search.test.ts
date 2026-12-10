@@ -39,13 +39,13 @@ describe("routeEntries", () => {
     // the split to a render-time-only helper in command-palette.tsx. That
     // meant `value` (built from the unsplit label) never matched what an
     // operator reads on screen and types back in.
-    const breakGlass = routeEntries().find((e) => e.id === "route:platform.breakGlass");
-    expect(breakGlass?.label).toBe("Platform · Break Glass");
+    const auditLog = routeEntries().find((e) => e.id === "route:platform.auditLog");
+    expect(auditLog?.label).toBe("Platform · Audit Log");
   });
 
   it("keeps the raw dotted route id in keywords alongside the split label", () => {
-    const breakGlass = routeEntries().find((e) => e.id === "route:platform.breakGlass");
-    expect(breakGlass?.keywords).toContain("platform.breakGlass");
+    const auditLog = routeEntries().find((e) => e.id === "route:platform.auditLog");
+    expect(auditLog?.keywords).toContain("platform.auditLog");
   });
 
   it("carries each route's declared capability rather than a constant", () => {
@@ -53,9 +53,9 @@ describe("routeEntries", () => {
     // ticket every internal operator holds, so `visibleTo` filtered against a
     // constant and could only hide everything or nothing.
     const entries = routeEntries();
-    const breakGlass = entries.find((e) => e.id === "route:platform.breakGlass");
+    const auditLog = entries.find((e) => e.id === "route:platform.auditLog");
     const dashboard = entries.find((e) => e.id === "route:platform.dashboard");
-    expect(breakGlass?.capability).toBe("rotate-credentials");
+    expect(auditLog?.capability).toBe("platform");
     // `platform`, not `read`. Under #261 an ordinary route carries its SURFACE;
     // if this ever reads `read` again the constant-filter bug is back, because
     // `read` is the ticket every operator holds.
@@ -179,9 +179,9 @@ describe("routeEntries", () => {
 
 describe("routeEntries under capability enforcement", () => {
   it("hides a route whose capability the operator does not hold", () => {
-    // A support operator: holds the surface, not the destructive verb.
+    // A support operator: holds the support surface, not `platform`.
     const support = visibleTo(routeEntries(), ["read", "support"], true);
-    expect(support.some((e) => e.id === "route:platform.breakGlass")).toBe(false);
+    expect(support.some((e) => e.id === "route:platform.auditLog")).toBe(false);
     // and their own surface is still there — this is not "hide everything"
     expect(support.some((e) => e.id === "route:platform.tickets")).toBe(true);
   });
@@ -210,8 +210,8 @@ describe("routeEntries under capability enforcement", () => {
   });
 
   it("shows it to an operator who holds that capability", () => {
-    const rotator = visibleTo(routeEntries(), ["read", "platform", "rotate-credentials"], true);
-    expect(rotator.some((e) => e.id === "route:platform.breakGlass")).toBe(true);
+    const operator = visibleTo(routeEntries(), ["read", "platform"], true);
+    expect(operator.some((e) => e.id === "route:platform.auditLog")).toBe(true);
   });
 });
 

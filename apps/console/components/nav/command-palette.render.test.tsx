@@ -143,7 +143,7 @@ describe("ConsoleCommandPalette", () => {
   it("does not offer a route whose capability the operator lacks", async () => {
     // The gap this closed: every entry used to declare "read", the console
     // entry ticket every internal operator holds, so an operator with no
-    // rotation rights still saw break-glass in their results and could
+    // rotation rights still saw a gated surface in their results and could
     // navigate there. The surface refuses, but the palette should not have
     // advertised it.
     mockSearch([]);
@@ -152,10 +152,10 @@ describe("ConsoleCommandPalette", () => {
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
       await screen.findByPlaceholderText(/search routes, tools and tickets/i),
-      "break glass",
+      "gdpr queue",
     );
     await waitFor(() =>
-      expect(screen.queryByRole("option", { name: /Break Glass/i })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("option", { name: /Gdpr Queue/i })).not.toBeInTheDocument(),
     );
   });
 
@@ -211,14 +211,14 @@ describe("ConsoleCommandPalette", () => {
     mockSearch([]);
     const user = userEvent.setup();
     render(
-      <ConsoleCommandPalette {...PROPS} capabilities={["read", "rotate-credentials"]} />,
+      <ConsoleCommandPalette {...PROPS} capabilities={["read", "hard-delete"]} />,
     );
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
       await screen.findByPlaceholderText(/search routes, tools and tickets/i),
-      "break glass",
+      "gdpr queue",
     );
-    expect(await screen.findByRole("option", { name: /Break Glass/i })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /Gdpr Queue/i })).toBeInTheDocument();
   });
 
   it("does not match every tool when the query is the literal word 'tool'", async () => {

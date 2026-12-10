@@ -22,18 +22,10 @@ describe("routeForPath", () => {
       .toBe("platform.crm");
   });
 
-  // The rule `isMostSpecificActiveRoute` exists for, applied to access rather
-  // than to highlighting: `/platform/secrets/reviews` is guarded by the
-  // reviews entry, not by the inventory entry it sits under.
-  it("prefers the most specific surface when one nests inside another", () => {
-    expect(routeForPath(consolePath("platform.secretsReviews"))).toBe("platform.secretsReviews");
-  });
-
   // Segment boundaries, not string prefixes — the reason `isRouteActive`
-  // matches the way it does. `/platform/secretsXYZ` is not inside
-  // `/platform/secrets`.
+  // matches the way it does. `/platform/crmXYZ` is not inside `/platform/crm`.
   it("does not match a path that merely shares a string prefix", () => {
-    expect(routeForPath(`${consolePath("platform.secrets")}XYZ`)).toBeUndefined();
+    expect(routeForPath(`${consolePath("platform.crm")}XYZ`)).toBeUndefined();
   });
 
   it("returns undefined for a path no surface declares", () => {
