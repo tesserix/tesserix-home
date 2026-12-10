@@ -13,6 +13,8 @@ import { useState } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { Button, Input } from "@tesserix/web";
 
+import { Honeypot, Turnstile, turnstileEnabled, useFormStamp } from "./form-guard";
+
 interface WaitlistFormProps {
   /** Product slug — the list this signup joins. */
   readonly slug: string;
@@ -26,10 +28,15 @@ export function WaitlistForm({ slug, title }: WaitlistFormProps) {
   const [status, setStatus] = useState<Status>("idle");
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const stamp = useFormStamp();
+  const [token, setToken] = useState("");
+  // Bumped after a failed submit to remount Turnstile: its token is single-use.
+  const [attempt, setAttempt] = useState(0);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    const website = new FormData(event.currentTarget).get("website") ?? "";
 
     const trimmed = email.trim();
     // Cheap client-side check purely for instant feedback; the API validates
@@ -38,13 +45,23 @@ export function WaitlistForm({ slug, title }: WaitlistFormProps) {
       setError("Enter a valid email address.");
       return;
     }
+    if (turnstileEnabled && !token) {
+      setError("Please wait a moment for the verification check to finish.");
+      return;
+    }
 
     setStatus("submitting");
     try {
       const res = await fetch("/api/waitlist", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productSlug: slug, email: trimmed }),
+        body: JSON.stringify({
+          productSlug: slug,
+          email: trimmed,
+          website,
+          formStamp: stamp,
+          turnstileToken: token,
+        }),
       });
 
       if (!res.ok) {
@@ -52,6 +69,8 @@ export function WaitlistForm({ slug, title }: WaitlistFormProps) {
           error?: string;
         } | null;
         setError(data?.error ?? "Something went wrong. Please try again.");
+        setToken("");
+        setAttempt((n) => n + 1);
         setStatus("open");
         return;
       }
@@ -59,6 +78,8 @@ export function WaitlistForm({ slug, title }: WaitlistFormProps) {
       setStatus("done");
     } catch {
       setError("Couldn't reach us just now. Please try again.");
+      setToken("");
+      setAttempt((n) => n + 1);
       setStatus("open");
     }
   }
@@ -90,9 +111,10 @@ export function WaitlistForm({ slug, title }: WaitlistFormProps) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex w-full max-w-md flex-col gap-2"
+      className="relative flex w-full max-w-md flex-col gap-2"
       noValidate
     >
+      <Honeypot />
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input
           id="waitlist-email"
@@ -114,6 +136,8 @@ export function WaitlistForm({ slug, title }: WaitlistFormProps) {
           {status === "submitting" ? "Adding you…" : "Notify me"}
         </Button>
       </div>
+
+      <Turnstile key={attempt} action="waitlist" onToken={setToken} />
 
       {error ? (
         <p id="waitlist-error" role="alert" className="text-sm text-destructive">

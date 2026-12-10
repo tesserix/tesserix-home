@@ -101,4 +101,11 @@ describe("content security policy", () => {
       "https://eu.i.posthog.com",
     );
   });
+
+  it("lets the Turnstile widget load, frame and call home", async () => {
+    const csp = await cspDirectives();
+    for (const d of ["script-src", "frame-src", "connect-src"]) {
+      expect(csp[d]).toContain("https://challenges.cloudflare.com");
+    }
+  });
 });

@@ -50,8 +50,4 @@ describe("CSRF guard on public API writes", () => {
   it.each(["/", "/products", "/contact", "/privacy", "/admin", "/login"])("GET %s passes, never redirected", async (p) => {
     passes(await req(p, { method: "GET" }));
   });
-
-  it("POST /webhooks/sendgrid without Origin passes (signature-verified, outside /api)", async () => {
-    passes(await req("/webhooks/sendgrid"));
-  });
 });

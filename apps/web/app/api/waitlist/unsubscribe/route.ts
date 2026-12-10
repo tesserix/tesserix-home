@@ -12,6 +12,7 @@ import { type NextRequest } from "next/server";
 
 import { unsubscribeByToken } from "@/lib/db/product-waitlist";
 import { logger } from "@/lib/logger";
+import { platformApiFetch, siteWritesViaPlatformApi } from "@/lib/platform-api";
 import { siteOrigin } from "@/lib/site-origin";
 
 function page(title: string, message: string, status: number): Response {
@@ -54,6 +55,15 @@ function page(title: string, message: string, status: number): Response {
   });
 }
 
+// platform-api answers its own copy of these pages; the site renders its own
+// from the status so the wording and the "back" link stay the site's.
+async function unsubscribeViaPlatformApi(token: string): Promise<boolean> {
+  const res = await platformApiFetch("GET", `/v1/site/waitlist/unsubscribe?token=${encodeURIComponent(token)}`);
+  if (res.ok) return true;
+  if (res.status === 404) return false;
+  throw new Error(`platform-api answered ${res.status}`);
+}
+
 export async function GET(request: NextRequest): Promise<Response> {
   const token = request.nextUrl.searchParams.get("token")?.trim() ?? "";
   if (!token) {
@@ -65,7 +75,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   }
 
   try {
-    const ok = await unsubscribeByToken(token);
+    const ok = siteWritesViaPlatformApi() ? await unsubscribeViaPlatformApi(token) : await unsubscribeByToken(token);
     if (!ok) {
       // Unknown token — most often an already-processed or hand-edited link.
       return page(

@@ -15,9 +15,11 @@
     "test:e2e:headed": "playwright test --headed"
   },
   "dependencies": {
+    "@aws-sdk/credential-provider-node": "^3.972.102",
     "@tailwindcss/typography": "^0.5.19",
     "@tesserix/crm-country": "workspace:*",
     "@tesserix/web": "^2.3.0",
+    "aws4fetch": "^1.0.18",
     "clsx": "^2.1.1",
     "framer-motion": "^12.33.0",
     "lucide-react": "^0.561.0",
