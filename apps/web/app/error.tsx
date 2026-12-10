@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect } from "react";
 import { Button } from "@tesserix/web";
 export default function Error({
@@ -32,7 +33,7 @@ export default function Error({
         <div className="flex flex-col sm:flex-row gap-4 justify-center">
           <Button onClick={reset}>Try Again</Button>
           <Button variant="outline" asChild>
-            <a href="/admin/dashboard">Go to Dashboard</a>
+            <Link href="/">Go to Home</Link>
           </Button>
         </div>
       </div>

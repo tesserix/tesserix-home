@@ -5,8 +5,7 @@ import { fallbackProducts } from "@/lib/cms/fallback/products";
 import { buildWebSiteSchema, SITE_URL } from "./seo/structured-data";
 import "./globals.css";
 
-// The site-wide default. Static on purpose: this layout wraps /admin and /auth too, which must
-// never wait on the CMS. The marketing layout overrides it with the live industry list.
+// The site-wide default. Static on purpose, so the root layout never waits on the CMS. The marketing layout overrides it with the live industry list.
 const SITE_DESCRIPTION = `Tesserix is a small product studio building specialized SaaS — one industry at a time. ${industryListPlain(fallbackProducts)}.`;
 
 export const metadata: Metadata = {
@@ -92,8 +91,6 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Prefill the support widget with the logged-in admin's identity (skips
-  // OTP); anonymous visitors get the email-verification flow.
   return (
     <html lang="en">
       <head>
@@ -113,8 +110,6 @@ export default function RootLayout({
           Skip to main content
         </a>
         {children}
-        {/* Otto support chat is admin-only — mounted in app/admin/layout.tsx.
-            Public visitors use the /contact page instead. */}
         <Analytics />
       </body>
     </html>

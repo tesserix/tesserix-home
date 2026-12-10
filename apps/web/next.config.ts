@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 import path from "node:path";
 
 /**
- * Security Headers Configuration for Tesserix Homepage & Admin Portal
+ * Security Headers Configuration for the Tesserix company site
  */
 
 const nextConfig: NextConfig = {
@@ -11,11 +11,6 @@ const nextConfig: NextConfig = {
   // Trace files from the monorepo root so the standalone bundle includes the
   // hoisted workspace node_modules (server.js emits at apps/web/server.js).
   outputFileTracingRoot: path.join(import.meta.dirname, "../../"),
-
-  // @tesserix/otto-widget ships raw TypeScript source (no dist/) — Next.js
-  // must transpile it from node_modules or the build fails with
-  // "Unknown module type" on its src/index.ts.
-  transpilePackages: ['@tesserix/otto-widget'],
 
   async redirects() {
     return [
@@ -44,22 +39,6 @@ const nextConfig: NextConfig = {
         destination: "/products",
         permanent: true,
       },
-
-      // The six admin pages #199 and #207 retired into the console had
-      // redirects here. Both the pages and the redirects are back to the
-      // pre-#199 arrangement: nothing under /admin/ is retired until the
-      // console app is complete, so /admin/platform-tickets,
-      // /admin/platform-tickets/:id, /admin/analytics/support and the three
-      // product audit pages SERVE rather than redirect. The console's own
-      // surfaces are untouched and reachable at their own origin — the two
-      // systems run side by side and read the same API.
-      //
-      // next.config.test.ts asserts, against Next's own matcher, that none of
-      // the six matches a redirect. That is the guard: a future redirect added
-      // for any of them is the retirement this rule forbids.
-
-      // Deliberately NOT /admin/support/live-chat: #197 owns that surface, it
-      // has no console equivalent yet, and it must keep working here.
     ];
   },
 
