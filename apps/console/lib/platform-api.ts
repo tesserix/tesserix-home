@@ -852,11 +852,12 @@ export const BILLING_LIMIT = 100;
  * `403` here therefore means the operator holds platform but not billing,
  * which is a real and intended outcome rather than a bug.
  */
-export async function fetchEstateSubscriptions(): Promise<
-  import("./billing").SubscriptionPage
-> {
+export async function fetchEstateSubscriptions(
+  source?: string,
+): Promise<import("./billing").SubscriptionPage> {
   const { parseSubscriptions } = await import("./billing");
   const query = new URLSearchParams({ limit: String(BILLING_LIMIT) });
+  if (source) query.set("source", source);
   return parseSubscriptions(
     await platformRequest("subscriptions", `/v1/billing/subscriptions?${query.toString()}`),
   );

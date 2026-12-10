@@ -232,7 +232,7 @@ export default async function EstateBilling({
   // question with no expiry window, and it already answers "every tenant on a
   // trial" through its own `plan` filter.
   const [subsResult, trialsResult] = await Promise.allSettled([
-    fetchEstateSubscriptions(),
+    fetchEstateSubscriptions(BILLING_SOURCE),
     fetchEstateTrials(trialQueryFor(scope)),
   ]);
 

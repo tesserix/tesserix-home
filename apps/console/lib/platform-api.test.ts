@@ -8,6 +8,7 @@ import {
   fetchPlatformSources,
   fetchProductEntities,
   fetchProductKpis,
+  fetchEstateSubscriptions,
   fetchEstateTrials,
   fetchProductEntitlements,
   parseDashboard,
@@ -1409,6 +1410,15 @@ describe("fetchEstateTrials", () => {
     expect(sent(fetchMock).pathname).toBe("/v1/billing/trials");
     expect([...sent(fetchMock).searchParams.keys()].sort()).toEqual(["limit"]);
     expect(sent(fetchMock).searchParams.get("limit")).toBe("100");
+  });
+
+  it("sends the subscriptions source under the API's own parameter name", async () => {
+    const fetchMock = respond();
+
+    await fetchEstateSubscriptions("mark8ly");
+
+    expect(sent(fetchMock).pathname).toBe("/v1/billing/subscriptions");
+    expect(sent(fetchMock).searchParams.get("source")).toBe("mark8ly");
   });
 
   it("sends a widened window under the API's own parameter name", async () => {

@@ -13,6 +13,15 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { fireEvent } from "@testing-library/react";
+const empty = { data: [], total: 0, failures: [] };
+const fetchSubs = vi.fn(async (..._args: unknown[]) => empty);
+const fetchTrials = vi.fn(async (..._args: unknown[]) => empty);
+vi.mock("@/lib/platform-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/platform-api")>()),
+  fetchEstateSubscriptions: (...a: unknown[]) => fetchSubs(...a),
+  fetchEstateTrials: (...a: unknown[]) => fetchTrials(...a),
+}));
+
 import { PlatformApiError } from "@/lib/platform-api";
 import {
   DEFAULT_TRIAL_WINDOW_DAYS,
@@ -23,7 +32,7 @@ import {
   type TrialStatusScope,
 } from "@/lib/trial-scope";
 import type { SubscriptionPage, TrialPage } from "@/lib/billing";
-import {
+import EstateBilling, {
   BILLING_UNAVAILABLE_TITLE,
   TRIAL_FILTERS,
   billingReadError,
@@ -431,5 +440,13 @@ describe("the empty trials tab", () => {
     );
     expect(screen.getByText(/view is incomplete/i)).toBeInTheDocument();
     expect(screen.getByText(/No trials expiring in the next 7 days/)).toBeInTheDocument();
+  });
+});
+
+describe("the billing page requests", () => {
+  it("pins both the subscriptions and the trials read to source=mark8ly", async () => {
+    await EstateBilling({ searchParams: Promise.resolve({ source: "devai" }) });
+    expect(fetchSubs).toHaveBeenCalledWith("mark8ly");
+    expect(fetchTrials.mock.calls[0][0]).toMatchObject({ source: "mark8ly" });
   });
 });
