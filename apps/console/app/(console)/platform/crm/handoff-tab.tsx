@@ -72,7 +72,7 @@ async function fetchRowSignal(row: HandoffRow): Promise<ConversionSignal> {
   // there is no product admin API to address the question to — the same
   // "nothing to ask" case as a missing email, and the same honest
   // `unknown`. Skipping the call is also what keeps the URL well-formed:
-  // asking `/api/admin/apps/null/conversion-status` would be a fabricated
+  // asking `/apps/null/conversion-status` would be a fabricated
   // question whose 404 answer means nothing.
   if (!row.product || !row.primaryEmail) {
     return { product: row.product, state: "unknown" };

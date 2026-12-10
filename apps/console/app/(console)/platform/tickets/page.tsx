@@ -2,15 +2,13 @@ import { cookies } from "next/headers";
 import { ESTATE } from "@tesserix/console-core";
 import { ConsolePageHeader } from "@/components/kit/page-header";
 import { StatTile } from "@/components/kit/stat-tile";
-import { SurfaceTabs } from "@/components/kit/surface-tabs";
 import type { QueueItem, QueueStatus } from "@/components/kit/queue-list";
 import type { FilterDescriptor, FilterValues } from "@/components/kit/filter-bar";
 // Imported from `surface-state` and not from `states`: this is a server
 // component, and `states.tsx` is a "use client" module whose exports become
 // client references that throw when called on the server.
 import { resolveState, toSurfaceError, type SurfaceState } from "@/components/kit/surface-state";
-import { fetchSupportAnalytics, fetchTickets, type TicketFilters } from "@/lib/platform-api";
-import type { SupportAnalytics } from "@/lib/support-analytics";
+import { fetchTickets, type TicketFilters } from "@/lib/platform-api";
 import {
   severityOf,
   ticketKey,
@@ -22,7 +20,6 @@ import {
   type TicketsPage,
 } from "@/lib/tickets";
 import { QueueView } from "./queue-view";
-import { AnalyticsPanel } from "./analytics-panel";
 
 /**
  * The cross-product ticket queue — the console's inbound half.
@@ -186,26 +183,6 @@ export function queueState(input: QueueStateInput): SurfaceState {
 }
 
 /**
- * The analytics tab's state, resolved independently of the queue's.
- *
- * Two reads, two states, on purpose: otto being parked (501) must park the
- * analytics tab and leave the queue — which is served by an entirely different
- * database — working. A single shared state would take the whole surface down
- * with the weaker dependency.
- */
-export function analyticsState(input: {
-  error: unknown;
-  data: SupportAnalytics | null;
-}): SurfaceState {
-  return resolveState({
-    isLoading: false,
-    error: toSurfaceError(input.error),
-    rows: input.data ? [input.data] : [],
-    filtered: false,
-  });
-}
-
-/**
  * The operator's exact URL as a relative path — every query param the
  * browser had, not only the three this surface reads as filters — so
  * signing in again returns them exactly where they were. Same shape
@@ -234,29 +211,15 @@ export default async function TicketQueue({
   const resolvedSearchParams = await searchParams;
   const filters = readQueueFilters(resolvedSearchParams);
   const filtered = Object.keys(filters).length > 0;
-  // Queue and Analytics are separate `SurfaceTabs` panels — never on screen
-  // together — so unlike the CRM work tab there is no cross-group stacking
-  // to suppress here; each independently-fetched half just needs the
-  // operator's own return path.
   const reauthReturnTo = currentPath(resolvedSearchParams);
 
-  // `allSettled`, not `all`: `Promise.all` rejects on the first failure, so a
-  // parked analytics endpoint would reject the whole render and take the queue
-  // down with it — the exact coupling this surface must not have.
-  const [ticketsResult, analyticsResult] = await Promise.allSettled([
-    fetchTickets(cookieHeader, filters),
-    fetchSupportAnalytics(cookieHeader),
-  ]);
-
-  const page: TicketsPage | null =
-    ticketsResult.status === "fulfilled" ? ticketsResult.value : null;
-  const error: unknown =
-    ticketsResult.status === "rejected" ? ticketsResult.reason : null;
-
-  const analytics: SupportAnalytics | null =
-    analyticsResult.status === "fulfilled" ? analyticsResult.value : null;
-  const analyticsError: unknown =
-    analyticsResult.status === "rejected" ? analyticsResult.reason : null;
+  let page: TicketsPage | null = null;
+  let error: unknown = null;
+  try {
+    page = await fetchTickets(cookieHeader, filters);
+  } catch (cause) {
+    error = cause;
+  }
 
   const rows: QueueItem[] = page ? toQueueItems(page) : [];
   const state: SurfaceState = queueState({ error, rows, filtered });
@@ -268,64 +231,40 @@ export default async function TicketQueue({
         description="Every product's inbound support, in one queue."
       />
 
-      <SurfaceTabs
-        label="Tickets views"
-        tabs={[
-          {
-            id: "queue",
-            label: "Queue",
-            content: (
-              <div className="flex flex-col gap-6">
-                {/* Estate-wide counts, deliberately not narrowed by the
-                    filters: the summary is computed upstream over every
-                    ticket, and a filtered "Urgent open" would answer a
-                    different question than the one the label asks. */}
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <StatTile
-                    label="Open"
-                    value={page ? page.summary.open : ""}
-                    state={page ? undefined : state}
-                  />
-                  <StatTile
-                    label="In progress"
-                    value={page ? page.summary.inProgress : ""}
-                    state={page ? undefined : state}
-                  />
-                  <StatTile
-                    label="Urgent open"
-                    value={page ? page.summary.urgentOpen : ""}
-                    state={page ? undefined : state}
-                  />
-                  <StatTile
-                    label="Resolved this week"
-                    value={page ? page.summary.resolvedThisWeek : ""}
-                    state={page ? undefined : state}
-                  />
-                </div>
+      {/* Estate-wide counts, deliberately not narrowed by the
+          filters: the summary is computed upstream over every
+          ticket, and a filtered "Urgent open" would answer a
+          different question than the one the label asks. */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatTile
+          label="Open"
+          value={page ? page.summary.open : ""}
+          state={page ? undefined : state}
+        />
+        <StatTile
+          label="In progress"
+          value={page ? page.summary.inProgress : ""}
+          state={page ? undefined : state}
+        />
+        <StatTile
+          label="Urgent open"
+          value={page ? page.summary.urgentOpen : ""}
+          state={page ? undefined : state}
+        />
+        <StatTile
+          label="Resolved this week"
+          value={page ? page.summary.resolvedThisWeek : ""}
+          state={page ? undefined : state}
+        />
+      </div>
 
-                <QueueView
-                  descriptors={QUEUE_FILTERS}
-                  values={toFilterValues(filters)}
-                  items={rows}
-                  state={state}
-                  emptyMessage={QUEUE_EMPTY_MESSAGE}
-                  reauthReturnTo={reauthReturnTo}
-                />
-              </div>
-            ),
-          },
-          {
-            id: "analytics",
-            label: "Analytics",
-            content: (
-              <AnalyticsPanel
-                data={analytics}
-                state={analyticsState({ error: analyticsError, data: analytics })}
-                reauthReturnTo={reauthReturnTo}
-              />
-            ),
-          },
-        ]}
+      <QueueView
+        descriptors={QUEUE_FILTERS}
+        values={toFilterValues(filters)}
+        items={rows}
+        state={state}
+        emptyMessage={QUEUE_EMPTY_MESSAGE}
+        reauthReturnTo={reauthReturnTo}
       />
     </div>
   );

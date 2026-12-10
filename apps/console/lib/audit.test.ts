@@ -168,7 +168,7 @@ describe("sources", () => {
   });
 
   it("never sends the console's own source id upstream", () => {
-    // `/api/admin/apps/console/audit-logs` is a 404 by design. Calling it
+    // Asking upstream for a `console` source is refused by design. Calling it
     // would also render "Kora unavailable" on a view not showing Kora.
     expect(upstreamProductFor(CONSOLE_SOURCE)).toBeNull();
     expect(includesConsoleSource(CONSOLE_SOURCE)).toBe(true);

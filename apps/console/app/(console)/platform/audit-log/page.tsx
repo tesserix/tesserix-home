@@ -41,7 +41,7 @@ import { AuditTimeline, type SourceNotice } from "./audit-timeline";
  *
  * Two reads, deliberately unequal in kind:
  *
- *   products — apps/web's `/api/admin/apps/all/audit-logs`. ONE request, not
+ *   products — platform-api's `/v1/audit`. ONE request, not
  *              three: the fan-out to mark8ly, kora-api and homechef-api lives
  *              behind that endpoint, along with the partial-failure semantics
  *              that make "one product is down" expressible.

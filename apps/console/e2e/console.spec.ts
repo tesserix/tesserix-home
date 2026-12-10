@@ -15,12 +15,10 @@ import { expect, test, type Page } from "@playwright/test";
  * What this file does NOT cover, and why:
  *
  * - The ticket journey (queue, detail, reply, status transition) is
- *   server-rendered from apps/web's admin API. Playwright can only intercept
+ *   server-rendered from platform-api. Playwright can only intercept
  *   requests the browser makes, not a server-side fetch, so this data never
- *   passes through page.route. Covering it needs either apps/web running
- *   against a seeded database, or a stub upstream selected via
- *   WEB_INTERNAL_ORIGIN. The stub is the cheaper path and is the obvious
- *   next increment. The reply flow is the console's only write verb and it
+ *   passes through page.route. Covering it needs a platform-api running
+ *   against a seeded database. The reply flow is the console's only write verb and it
  *   has no browser coverage today. (routes.spec.ts now opens the ticket
  *   detail route, but only to assert it renders at all — the journey, and
  *   everything about its content, is still uncovered.)

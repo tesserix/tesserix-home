@@ -15,7 +15,7 @@ import { SEVERITIES } from "@/lib/announcements";
 
 // Every action here gates on `mass-send`, and that gate is the point of #150.
 //
-// The surface this replaces — apps/web's /api/admin/platform-announcements —
+// The surface this replaces — the old apps/web platform-announcements admin route —
 // has NO capability check: its middleware enforces a session and nothing more,
 // so any operator with a login can publish to every merchant of every product.
 // Nobody is over-privileged today because every operator currently holds all
