@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { isInternal, requiresCapability } from "./internal-access";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CapabilityError } from "@tesserix/platform-auth";
+import { checkOperatorCapability } from "./auth/operator";
+import {
+  enforcesRouteCapabilities,
+  isInternal,
+  requiresCapability,
+} from "./internal-access";
 
 describe("today: AUTH_PROVIDER unset or google", () => {
   // The console is deployed and working. If this branch ever denies, every
@@ -97,16 +103,34 @@ describe("the platform operator allowlist opens the door on its own", () => {
   });
 });
 
-describe("IDENTITY_PROVIDER=cognito", () => {
+describe("IDENTITY_PROVIDER=cognito, AUTH_PROVIDER unset", () => {
   // Cognito's invite-only pool is the door, so the Zitadel email allowlist does
-  // not apply; the `read` capability from the access token is the entry.
+  // not apply; the `read` capability from the access token is the entry. The
+  // gates must enforce without AUTH_PROVIDER=zitadel.
+  beforeEach(() => {
+    vi.stubEnv("IDENTITY_PROVIDER", "cognito");
+    vi.stubEnv("AUTH_PROVIDER", "");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("requires a capability", () => {
+    expect(requiresCapability(undefined)).toBe(true);
+    expect(enforcesRouteCapabilities(undefined, undefined)).toBe(true);
+  });
+
   it("admits a holder of the entry capability regardless of email", () => {
-    expect(isInternal(["read"], "zitadel", "new.staff@tesserix.app", "cognito")).toBe(true);
+    expect(isInternal(["read"], undefined, "new.staff@tesserix.app")).toBe(true);
   });
 
   it("denies a session with no capabilities", () => {
-    expect(isInternal([], "zitadel", "samyak.rout@gmail.com", "cognito")).toBe(false);
-    expect(isInternal(undefined, "zitadel", "samyak.rout@gmail.com", "cognito")).toBe(false);
-    expect(isInternal(["crm"], "zitadel", "samyak.rout@gmail.com", "cognito")).toBe(false);
+    expect(isInternal([], undefined, "samyak.rout@gmail.com")).toBe(false);
+    expect(isInternal(undefined, undefined, "samyak.rout@gmail.com")).toBe(false);
+    expect(isInternal(["crm"], undefined, "samyak.rout@gmail.com")).toBe(false);
+  });
+
+  it("makes checkOperatorCapability refuse missing capabilities", () => {
+    expect(() => checkOperatorCapability({ roles: [] }, "read")).toThrow(CapabilityError);
+    expect(() => checkOperatorCapability({ roles: ["read"] }, "read")).not.toThrow();
+    expect(() => checkOperatorCapability({ roles: ["read"] }, "crm")).toThrow(CapabilityError);
   });
 });

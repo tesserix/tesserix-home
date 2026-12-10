@@ -106,7 +106,7 @@ into a deployment — which is what makes it safe to commit in
 With `IDENTITY_PROVIDER=cognito` the console signs staff in through Cognito's
 managed login (invite-only pool) using the same code flow; unset or `zitadel`
 keeps Zitadel. Required: `COGNITO_ISSUER`, `COGNITO_DOMAIN`, `COGNITO_CLIENT_ID`,
-`COGNITO_CLIENT_SECRET`, `COGNITO_REDIRECT_URI` (keep `AUTH_PROVIDER=zitadel`,
-which turns on the capability gates). The pool is the door: the Zitadel email
+`COGNITO_CLIENT_SECRET`, `COGNITO_REDIRECT_URI` (it enforces the capability gates
+itself; `AUTH_PROVIDER` is not needed). The pool is the door: the Zitadel email
 allowlist and org check do not apply, and entry needs the `read` capability from
 the verified access token. `/login` redirects straight to `/auth/login`.

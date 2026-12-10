@@ -15,7 +15,10 @@ import {
 export function requiresCapability(
   provider: string | undefined = process.env.AUTH_PROVIDER,
 ): boolean {
-  return provider === "zitadel";
+  // Cognito forces enforcement on its own: without this, an unset or odd
+  // AUTH_PROVIDER would make every gate a no-op and admit a user with no
+  // capabilities.
+  return provider === "zitadel" || process.env.IDENTITY_PROVIDER === "cognito";
 }
 
 /** `roles` is accepted and ignored — the allowlist decides, grants do not. */
@@ -23,13 +26,12 @@ export function isInternal(
   roles: readonly string[] | undefined,
   provider: string | undefined = process.env.AUTH_PROVIDER,
   email?: string | null,
-  identity: string | undefined = process.env.IDENTITY_PROVIDER,
 ): boolean {
   if (!requiresCapability(provider)) return true;
   // Cognito's invite-only pool is the door, not the Zitadel email allowlist:
   // entry is the `read` capability its access token grants. No capabilities,
   // no entry.
-  if (identity === "cognito") return hasCapability(roles, CONSOLE_ENTRY_CAPABILITY);
+  if (process.env.IDENTITY_PROVIDER === "cognito") return hasCapability(roles, CONSOLE_ENTRY_CAPABILITY);
   return isPlatformOperator(email);
 }
 
