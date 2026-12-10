@@ -22,15 +22,15 @@ describe("pageHref", () => {
   it("keeps the source and every filter, so Next stays inside the query asked", () => {
     const href = pageHref({ source: "mark8ly", status: "in_progress", page: "2" }, 3);
     const url = new URL(href, "http://console.test");
-    expect(url.pathname).toBe("/platform/onboarding/sessions");
+    expect(url.pathname).toBe("/mark8ly/signups/sessions");
     expect(url.searchParams.get("source")).toBe("mark8ly");
     expect(url.searchParams.get("status")).toBe("in_progress");
     expect(url.searchParams.get("page")).toBe("3");
   });
 
   it("gives the first page one canonical URL rather than two that render alike", () => {
-    expect(pageHref({ page: "2" }, 1)).toBe("/platform/onboarding/sessions");
-    expect(pageHref({}, 1)).toBe("/platform/onboarding/sessions");
+    expect(pageHref({ page: "2" }, 1)).toBe("/mark8ly/signups/sessions");
+    expect(pageHref({}, 1)).toBe("/mark8ly/signups/sessions");
   });
 });
 
@@ -59,7 +59,7 @@ describe("sessionsPager", () => {
   it("offers no previous page on the first", () => {
     expect(sessionsPager({}, 1, 50, 500, 50, 50).previousHref).toBeNull();
     expect(sessionsPager({}, 2, 50, 500, 50, 50).previousHref).toBe(
-      "/platform/onboarding/sessions",
+      "/mark8ly/signups/sessions",
     );
   });
 });

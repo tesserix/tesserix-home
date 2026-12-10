@@ -2,24 +2,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 const fetchOnboardingSessions = vi.fn();
-const fetchPlatformSources = vi.fn();
 
 vi.mock("@/lib/platform-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/platform-api")>()),
   fetchOnboardingSessions: (...args: unknown[]) => fetchOnboardingSessions(...args),
-  fetchPlatformSources: (...args: unknown[]) => fetchPlatformSources(...args),
 }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/platform/onboarding/sessions",
+  usePathname: () => "/mark8ly/signups/sessions",
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
 import { PlatformApiError } from "@/lib/platform-api";
 import type { OnboardingSession, OnboardingSessionList } from "@/lib/onboarding-sessions";
-import type { PlatformSources } from "@/lib/platform-sources";
-import { ONBOARDING_UNAVAILABLE_TITLE, SOURCES_UNREADABLE_MESSAGE } from "../source-choice";
+import { ONBOARDING_UNAVAILABLE_TITLE } from "../constants";
 import OnboardingSessionsPage, {
   isFiltered,
   readSessionFilters,
@@ -27,11 +24,6 @@ import OnboardingSessionsPage, {
   sessionsReadError,
   withoutErrorCode,
 } from "./page";
-
-const SOURCES: PlatformSources = {
-  endpoints: { onboarding: ["mark8ly"] },
-  entities: {},
-};
 
 const ROW: OnboardingSession = {
   id: "sess-1",
@@ -128,8 +120,6 @@ describe("sessionsReadError", () => {
 describe("sessionsPageState", () => {
   function state(over: Partial<Parameters<typeof sessionsPageState>[0]> = {}) {
     return sessionsPageState({
-      sourcesError: null,
-      choice: { kind: "source", source: "mark8ly" },
       sessionsError: null,
       page: PAGE,
       filtered: false,
@@ -158,21 +148,6 @@ describe("sessionsPageState", () => {
     });
     expect(resolved.kind).toBe("error");
   });
-
-  it("says the declarations could not be read, and names no product", () => {
-    const resolved = state({
-      sourcesError: new PlatformApiError("sources down", 503),
-      choice: null,
-      page: null,
-    });
-    expect(resolved.kind === "error" && resolved.message).toBe(SOURCES_UNREADABLE_MESSAGE);
-  });
-
-  it("renders an estate that declares nothing as parked", () => {
-    expect(state({ choice: { kind: "none-declared" }, page: null }).kind).toBe(
-      "instrumentation-unavailable",
-    );
-  });
 });
 
 describe("OnboardingSessionsPage", () => {
@@ -184,8 +159,7 @@ describe("OnboardingSessionsPage", () => {
     return OnboardingSessionsPage({ searchParams: Promise.resolve(params) });
   }
 
-  it("asks the product the deployment declares, with the URL's filters and page", async () => {
-    fetchPlatformSources.mockResolvedValue(SOURCES);
+  it("asks mark8ly, with the URL's filters and page", async () => {
     fetchOnboardingSessions.mockResolvedValue(PAGE);
 
     render(
@@ -205,7 +179,6 @@ describe("OnboardingSessionsPage", () => {
   });
 
   it("renders the merchant, the product's status and the outcome", async () => {
-    fetchPlatformSources.mockResolvedValue(SOURCES);
     fetchOnboardingSessions.mockResolvedValue(PAGE);
     render(await renderPage());
     expect(screen.getByText("merchant@example.com")).toBeTruthy();
@@ -214,7 +187,6 @@ describe("OnboardingSessionsPage", () => {
   });
 
   it("renders an empty queue as an answer rather than as a failure", async () => {
-    fetchPlatformSources.mockResolvedValue(SOURCES);
     fetchOnboardingSessions.mockResolvedValue(EMPTY_PAGE);
     render(await renderPage());
     expect(screen.queryAllByTestId("session-row")).toHaveLength(0);
@@ -222,7 +194,6 @@ describe("OnboardingSessionsPage", () => {
   });
 
   it("shows no rows at all when the list could not be read", async () => {
-    fetchPlatformSources.mockResolvedValue(SOURCES);
     fetchOnboardingSessions.mockRejectedValue(
       new PlatformApiError("the sessions could not be read", 503),
     );
@@ -231,16 +202,7 @@ describe("OnboardingSessionsPage", () => {
     expect(screen.getByText(/mark8ly/)).toBeTruthy();
   });
 
-  it("asks no product at all when the declarations could not be read", async () => {
-    fetchPlatformSources.mockRejectedValue(new PlatformApiError("sources down", 503));
-    fetchOnboardingSessions.mockResolvedValue(PAGE);
-    render(await renderPage());
-    expect(fetchOnboardingSessions).not.toHaveBeenCalled();
-    expect(screen.getByText(SOURCES_UNREADABLE_MESSAGE)).toBeTruthy();
-  });
-
   it("keeps the filter bar when a mistyped window is refused, so the operator can fix it", async () => {
-    fetchPlatformSources.mockResolvedValue(SOURCES);
     fetchOnboardingSessions.mockRejectedValue(
       new PlatformApiError(
         "onboarding sessions: BAD_REQUEST — created_from must be an RFC 3339 timestamp, " +
@@ -254,10 +216,9 @@ describe("OnboardingSessionsPage", () => {
   });
 
   it("links back to the funnel for the same product", async () => {
-    fetchPlatformSources.mockResolvedValue(SOURCES);
     fetchOnboardingSessions.mockResolvedValue(PAGE);
     render(await renderPage());
     const link = screen.getByRole("link", { name: /back to the funnel/i });
-    expect(link.getAttribute("href")).toBe("/platform/onboarding?source=mark8ly");
+    expect(link.getAttribute("href")).toBe("/mark8ly/signups");
   });
 });

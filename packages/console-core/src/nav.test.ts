@@ -45,6 +45,7 @@ describe("mark8lyNav", () => {
       "Users",
       "Billing",
       "Email templates",
+      "Announcements",
       "Migration fast-path review",
     ]);
   });
@@ -168,7 +169,7 @@ describe("platformNav", () => {
     // (see RouteEntry.web); what it must never do is throw, which is what an
     // id absent from ROUTES does.
     const items = collectItems(platformNav);
-    expect(items.length).toBeGreaterThan(8);
+    expect(items.length).toBeGreaterThan(6);
     for (const item of items) {
       expect(() => webPath(item.route)).not.toThrow();
     }
@@ -193,25 +194,21 @@ describe("platformNav", () => {
     expect(operate!.items.map((item) => item.route)).not.toContain("platform.crm");
   });
 
-  it("carries the onboarding funnel on the platform rail, not on mark8ly's", () => {
-    // §2's rule decides the rail: a surface belongs on the platform rail when
-    // the operator's question spans products, and "where do signups stall" is
-    // a question every product with onboarding has. mark8ly is the first
-    // implementer, not the only conceivable one — so this entry must not
-    // migrate onto the product rail the way the migration fast-path queue did.
-    expect(collectItems(platformNav).map((item) => item.route)).toContain(
-      "platform.onboarding",
-    );
-    expect(navItems(mark8lyNav).map((item) => item.route)).not.toContain(
-      "platform.onboarding",
-    );
+  it("carries signups and announcements on mark8ly's rail, not the platform rail", () => {
+    // Signups is mark8ly's funnel and is reached through the Overview tab row,
+    // so it has no rail entry of its own; announcements is a rail entry.
+    const platform = collectItems(platformNav).map((item) => item.route);
+    const mark8ly = navItems(mark8lyNav).map((item) => item.route);
+    expect(platform).not.toContain("mark8ly.signups");
+    expect(platform).not.toContain("mark8ly.announcements");
+    expect(mark8ly).toContain("mark8ly.announcements");
+    expect(mark8ly).not.toContain("mark8ly.signups");
   });
 
-  it("links the onboarding funnel rather than showing it as pending", () => {
-    // The console serves this page. `pending` means "the console has not
-    // built it", and leaving it set would render a built surface inert behind
-    // a SOON badge — the same failure the audit log's assertion above guards.
-    expect(isPending("platform.onboarding")).toBe(false);
+  it("links the signups funnel rather than showing it as pending", () => {
+    // The console serves this page; `pending` would render it inert.
+    expect(isPending("mark8ly.signups")).toBe(false);
+    expect(isPending("mark8ly.announcements")).toBe(false);
   });
 
   it("puts Organisations in Growth, ahead of import", () => {

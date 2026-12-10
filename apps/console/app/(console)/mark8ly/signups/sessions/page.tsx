@@ -14,29 +14,22 @@ import {
 } from "@/components/kit/surface-state";
 import {
   fetchOnboardingSessions,
-  fetchPlatformSources,
   ONBOARDING_SESSIONS_LIMIT,
   type OnboardingSessionFilters,
 } from "@/lib/platform-api";
-import { slugsDeclaring, type PlatformSources } from "@/lib/platform-sources";
 import type { OnboardingSessionList } from "@/lib/onboarding-sessions";
 import {
-  chooseSource,
-  ONBOARDING_ENDPOINT,
-  ONBOARDING_PATH,
   ONBOARDING_UNAVAILABLE_MESSAGE,
   ONBOARDING_UNAVAILABLE_TITLE,
-  requestedSource,
-  sourcesReadError,
-  unknownSourceMessage,
+  SIGNUPS_PATH,
+  SIGNUPS_SOURCE,
   type OnboardingSearchParams,
-  type SourceChoice,
-} from "../source-choice";
+} from "../constants";
 import { pageHref, readPage, sessionsPager } from "./pager";
 import { SessionsView } from "./sessions-view";
 
 /**
- * `/platform/onboarding/sessions` — the rows behind the funnel's counts
+ * `/mark8ly/signups/sessions` — the rows behind the funnel's counts
  * (tesserix-home#448).
  *
  * # Why this is its own route
@@ -112,12 +105,6 @@ export const SESSION_FILTERS: FilterDescriptor[] = [
   { key: "created_from", label: "Created from", type: "search" },
   { key: "created_to", label: "Created to", type: "search" },
 ];
-
-/** The one param the filter bar must not touch: it chooses WHICH product's
- *  queue this is, not how it is narrowed. `mergeFiltersIntoQuery` preserves
- *  every param that is not a descriptor, so this is a statement of what is
- *  relied on rather than a mechanism. */
-export const SOURCE_PARAM = "source";
 
 export const SESSIONS_EMPTY_MESSAGE = "No onboarding sessions match this view.";
 
@@ -224,8 +211,6 @@ export function sessionsReadError(caught: unknown, source: string): SurfaceError
 }
 
 export interface SessionsStateInput {
-  readonly sourcesError: unknown;
-  readonly choice: SourceChoice | null;
   readonly sessionsError: unknown;
   readonly page: OnboardingSessionList | null;
   readonly filtered: boolean;
@@ -234,10 +219,6 @@ export interface SessionsStateInput {
 /**
  * Which state the page is in.
  *
- * The sources read is checked first and short-circuits: without it there is no
- * product to ask about, and every later branch would be about one nobody
- * chose. There is no fallback slug on any path — see `source-choice.ts`.
- *
  * On the sessions branch `rows` is the parsed list, so an empty one resolves
  * to `empty` or `filtered-empty` — both of which are TRUE, because a read that
  * failed never produces a list at all. That is the whole of the
@@ -245,30 +226,9 @@ export interface SessionsStateInput {
  * `parseOnboardingSessions` refuses to turn an unreadable body into `[]`.
  */
 export function sessionsPageState(input: SessionsStateInput): SurfaceState {
-  if (input.sourcesError) {
-    return resolveState({
-      isLoading: false,
-      error: sourcesReadError(input.sourcesError),
-      rows: [],
-      filtered: false,
-    });
-  }
-  if (input.choice === null || input.choice.kind === "none-declared") {
-    return {
-      kind: "instrumentation-unavailable",
-      title: ONBOARDING_UNAVAILABLE_TITLE,
-      message: ONBOARDING_UNAVAILABLE_MESSAGE,
-    };
-  }
-  if (input.choice.kind === "unknown-source") {
-    return {
-      kind: "error",
-      message: unknownSourceMessage(input.choice.requested, input.choice.declared),
-    };
-  }
   return resolveState({
     isLoading: false,
-    error: sessionsReadError(input.sessionsError, input.choice.source),
+    error: sessionsReadError(input.sessionsError, SIGNUPS_SOURCE),
     rows: input.page?.rows ?? [],
     filtered: input.filtered,
   });
@@ -280,13 +240,6 @@ export function currentPath(searchParams: OnboardingSearchParams): string {
   return pageHref(searchParams, readPage(searchParams));
 }
 
-/** The funnel for the product being listed, carrying the source across so the
- *  two surfaces agree about which product they describe. */
-export function funnelLink(choice: SourceChoice | null): string {
-  if (choice?.kind !== "source") return ONBOARDING_PATH;
-  return `${ONBOARDING_PATH}?${new URLSearchParams({ [SOURCE_PARAM]: choice.source }).toString()}`;
-}
-
 export default async function OnboardingSessionsPage({
   searchParams,
 }: {
@@ -296,28 +249,15 @@ export default async function OnboardingSessionsPage({
   const filters = readSessionFilters(resolved);
   const pageNumber = readPage(resolved);
 
-  let sources: PlatformSources | null = null;
-  let sourcesError: unknown = null;
-  try {
-    sources = await fetchPlatformSources();
-  } catch (caught) {
-    sourcesError = caught;
-  }
-
-  const declared = sources ? slugsDeclaring(sources, ONBOARDING_ENDPOINT) : [];
-  const choice = sources ? chooseSource(declared, requestedSource(resolved)) : null;
-
   let sessions: OnboardingSessionList | null = null;
   let sessionsError: unknown = null;
-  if (choice?.kind === "source") {
-    try {
-      sessions = await fetchOnboardingSessions(choice.source, filters, pageNumber);
-    } catch (caught) {
-      // Caught rather than thrown on to the error boundary: a 400 from a
-      // mistyped date and a 501 from an unfederated estate are both states
-      // this page renders, and neither deserves a blank screen.
-      sessionsError = caught;
-    }
+  try {
+    sessions = await fetchOnboardingSessions(SIGNUPS_SOURCE, filters, pageNumber);
+  } catch (caught) {
+    // Caught rather than thrown on to the error boundary: a 400 from a
+    // mistyped date and a 501 from an unfederated estate are both states
+    // this page renders, and neither deserves a blank screen.
+    sessionsError = caught;
   }
 
   return (
@@ -328,7 +268,7 @@ export default async function OnboardingSessionsPage({
       />
 
       <p className="text-sm">
-        <Link className="underline underline-offset-4" href={funnelLink(choice)}>
+        <Link className="underline underline-offset-4" href={SIGNUPS_PATH}>
           Back to the funnel
         </Link>
       </p>
@@ -336,7 +276,7 @@ export default async function OnboardingSessionsPage({
       <SessionsView
         descriptors={SESSION_FILTERS}
         values={toFilterValues(filters)}
-        source={choice?.kind === "source" ? choice.source : null}
+        source={SIGNUPS_SOURCE}
         rows={sessions?.rows ?? []}
         total={sessions?.total ?? 0}
         pager={sessionsPager(
@@ -348,8 +288,6 @@ export default async function OnboardingSessionsPage({
           ONBOARDING_SESSIONS_LIMIT,
         )}
         state={sessionsPageState({
-          sourcesError,
-          choice,
           sessionsError,
           page: sessions,
           filtered: isFiltered(filters),

@@ -137,6 +137,8 @@ export const mark8lyNav: readonly NavEntry[] = [
   // read as "mark8ly's templates" generically, and mark8ly has storefront
   // themes too.
   { name: "Email templates", route: "mark8ly.emailTemplates", icon: "mail" },
+  // Signups is not here: it is the second tab on the Overview page.
+  { name: "Announcements", route: "mark8ly.announcements", icon: "megaphone" },
   // Last. It was first when it was the only entry; it moves to the end
   // because it is the one entry still `pending`, and a rail whose first row
   // is an unclickable SOON badge reads as a rail that does not work. No
@@ -179,11 +181,6 @@ export const platformNav: readonly NavEntry[] = [
         icon: "layout-dashboard",
       },
       { name: "Tickets", route: "platform.tickets", icon: "life-buoy" },
-      {
-        name: "Announcements",
-        route: "platform.announcements",
-        icon: "megaphone",
-      },
     ],
   },
   // No "Health" group: its entries were unbuilt `pending` placeholders that
@@ -216,18 +213,6 @@ export const platformNav: readonly NavEntry[] = [
     // list will simply import without it. Ordered queue → do-not-contact →
     // import so the rail reads in the order the work has to happen.
     items: [
-      // Onboarding leads Growth, ahead of the CRM cluster: the CRM is the
-      // pipeline before a signup and onboarding is the signup itself.
-      //
-      // Growth rather than Operate: this is not service upkeep. It is read to
-      // answer where prospective tenants are dropping out, which is revenue
-      // work in exactly the sense this group was created for.
-      //
-      // `users` is the only `users` left in Growth: the two CRM entries
-      // below took `list-checks` and `globe` when they were told apart. A
-      // dedicated "funnel" key would still read better and is affordable —
-      // one registry entry, see icons.ts — it is simply not this change.
-      { name: "Onboarding", route: "platform.onboarding", icon: "users" },
       // "Follow-ups", not "CRM". Every other entry in this group names what
       // you do or what you see; "CRM" named the system all of them
       // collectively are, which left it indistinguishable from Organisations

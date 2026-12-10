@@ -171,9 +171,12 @@ test.describe("console command palette", () => {
     const input = dialog.getByRole("combobox");
     await expect(input).toBeFocused();
 
-    // 2. Typing narrows the list. "onboarding" matches exactly two routes —
-    // Platform · Onboarding and Platform · Onboarding Sessions — so
-    // the highlight transition below is actually observable. A query with a
+    // 2. Typing narrows the list. "signup" matches exactly two routes —
+    // Mark8ly · Signups and Mark8ly · Signup Sessions (the palette does a
+    // case-insensitive substring match over each route's id, segments and
+    // label, see `routeEntries` in lib/search.ts; no other route id or label
+    // contains "signup") — so the highlight transition below is actually
+    // observable. A query with a
     // single match is already active before any key press and proves
     // nothing.
     //
@@ -186,7 +189,7 @@ test.describe("console command palette", () => {
     // exercises exactly the case where it bites (Enter fired before any
     // arrow key touches it). Here we press ArrowDown first specifically to
     // land on a known, correct row before asserting the transition.
-    await input.fill("onboarding");
+    await input.fill("signup");
     const options = dialog.getByRole("option");
     await expect(options).toHaveCount(2);
     const firstOption = options.nth(0);

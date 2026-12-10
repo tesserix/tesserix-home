@@ -80,7 +80,7 @@ import { ProductOverview } from "./overview-view";
  *
  * # Why the declarations cannot decide this on their own
  *
- * `/platform/onboarding` reads `/v1/platform/sources` first and treats its
+ * `/mark8ly/signups` reads `/v1/platform/sources` first and treats its
  * answer as the whole truth about which products it may ask. This page cannot:
  * `sources` is the inversion of `FEDERATION_<SLUG>_ENDPOINTS` and `_ENTITIES`,
  * both OPTIONAL in `registry.go`, while `/v1/kpis` is scoped to
@@ -202,6 +202,7 @@ export default async function ProductOverviewPage({
       />
 
       <ProductOverview
+        product={id}
         productLabel={label}
         metrics={state.kind === "ready" ? kpis : null}
         state={state}

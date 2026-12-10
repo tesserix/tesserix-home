@@ -234,7 +234,7 @@ export const ESTATE: readonly EstateProduct[] = [
     // It counts a PENDING entry, exactly as the 1 before #137 did: `entries`
     // is the size of the rail the console renders, and a SOON badge is a row
     // on it. Everything the collision note above says still holds, one higher.
-    entries: 6,
+    entries: 7,
     migrated: false,
     // Counted from `mark8lyNav`, not from apps/web's eight — see
     // `entriesFrom`'s own doc for why this had to become explicit rather than

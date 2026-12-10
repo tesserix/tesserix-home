@@ -56,28 +56,28 @@ describe("route identity", () => {
   });
 
   it("is never active for a renderer the route has no path for", () => {
-    // "platform.onboardingSessions" has no `mobile` path at all (see RouteEntry.mobile) —
+    // "mark8ly.signupSessions" has no `mobile` path at all (see RouteEntry.mobile) —
     // without a guard, `target` is `undefined` and the string-prefix checks
     // fall through to comparing against the literal "undefined/", which can
     // spuriously match. The honest answer for "no path to be active against"
     // is `false`, not a string match on the word "undefined".
-    expect(isRouteActive("/platform/onboarding/sessions", "platform.onboardingSessions", "mobile")).toBe(false);
-    // Same trap on the `web` prefix — "platform.onboardingSessions" has no `web` path
+    expect(isRouteActive("/mark8ly/signups/sessions", "mark8ly.signupSessions", "mobile")).toBe(false);
+    // Same trap on the `web` prefix — "mark8ly.signupSessions" has no `web` path
     // either, and this path was already reachable before `mobile` became
     // optional (`web` always was), so it is equally worth pinning here.
-    expect(isRouteActive("/platform/onboarding/sessions", "platform.onboardingSessions", "web")).toBe(false);
+    expect(isRouteActive("/mark8ly/signups/sessions", "mark8ly.signupSessions", "web")).toBe(false);
   });
 
   it("does not match a path that collides with the string an absent target stringifies to", () => {
-    // Deliberately absurd input, and that is the point: `platform.onboardingSessions` has no
+    // Deliberately absurd input, and that is the point: `mark8ly.signupSessions` has no
     // `mobile` or `web` path, so without the undefined guard `target`
     // stringifies into the template as "undefined/" and ANY path under a
     // literal "undefined/" prefix would match. A tidier currentPath cannot
     // tell the guarded and unguarded versions apart — both answer `false` for
     // it — so a test built on one would pass against the very bug it exists
     // to catch. This is the ablation that actually distinguishes them.
-    expect(isRouteActive("undefined/anything", "platform.onboardingSessions", "mobile")).toBe(false);
-    expect(isRouteActive("undefined/anything", "platform.onboardingSessions", "web")).toBe(false);
+    expect(isRouteActive("undefined/anything", "mark8ly.signupSessions", "mobile")).toBe(false);
+    expect(isRouteActive("undefined/anything", "mark8ly.signupSessions", "web")).toBe(false);
   });
 });
 
@@ -119,7 +119,7 @@ describe("route capability", () => {
   });
 
   it("returns the declared capability where a route sets one", () => {
-    expect(routeCapability("platform.announcements")).toBe("mass-send");
+    expect(routeCapability("mark8ly.announcements")).toBe("mass-send");
     expect(routeCapability("platform.crm")).toBe("crm");
   });
 

@@ -114,7 +114,7 @@ import { EntityIndex } from "./entity-index";
  * would put a real extra round trip on every load of the common, FEDERATED
  * path to save one refused request on the rare unfederated one. So both reads
  * are issued together and the refusal is discarded unread. That is a departure
- * from `/platform/onboarding`, which serialises — it must, because it has no
+ * from `/mark8ly/signups`, which serialises — it must, because it has no
  * source to ask about until the picker's list arrives, and this page's source
  * comes from the registry.
  */

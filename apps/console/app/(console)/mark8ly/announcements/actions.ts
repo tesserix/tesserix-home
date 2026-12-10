@@ -101,7 +101,7 @@ export async function createAnnouncementAction(
   );
   if (!result.ok) return result;
 
-  revalidatePath("/platform/announcements");
+  revalidatePath("/mark8ly/announcements");
   return { ok: true };
 }
 

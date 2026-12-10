@@ -1,4 +1,4 @@
-import { ONBOARDING_SESSIONS_PATH, type OnboardingSearchParams } from "../source-choice";
+import { SIGNUP_SESSIONS_PATH, type OnboardingSearchParams } from "../constants";
 
 /**
  * Paging for the onboarding session queue.
@@ -60,7 +60,7 @@ export function pageHref(searchParams: OnboardingSearchParams, page: number): st
   // may share or paste into a ticket.
   if (page > 1) params.set("page", String(page));
   const query = params.toString();
-  return query ? `${ONBOARDING_SESSIONS_PATH}?${query}` : ONBOARDING_SESSIONS_PATH;
+  return query ? `${SIGNUP_SESSIONS_PATH}?${query}` : SIGNUP_SESSIONS_PATH;
 }
 
 export interface SessionsPager {

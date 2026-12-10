@@ -11,6 +11,7 @@ import {
 } from "./overview-view";
 
 const BASE: ProductOverviewProps = {
+  product: "mark8ly",
   productLabel: "Mark8ly",
   metrics: { orders_today: 42 },
   state: { kind: "ready" },
@@ -64,6 +65,16 @@ describe("metricValueText", () => {
   it("spells a boolean out rather than translating it", () => {
     expect(metricValueText(true)).toBe("true");
     expect(metricValueText(false)).toBe("false");
+  });
+});
+
+describe("ProductOverview tabs", () => {
+  it("renders the Overview/Signups tabs with Overview current", () => {
+    renderOverview();
+    expect(screen.getByRole("link", { name: "Overview" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Signups" }).getAttribute("href")).toBe(
+      "/mark8ly/signups",
+    );
   });
 });
 

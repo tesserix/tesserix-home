@@ -12,7 +12,7 @@ import { PlatformApiError } from "./platform-api-error";
  * Several federated routes are scoped to the products DECLARING an endpoint,
  * require a `source`, and answer 400 for a product that did not declare one.
  * Until this route there was nothing a caller could read to avoid that 400,
- * which is why `/platform/onboarding` carried a hardcoded `mark8ly` and could
+ * which is why `/mark8ly/signups` carried a hardcoded `mark8ly` and could
  * not offer a picker: the picker would have offered sources the API refuses.
  *
  * The list is the DEPLOYMENT's own declarations rather than a console-side

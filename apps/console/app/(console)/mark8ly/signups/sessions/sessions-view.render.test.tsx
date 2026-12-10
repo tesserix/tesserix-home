@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/platform/onboarding/sessions",
+  usePathname: () => "/mark8ly/signups/sessions",
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
@@ -34,7 +34,7 @@ function renderView(props: Partial<Parameters<typeof SessionsView>[0]> = {}) {
       state={{ kind: "ready" }}
       emptyMessage="No onboarding sessions match this view."
       scopeNote="Times are RFC 3339 instants."
-      reauthReturnTo="/platform/onboarding/sessions"
+      reauthReturnTo="/mark8ly/signups/sessions"
       {...props}
     />,
   );

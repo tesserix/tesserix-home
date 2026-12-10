@@ -40,7 +40,7 @@ interface RouteEntry {
   web?: string;
   /**
    * Path in the mobile app. Optional for the same reason `web` is: a route
-   * that exists only in the console (`platform.onboardingSessions`) has no mobile
+   * that exists only in the console (`mark8ly.signupSessions`) has no mobile
    * counterpart to record, and a placeholder path here would claim one that
    * was never built. Most routes happen to set this,
    * which is why it looked required — it never was one.
@@ -107,7 +107,7 @@ interface RouteEntry {
    * usually the surface the route belongs to (`crm`, `support`, `platform`);
    * where the route exists only to perform one high-blast-radius act, name the
    * verb instead, because offering a page whose only purpose the operator
-   * cannot carry out is a dead end — `platform.announcements` is `mass-send`
+   * cannot carry out is a dead end — `mark8ly.announcements` is `mass-send`
    * for exactly that reason.
    *
    * Lives here beside `pending`/`retired` because it is a property of route
@@ -411,13 +411,6 @@ export const ROUTES = {
     mobile: "/platform/tickets",
     capability: "support",
   },
-  // `mass-send` names announcements explicitly, and they are irrevocable once
-  // sent. Offering the composer to someone who cannot send is a dead end.
-  "platform.announcements": {
-    web: "/admin/platform-announcements",
-    mobile: "/platform/announcements",
-    capability: "mass-send",
-  },
   // The estate's audit timeline (#139): every product's audit trail plus the
   // console's own operator log, in one surface, newest first.
   //
@@ -522,13 +515,14 @@ export const ROUTES = {
   // NOT `pending`: the console serves this page. `platform`, not `billing`,
   // matching the gate platform-api puts on the route — a funnel that ends in
   // a paid conversion is still an operational question, not a revenue surface.
-  "platform.onboarding": {
-    console: "/platform/onboarding",
+  "mark8ly.signups": {
+    console: "/mark8ly/signups",
     capability: "platform",
+    product: "mark8ly",
   },
 
   // The rows behind the funnel's counts (#448). A SEPARATE route rather than a
-  // section of `platform.onboarding`, and the split is by question: the funnel
+  // section of `mark8ly.signups`, and the split is by question: the funnel
   // answers "where do merchants stall", this answers "which merchant do I
   // call". Different audiences, and different working shapes — one is a
   // glance, the other is a queue with filters and paging.
@@ -542,16 +536,26 @@ export const ROUTES = {
   // that is reached only from another page. A rail item would advertise the
   // list as a peer of the funnel, when it is the funnel's detail — and would
   // put the estate's one PII queue one click from every operator's landing
-  // page. `platform.onboarding` is not `exact`, so this path still highlights
-  // the Onboarding rail entry while an operator is here.
+  // page. It is reached from the Signups tab.
   //
   // Same capability as the funnel: platform-api gates both routes on
   // `platform`. That the rows carry PII is not a second capability — the
   // console has no verb capability for reading it, and inventing one here
   // would gate a surface on something no operator holds.
-  "platform.onboardingSessions": {
-    console: "/platform/onboarding/sessions",
+  "mark8ly.signupSessions": {
+    console: "/mark8ly/signups/sessions",
     capability: "platform",
+    product: "mark8ly",
+  },
+
+  // `mass-send` names announcements explicitly, and they are irrevocable once
+  // sent. Offering the composer to someone who cannot send is a dead end.
+  "mark8ly.announcements": {
+    web: "/admin/platform-announcements",
+    mobile: "/platform/announcements",
+    console: "/mark8ly/announcements",
+    capability: "mass-send",
+    product: "mark8ly",
   },
 
   "platform.uptime": {
@@ -774,7 +778,7 @@ export function isRouteActive(
   const target = resolveTarget(id, prefix);
   // `web` and `mobile` are both optional (see RouteEntry), so a route can
   // have no path at all for a given renderer — a console-only surface like
-  // `platform.onboardingSessions` has no `mobile`, and a console-native one has no `web`.
+  // `mark8ly.signupSessions` has no `mobile`, and a console-native one has no `web`.
   // Without this guard, `target` is `undefined` and the checks below fall
   // through to comparing against the literal string "undefined/" rather than
   // reporting "not active", which is the honest answer when there is no path
@@ -811,7 +815,7 @@ export function isRouteActive(
  *
  * `candidates` is caller-supplied rather than read from `ROUTES`, because the
  * rule is about what a RAIL renders side by side. A route nested under
- * another that is not in the same rail (`platform.onboardingSessions`, which
+ * another that is not in the same rail (`mark8ly.signupSessions`, which
  * is reached only from the funnel page) must not suppress the entry the
  * operator can actually see.
  */

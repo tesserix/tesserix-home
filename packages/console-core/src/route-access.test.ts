@@ -41,6 +41,15 @@ describe("the mark8ly billing surface", () => {
   });
 });
 
+describe("the mark8ly signups and announcements surfaces", () => {
+  it("keeps the capabilities the platform ids carried", () => {
+    expect(capabilityForPath("/mark8ly/announcements")).toBe("mass-send");
+    expect(capabilityForPath("/mark8ly/signups")).toBe("platform");
+    expect(capabilityForPath("/mark8ly/signups/sessions")).toBe("platform");
+    expect(routeForPath("/mark8ly/signups/sessions")).toBe("mark8ly.signupSessions");
+  });
+});
+
 describe("capabilityForPath", () => {
   it("returns the capability the resolved surface declares", () => {
     expect(capabilityForPath(consolePath("platform.crm"))).toBe(routeCapability("platform.crm"));

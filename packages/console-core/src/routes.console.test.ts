@@ -34,10 +34,10 @@ describe("consolePath", () => {
     // /admin/inbox, and expo-router has no screen for it. A `mobile` path
     // written here purely to satisfy this loop would claim a screen that was
     // never built — the failure RouteEntry.mobile exists to prevent.
-    // "platform.onboarding" is excluded for that same second reason: the
+    // "mark8ly.signups" is excluded for that same second reason: the
     // funnel is a console surface over the platform API's federated read, and
     // expo-router has no screen for it either.
-    // "platform.onboardingSessions" likewise, and more so: the session list is
+    // "mark8ly.signupSessions" likewise, and more so: the session list is
     // reached only from the funnel and carries merchant email addresses, which
     // is not a surface to put on a phone by default.
     // "platform.profile" is excluded for the second reason as well: it is the
@@ -63,8 +63,9 @@ describe("consolePath", () => {
         id === "mark8ly.billing" ||
         id === "mark8ly.billingCatalog" ||
         id === "mark8ly.emailTemplates" ||
-        id === "platform.onboarding" ||
-        id === "platform.onboardingSessions" ||
+        id === "mark8ly.signups" ||
+        id === "mark8ly.signupSessions" ||
+        id === "mark8ly.announcements" ||
         id === "platform.profile"
       )
         continue;
@@ -141,11 +142,11 @@ describe("console-native surfaces record no apps/web path", () => {
     //     migration fast-path review queue. The surface it renders —
     //     mark8ly's `/admin/inbox` `migration_fast_path` kind — postdates
     //     apps/web, so there is no predecessor to record.
-    //   - platform.onboarding: apps/web's mark8ly rail has onboarding
+    //   - mark8ly.signups: apps/web's mark8ly rail has onboarding
     //     surfaces, but they are one product's own screens — there was never
     //     an estate-wide funnel to succeed, which is the whole reason this
     //     route is `platform.*` rather than `mark8ly.*`.
-    //   - platform.onboardingSessions: the same, one level down. The rows
+    //   - mark8ly.signupSessions: the same, one level down. The rows
     //     behind the funnel's counts come from a federated read (#447) that
     //     postdates apps/web entirely.
     //   - platform.profile: the operator's own record. apps/web had no such
@@ -168,8 +169,8 @@ describe("console-native surfaces record no apps/web path", () => {
       "platform.auditLog",
       "mark8ly.billing",
       "mark8ly.billingCatalog",
-      "platform.onboarding",
-      "platform.onboardingSessions",
+      "mark8ly.signups",
+      "mark8ly.signupSessions",
       "platform.crmImport",
       "platform.crmSuppressions",
       "platform.crmTemplates",
@@ -293,16 +294,16 @@ describe("isMostSpecificActiveRoute picks one rail entry, not two", () => {
   });
 
   it("ignores a longer route that is not in the given rail", () => {
-    // `platform.onboardingSessions` (/platform/onboarding/sessions) is nested
-    // under `platform.onboarding` but is deliberately absent from the rail.
+    // `mark8ly.signupSessions` (/mark8ly/signups/sessions) is nested
+    // under `mark8ly.signups` but is deliberately absent from the rail.
     // An entry an operator cannot see must not put out the one they can.
     // Uses the real rail-derived `railRoutes`, not a hand-written list, so
-    // this fails the day `platform.onboardingSessions` joins the rail — the
+    // this fails the day `mark8ly.signupSessions` joins the rail — the
     // exact change that would break the behaviour being pinned here.
     expect(
       isMostSpecificActiveRoute(
-        "/platform/onboarding/sessions",
-        "platform.onboarding",
+        "/mark8ly/signups/sessions",
+        "mark8ly.signups",
         railRoutes,
         "console",
       ),
@@ -312,22 +313,22 @@ describe("isMostSpecificActiveRoute picks one rail entry, not two", () => {
     // excludes it by design.
     expect(
       isMostSpecificActiveRoute(
-        "/platform/onboarding/sessions",
-        "platform.onboarding",
-        ["platform.onboarding", "platform.onboardingSessions"],
+        "/mark8ly/signups/sessions",
+        "mark8ly.signups",
+        ["mark8ly.signups", "mark8ly.signupSessions"],
         "console",
       ),
     ).toBe(false);
   });
 
   it("returns false for a route with no path on the given renderer", () => {
-    // `platform.onboardingSessions` is console-only, so it has no `web` path — the same
+    // `mark8ly.signupSessions` is console-only, so it has no `web` path — the same
     // gap `isRouteActive` guards. The narrowing must not resolve `undefined`
     // and then compare lengths against the literal "undefined".
     expect(
       isMostSpecificActiveRoute(
-        "/platform/onboarding/sessions",
-        "platform.onboardingSessions",
+        "/mark8ly/signups/sessions",
+        "mark8ly.signupSessions",
         railRoutes,
         "web",
       ),
@@ -406,14 +407,14 @@ describe("the onboarding session list", () => {
     // Its own id rather than a `?view=` on the funnel: the funnel answers
     // "where do merchants stall" and this answers "which merchant do I call".
     // The nesting is what keeps the rail highlighting the funnel's entry while
-    // an operator is here — `platform.onboarding` is deliberately not `exact`.
-    expect(consolePath("platform.onboardingSessions")).toBe(
-      "/platform/onboarding/sessions",
+    // an operator is here — `mark8ly.signups` is deliberately not `exact`.
+    expect(consolePath("mark8ly.signupSessions")).toBe(
+      "/mark8ly/signups/sessions",
     );
-    expect(isPending("platform.onboardingSessions")).toBe(false);
+    expect(isPending("mark8ly.signupSessions")).toBe(false);
     expect(
-      consolePath("platform.onboardingSessions").startsWith(
-        consolePath("platform.onboarding"),
+      consolePath("mark8ly.signupSessions").startsWith(
+        consolePath("mark8ly.signups"),
       ),
     ).toBe(true);
   });
@@ -422,7 +423,8 @@ describe("the onboarding session list", () => {
     // A rail entry would advertise it as a peer of the funnel and put merchant
     // email addresses one click from every operator's landing page.
     const railed = navItems(platformNav).map((item) => item.route);
-    expect(railed).toContain("platform.onboarding");
-    expect(railed).not.toContain("platform.onboardingSessions");
+    // Signups is reached through the mark8ly Overview tab row, not a rail.
+    expect(railed).not.toContain("mark8ly.signups");
+    expect(railed).not.toContain("mark8ly.signupSessions");
   });
 });

@@ -10,6 +10,7 @@
 // rendering logic in it.
 "use client";
 
+import type { ProductId } from "@tesserix/console-core";
 import { StatTile } from "@/components/kit/stat-tile";
 import { SurfaceStateView } from "@/components/kit/states";
 // `import type` only — never a value import. `surface-state.ts` and `kpis.ts`
@@ -19,6 +20,7 @@ import { SurfaceStateView } from "@/components/kit/states";
 // cannot see this; only `next build` fails.
 import type { SurfaceState } from "@/components/kit/surface-state";
 import type { MetricValue, ProductKpis } from "@/lib/kpis";
+import { ProductOverviewTabs } from "./overview-tabs";
 
 /**
  * The client half of the generic product overview: one `StatTile` per metric
@@ -72,6 +74,7 @@ export function metricValueText(value: MetricValue): string | number {
 }
 
 export interface ProductOverviewProps {
+  product: ProductId;
   /** Display name, for the section's accessible label. */
   productLabel: string;
   /** The metrics map, or `null` when the read did not produce one. */
@@ -82,6 +85,7 @@ export interface ProductOverviewProps {
 }
 
 export function ProductOverview({
+  product,
   productLabel,
   metrics,
   state,
@@ -89,6 +93,7 @@ export function ProductOverview({
 }: ProductOverviewProps) {
   return (
     <div className="flex flex-col gap-8">
+      <ProductOverviewTabs product={product} active="overview" />
       {/* Renders `null` for `ready`, so it sits above the tiles
           unconditionally — the 501 callout in particular is this surface's
           whole answer, and its copy is carried on the state by

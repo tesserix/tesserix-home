@@ -14,7 +14,7 @@ export const metadata = { title: "Announcements" };
  *
  * The read is NOT gated here beyond the console's own route gate: reaching this
  * path already requires `mass-send`, because routes.ts declares the capability
- * against `platform.announcements` and the access gate resolves a request path
+ * against `mark8ly.announcements` and the access gate resolves a request path
  * through the route table. A second check in this component would be a
  * different gate that could disagree with that one.
  */
