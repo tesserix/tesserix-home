@@ -62,6 +62,19 @@ describe("verifyCognitoIdToken", () => {
     const t = await sign(claims, opts);
     await expect(verifyCognitoIdToken(t, { issuer, clientId: CLIENT }, "n")).rejects.toThrow();
   });
+
+  // InitiateAuth/RespondToAuthChallenge tokens carry no nonce (no redirect to replay).
+  it("accepts a nonce-less token when no nonce is expected", async () => {
+    const { issuer, sign } = await harness();
+    const t = await sign({ token_use: "id", email: "a@b.c" }, { aud: CLIENT });
+    await expect(verifyCognitoIdToken(t, { issuer, clientId: CLIENT }, null)).resolves.toMatchObject({ sub: "sub-1" });
+  });
+
+  it("rejects a token carrying a nonce when none is expected", async () => {
+    const { issuer, sign } = await harness();
+    const t = await sign({ token_use: "id", email: "a@b.c", nonce: "n" }, { aud: CLIENT });
+    await expect(verifyCognitoIdToken(t, { issuer, clientId: CLIENT }, null)).rejects.toThrow();
+  });
 });
 
 describe("verifyCognitoAccessToken", () => {

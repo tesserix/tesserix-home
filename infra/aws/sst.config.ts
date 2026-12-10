@@ -134,8 +134,10 @@ export default $config({
           // Cognito rejects a client that lists a provider which does not exist yet.
           if (google) opts.dependsOn = [...(Array.isArray(opts.dependsOn) ? opts.dependsOn : []), google];
           args.generateSecret = true;
-          // Managed-login code flow plus refresh only: no SRP/custom direct sign-in.
-          args.explicitAuthFlows = ["ALLOW_REFRESH_TOKEN_AUTH"];
+          // The console's own sign-in (InitiateAuth USER_PASSWORD_AUTH with
+          // SECRET_HASH, server-side only) plus refresh; the managed-login code
+          // flow is unaffected by this list and stays for federated sign-in.
+          args.explicitAuthFlows = ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"];
           args.allowedOauthFlows = ["code"];
           args.allowedOauthFlowsUserPoolClient = true;
           args.allowedOauthScopes = ["openid", "email", "profile"];

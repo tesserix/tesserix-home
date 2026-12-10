@@ -181,14 +181,20 @@ async function platformCall(
 
   let response: Response;
   try {
-    response = await fetch(`${origin}${path}`, {
-      cache: "no-store",
-      ...init,
-      headers: {
-        ...init.headers,
-        authorization: `Bearer ${token}`,
-      },
-    });
+    const url = `${origin}${path}`;
+    const base = { ...(init.headers as Record<string, string> | undefined) };
+    // IAM function URL (AWS): the caller is the signature, the operator rides
+    // in `x-operator-token`. Otherwise the bearer token, as before.
+    const { sigv4Enabled, signedHeaders } = await import("./aws/sigv4");
+    const headers = sigv4Enabled()
+      ? await signedHeaders(
+          url,
+          init.method ?? "GET",
+          { ...base, "x-operator-token": token },
+          init.body == null ? undefined : String(init.body),
+        )
+      : { ...base, authorization: `Bearer ${token}` };
+    response = await fetch(url, { cache: "no-store", ...init, headers });
   } catch (cause) {
     throw new PlatformApiError(`${label}: request failed (${describe(cause)})`, undefined, {
       cause,

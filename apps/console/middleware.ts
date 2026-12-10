@@ -9,6 +9,7 @@ import {
 } from "@tesserix/platform-auth";
 
 import { isInternal, requiresCapability } from "@/lib/internal-access";
+import { identityProvider } from "@/lib/auth/oidc";
 import {
   CONSOLE_PATHNAME_HEADER,
   consoleGatePathname,
@@ -160,7 +161,9 @@ function unauthorized(request: NextRequest): NextResponse {
   // apps/web being up, and returnTo is a plain relative path rather than the
   // cross-origin URL web's open-redirect guard discards.
   if (requiresCapability()) {
-    const own = new URL("/auth/login", publicOrigin(request));
+    // Cognito: the console's own form at /login; /auth/login stays for the
+    // managed-login code flow (federated sign-in).
+    const own = new URL(identityProvider() === "cognito" ? "/login" : "/auth/login", publicOrigin(request));
     own.searchParams.set("returnTo", `${pathname}${search}`);
     return NextResponse.redirect(own);
   }

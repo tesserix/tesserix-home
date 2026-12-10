@@ -266,3 +266,14 @@ describe("the metrics scrape path", () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe("an anonymous page request is sent to sign in", () => {
+  it("goes to the console's own /login form under Cognito", async () => {
+    vi.stubEnv("IDENTITY_PROVIDER", "cognito");
+    const res = await middleware(req(`${BASE}/platform/crm?tab=leads`));
+    vi.unstubAllEnvs();
+    const location = new URL(res.headers.get("location") ?? "");
+    expect(location.pathname).toBe("/login");
+    expect(location.searchParams.get("returnTo")).toBe("/platform/crm?tab=leads");
+  });
+});

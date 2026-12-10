@@ -101,7 +101,7 @@ beforeEach((ctx) => {
 function installFetchStub<T extends (...args: never[]) => unknown>(impl: T): T {
   const owner = scope;
   if (!owner) {
-    // Unreachable today — all 28 call sites are inside `it()` bodies or helpers
+    // Unreachable today — all 29 call sites are inside `it()` bodies or helpers
     // called from them, so `beforeEach` has always run. Guarded anyway because
     // it is the one path that would fail silently: with no scope to record a
     // leak against, every call would be withheld and the test would hang to a
@@ -447,6 +447,32 @@ describe("tickets and audit go through platform-api only", () => {
 
     expect(headers.authorization).toBe("Bearer access-token-1");
     expect(JSON.stringify(headers)).not.toContain("tx_session");
+  });
+
+  it("under PLATFORM_API_SIGV4 signs the call and sends the operator token as x-operator-token", async () => {
+    vi.stubEnv("PLATFORM_API_ORIGIN", PLATFORM_ORIGIN);
+    vi.stubEnv("PLATFORM_API_SIGV4", "true");
+    vi.stubEnv("AWS_REGION", "ap-south-1");
+    vi.stubEnv("AWS_ACCESS_KEY_ID", "AKIDEXAMPLE");
+    vi.stubEnv("AWS_SECRET_ACCESS_KEY", "secret");
+    vi.stubEnv("AWS_SESSION_TOKEN", "role-session");
+    withToken("access-token-1");
+    let headers: Record<string, string> = {};
+    installFetchStub(async (_url: string, init: RequestInit) => {
+      headers = { ...(init.headers as Record<string, string>) };
+      return new Response(JSON.stringify(envelope({ ticket: MODULE_TICKET, replies: [] })), {
+        status: 200,
+      });
+    });
+
+    const mod = await import("./platform-api");
+    await mod.fetchTicketDetail(MODULE_TICKET.id, "tx_session=secret");
+
+    expect(headers["x-operator-token"]).toBe("access-token-1");
+    expect(headers.authorization).toMatch(/^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE\/\d{8}\/ap-south-1\/lambda\//);
+    expect(headers["x-amz-date"]).toBeTruthy();
+    expect(headers["x-amz-security-token"]).toBe("role-session");
+    expect(JSON.stringify(headers)).not.toContain("Bearer");
   });
 
   it("refuses to call the API when the session carries no token", async () => {
