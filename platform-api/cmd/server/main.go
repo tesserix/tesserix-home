@@ -23,12 +23,14 @@ import (
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/announcements"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/audit"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/billing"
+	"github.com/tesserix/tesserix-home/platform-api/internal/modules/catalog"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/conversions"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/crm"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/emailtemplates"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/entities"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/kpis"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/onboardingfunnel"
+	"github.com/tesserix/tesserix-home/platform-api/internal/modules/site"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/sources"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/tenants"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/tickets"
@@ -137,6 +139,12 @@ func run(log *slog.Logger) error {
 	})
 	httpx.RegisterModule(mux, verifier, "crm", func(m *http.ServeMux) {
 		crm.Register(m, crm.Config{Pool: pool.Pool, Verifier: verifier, Log: log})
+	})
+	httpx.RegisterModule(mux, verifier, "catalog", func(m *http.ServeMux) {
+		catalog.Register(m, catalog.Config{Pool: pool.Pool, Verifier: verifier, Log: log})
+	})
+	httpx.RegisterModule(mux, verifier, "site", func(m *http.ServeMux) {
+		site.Register(m, site.Config{Pool: pool.Pool, Verifier: verifier, Log: log, SiteOrigin: cfg.SiteOrigin})
 	})
 	// Federation client, shared by every module that reads another product.
 	// Built here rather than per-module: the registry is one deployment-wide

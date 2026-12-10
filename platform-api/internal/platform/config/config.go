@@ -28,6 +28,9 @@ type Config struct {
 	// nobody, which is every deployment until a product is given a machine
 	// identity against this API.
 	ProductScope *productscope.Registry
+	// SiteOrigin is the marketing site's origin (SITE_ORIGIN), for the link on
+	// the waitlist unsubscribe page. Empty means the site module's own default.
+	SiteOrigin string
 }
 
 // Auth is the Zitadel wiring (ADR-003 D8).
@@ -126,6 +129,7 @@ func Load() (Config, error) {
 		Port:            env("PORT", defaultPort),
 		Env:             env("APP_ENV", "development"),
 		ShutdownTimeout: defaultShutdownTimeout,
+		SiteOrigin:      env("SITE_ORIGIN", ""),
 		Auth: Auth{
 			// Opt-OUT, since #269. This was opt-IN while the service composed
 			// no modules and there was nothing to protect; the tickets module
