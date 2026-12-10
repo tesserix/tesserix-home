@@ -39,6 +39,16 @@ import { expect, test, type Page } from "@playwright/test";
 
 const MOD_KEY = process.platform === "darwin" ? "Meta" : "Control";
 
+// goto resolves at `load`, before React hydrates in a cold dev server, and a
+// shortcut pressed before hydration is dropped. Re-press until the dialog is
+// up. Only for the first open after a navigation.
+async function openPalette(page: Page): Promise<void> {
+  await expect(async () => {
+    await page.keyboard.press(`${MOD_KEY}+k`);
+    await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 async function stubClientEndpoints(page: Page): Promise<void> {
   await page.route("**/api/notifications*", (route) =>
     route.fulfill({
@@ -163,9 +173,8 @@ test.describe("console command palette", () => {
     // keyboard events through this component tree the way Chromium does.
 
     // 1. Open from the console home via the real shortcut.
-    await page.keyboard.press(`${MOD_KEY}+k`);
+    await openPalette(page);
     const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
     const input = dialog.getByRole("combobox");
     await expect(input).toBeFocused();
 
@@ -267,7 +276,7 @@ test.describe("console command palette", () => {
     // result. That is exactly the case that surfaced a real defect (see the
     // finding at the bottom of this test), so this assertion is left as
     // written rather than adapted to dodge it.
-    await page.keyboard.press(`${MOD_KEY}+k`);
+    await openPalette(page);
     const dialog = page.getByRole("dialog");
     const input = dialog.getByRole("combobox");
 
