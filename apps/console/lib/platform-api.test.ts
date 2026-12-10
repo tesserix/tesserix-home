@@ -1,8 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PlatformApiError,
-  fetchDashboard,
   fetchOnboardingFunnel,
   fetchOnboardingSessions,
   fetchPlatformSources,
@@ -11,12 +12,6 @@ import {
   fetchEstateSubscriptions,
   fetchEstateTrials,
   fetchProductEntitlements,
-  parseDashboard,
-  fetchSupportAnalytics,
-  fetchTicketDetail,
-  fetchTickets,
-  postTicketReply,
-  patchTicketStatus,
   ticketsQuery,
 } from "./platform-api";
 // Named explicitly — see the helper's own doc comment (#421). Every fixture
@@ -33,17 +28,6 @@ import {
   paginationCursorMeta,
   paginationInsideData,
 } from "./test-support/pagination-envelope";
-
-const VALID = {
-  tenants: { total: 12, active: 9 },
-  stores: { total: 4 },
-  leads: {
-    by_status: { new: 3, contacted: 2, qualified: 1, converted: 5, lost: 0 },
-    total: 11,
-  },
-  apps: { active: 6 },
-  generated_at: "2026-08-14T07:00:00.000Z",
-};
 
 /**
  * Every `fetch` stub in this file goes through here, and the reason is #544 /
@@ -117,7 +101,7 @@ beforeEach((ctx) => {
 function installFetchStub<T extends (...args: never[]) => unknown>(impl: T): T {
   const owner = scope;
   if (!owner) {
-    // Unreachable today — all 41 call sites are inside `it()` bodies or helpers
+    // Unreachable today — all 28 call sites are inside `it()` bodies or helpers
     // called from them, so `beforeEach` has always run. Guarded anyway because
     // it is the one path that would fail silently: with no scope to record a
     // leak against, every call would be withheld and the test would hang to a
@@ -171,205 +155,6 @@ afterEach(() => {
   }
 });
 
-describe("parseDashboard", () => {
-  it("accepts the documented shape", () => {
-    expect(parseDashboard(VALID)).toEqual(VALID);
-  });
-
-  it("rejects a response missing a section rather than coercing it", () => {
-    // A silently-wrong dashboard is worse than a visibly broken one: if the
-    // contract drifts, the operator must see an error, not zeroes.
-    const { tenants: _omitted, ...withoutTenants } = VALID;
-    expect(() => parseDashboard(withoutTenants)).toThrow(PlatformApiError);
-  });
-
-  it("rejects a non-numeric count", () => {
-    expect(() =>
-      parseDashboard({ ...VALID, stores: { total: "4" } }),
-    ).toThrow(PlatformApiError);
-  });
-});
-
-describe("fetchDashboard", () => {
-  it("forwards the caller's session cookie", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(VALID), { status: 200 }),
-    );
-    installFetchStub(fetchMock);
-
-    await fetchDashboard("tx_session=abc123");
-
-    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
-    expect(new Headers(init.headers).get("cookie")).toBe("tx_session=abc123");
-  });
-
-  it("preserves a 501 so the surface can report instrumentation-unavailable", async () => {
-    installFetchStub(
-      vi.fn().mockResolvedValue(new Response("", { status: 501 })),
-    );
-
-    await expect(fetchDashboard("c=1")).rejects.toMatchObject({ status: 501 });
-  });
-
-  it("preserves a 500 as a plain error, distinct from 501", async () => {
-    installFetchStub(
-      vi.fn().mockResolvedValue(new Response("", { status: 500 })),
-    );
-
-    await expect(fetchDashboard("c=1")).rejects.toMatchObject({ status: 500 });
-  });
-
-  it("surfaces a transport failure as a PlatformApiError with no status", async () => {
-    installFetchStub(vi.fn().mockRejectedValue(new Error("ECONNREFUSED")));
-
-    const err = await fetchDashboard("c=1").catch((e) => e);
-    expect(err).toBeInstanceOf(PlatformApiError);
-    expect(err.status).toBeUndefined();
-  });
-
-  it("formats a non-Error rejection without an undefined message, keeping the cause", async () => {
-    installFetchStub(vi.fn().mockRejectedValue("ECONNRESET"));
-
-    const err = await fetchDashboard("c=1").catch((e) => e);
-    expect(err).toBeInstanceOf(PlatformApiError);
-    expect(err.message).toBe("dashboard: request failed (ECONNRESET)");
-    expect(err.message).not.toContain("undefined");
-    expect(err.cause).toBe("ECONNRESET");
-  });
-
-  it("surfaces a 200 carrying a non-JSON body as a PlatformApiError", async () => {
-    // A proxy or ingress error page arrives as HTML with a 200; the typed
-    // boundary must hold rather than leaking a raw SyntaxError.
-    installFetchStub(
-      vi.fn().mockResolvedValue(
-        new Response("<html>502 Bad Gateway</html>", {
-          status: 200,
-          headers: { "content-type": "text/html" },
-        }),
-      ),
-    );
-
-    const err = await fetchDashboard("c=1").catch((e) => e);
-    expect(err).toBeInstanceOf(PlatformApiError);
-    expect(err.message).toContain("not JSON");
-  });
-});
-
-const TICKET_ID = "5f0b2c34-0000-0000-0000-000000000000";
-
-describe("postTicketReply", () => {
-  it("sends the console origin so apps/web's CSRF gate accepts the write", async () => {
-    // evaluateCsrf rejects cookie-bearing mutations with no Origin — which a
-    // server-to-server call never has unless we set one deliberately.
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ reply: {} }), { status: 201 }),
-    );
-    installFetchStub(fetchMock);
-
-    await postTicketReply(TICKET_ID, { content: "On it." }, "tx_session=abc");
-
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toContain(`/api/admin/platform-tickets/${TICKET_ID}/replies`);
-    expect(init.method).toBe("POST");
-    expect(init.headers.origin).toBe("https://console.tesserix.app");
-    expect(init.headers.cookie).toBe("tx_session=abc");
-    expect(JSON.parse(init.body)).toEqual({ content: "On it." });
-  });
-
-  it("throws a PlatformApiError carrying the status on failure", async () => {
-    installFetchStub(
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ error: "forbidden" }), { status: 403 }),
-      ),
-    );
-    await expect(
-      postTicketReply(TICKET_ID, { content: "x" }, ""),
-    ).rejects.toMatchObject({ name: "PlatformApiError", status: 403 });
-  });
-});
-
-describe("patchTicketStatus", () => {
-  it("PATCHes the status with origin and cookie", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ ticket: {} }), { status: 200 }),
-    );
-    installFetchStub(fetchMock);
-
-    await patchTicketStatus(TICKET_ID, "resolved", "tx_session=abc");
-
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toContain(`/api/admin/platform-tickets/${TICKET_ID}`);
-    expect(init.method).toBe("PATCH");
-    expect(init.headers.origin).toBe("https://console.tesserix.app");
-    expect(JSON.parse(init.body)).toEqual({ status: "resolved" });
-  });
-});
-
-const EMPTY_PAGE = {
-  summary: { open: 0, inProgress: 0, resolvedThisWeek: 0, urgentOpen: 0 },
-  rows: [],
-};
-
-describe("fetchTickets", () => {
-  function stubTickets() {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(EMPTY_PAGE), { status: 200 }),
-    );
-    installFetchStub(fetchMock);
-    return fetchMock;
-  }
-
-  it("sends the filters upstream as query params", async () => {
-    // Filtering is done in SQL by apps/web. The params have been accepted
-    // since the endpoint shipped and no caller had ever sent them.
-    const fetchMock = stubTickets();
-
-    await fetchTickets("tx_session=abc", {
-      status: "open",
-      priority: "urgent",
-      product: "mark8ly",
-    });
-
-    const url = new URL(String(fetchMock.mock.calls[0][0]));
-    expect(url.pathname).toBe("/api/admin/platform-tickets");
-    expect(url.searchParams.get("status")).toBe("open");
-    expect(url.searchParams.get("priority")).toBe("urgent");
-    expect(url.searchParams.get("product")).toBe("mark8ly");
-  });
-
-  it("sends no query string at all when nothing is filtered", async () => {
-    // Guards the guard: a request that always carried the params — or one that
-    // dropped them — would still satisfy a test that only checked the path.
-    const fetchMock = stubTickets();
-
-    await fetchTickets("tx_session=abc");
-
-    expect(String(fetchMock.mock.calls[0][0])).not.toContain("?");
-  });
-
-  it("omits a blank filter rather than sending an empty value", async () => {
-    // apps/web reads `?status=` as the empty string and would filter on it,
-    // returning nothing.
-    const fetchMock = stubTickets();
-
-    await fetchTickets("c=1", { status: "", product: "mark8ly" });
-
-    const url = new URL(String(fetchMock.mock.calls[0][0]));
-    expect(url.searchParams.has("status")).toBe(false);
-    expect(url.searchParams.get("product")).toBe("mark8ly");
-  });
-
-  it("forwards the caller's session cookie", async () => {
-    const fetchMock = stubTickets();
-
-    await fetchTickets("tx_session=abc123", { status: "open" });
-
-    expect(new Headers(fetchMock.mock.calls[0][1].headers).get("cookie")).toBe(
-      "tx_session=abc123",
-    );
-  });
-});
-
 describe("ticketsQuery", () => {
   it("uses apps/web's param names verbatim", () => {
     expect(ticketsQuery({ product: "homechef" })).toBe("product=homechef");
@@ -377,93 +162,6 @@ describe("ticketsQuery", () => {
 
   it("is empty for no filters", () => {
     expect(ticketsQuery({})).toBe("");
-  });
-});
-
-const VALID_ANALYTICS = {
-  total: 10,
-  open: 2,
-  escalated: 3,
-  ai_resolved: 5,
-  avg_resolution_seconds: 60,
-  csat: 4,
-  resolved_rate: 0.5,
-  feedback_count: 2,
-  by_status: { closed: 8 },
-  by_reason: null,
-  by_tenant: { fanzone: 10 },
-  tenant_names: {},
-};
-
-describe("fetchSupportAnalytics", () => {
-  it("reads apps/web's proxy, which is what preserves the tenant names", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(VALID_ANALYTICS), { status: 200 }),
-    );
-    installFetchStub(fetchMock);
-
-    const stats = await fetchSupportAnalytics("tx_session=abc");
-
-    expect(String(fetchMock.mock.calls[0][0])).toContain(
-      "/api/admin/analytics/support",
-    );
-    expect(fetchMock.mock.calls[0][1].headers.cookie).toBe("tx_session=abc");
-    expect(stats.total).toBe(10);
-  });
-
-  it("preserves a 501 so the analytics tab can report instrumentation-unavailable", async () => {
-    installFetchStub(
-      vi.fn().mockResolvedValue(new Response("", { status: 501 })),
-    );
-
-    await expect(fetchSupportAnalytics("c=1")).rejects.toMatchObject({
-      name: "PlatformApiError",
-      status: 501,
-    });
-  });
-});
-
-describe("fetchTicketDetail", () => {
-  it("forwards the cookie and parses the detail", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          ticket: {
-            id: TICKET_ID,
-            product_id: "mark8ly",
-            tenant_id: "",
-            ticket_number: "M8-1042",
-            subject: "Payout missing",
-            description: "Detail",
-            status: "open",
-            priority: "urgent",
-            submitted_by_name: "Asha",
-            submitted_by_email: "asha@example.com",
-            resolved_at: null,
-            created_at: "2026-08-10T04:00:00.000Z",
-            updated_at: "2026-08-11T04:00:00.000Z",
-          },
-          replies: [],
-        }),
-        { status: 200 },
-      ),
-    );
-    installFetchStub(fetchMock);
-
-    const detail = await fetchTicketDetail(TICKET_ID, "tx_session=abc");
-    expect(detail.ticket.ticketNumber).toBe("M8-1042");
-    expect(fetchMock.mock.calls[0][1].headers.cookie).toBe("tx_session=abc");
-  });
-
-  it("carries a 404 status so the page can render not-found", async () => {
-    installFetchStub(
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ error: "not_found" }), { status: 404 }),
-      ),
-    );
-    await expect(fetchTicketDetail(TICKET_ID, "")).rejects.toMatchObject({
-      status: 404,
-    });
   });
 });
 
@@ -591,27 +289,85 @@ afterEach(() => {
   vi.doUnmock("./auth/platform-token");
 });
 
-describe("the platform API switch", () => {
-  it("reads apps/web when PLATFORM_API_ORIGIN is unset", async () => {
-    // The deployed state. Merging the migration must not change it — the
-    // console has no Zitadel access token yet (ADR-003 D8), so a straight
-    // swap would break the surface on deploy.
-    vi.stubEnv("PLATFORM_API_ORIGIN", "");
-    const seen: string[] = [];
-    installFetchStub(async (url: string) => {
-      seen.push(String(url));
+describe("tickets and audit go through platform-api only", () => {
+  it("never mentions the retired admin origin", () => {
+    const source = readFileSync(join(__dirname, "platform-api.ts"), "utf8");
+    expect(source).not.toContain("WEB_INTERNAL_ORIGIN");
+    expect(source).not.toContain("/api/" + "admin/");
+  });
+
+  async function stubOk(status = 200) {
+    vi.stubEnv("PLATFORM_API_ORIGIN", PLATFORM_ORIGIN);
+    withToken("access-token-1");
+    const calls: { url: string; init: RequestInit }[] = [];
+    installFetchStub(async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), init });
       return new Response(
-        JSON.stringify({ summary: { open: 1, inProgress: 0, resolvedThisWeek: 0, urgentOpen: 0 }, rows: [] }),
-        { status: 200 },
+        JSON.stringify(envelope({ ticket: MODULE_TICKET, replies: [], reply: {} })),
+        { status },
       );
     });
+    return { calls, mod: await import("./platform-api") };
+  }
 
+  it("fetchTicketDetail GETs /v1/tickets/{id}", async () => {
+    const { calls, mod } = await stubOk();
+    await mod.fetchTicketDetail(MODULE_TICKET.id, "cookie=1");
+    expect(calls[0].url).toBe(`${PLATFORM_ORIGIN}/v1/tickets/${MODULE_TICKET.id}`);
+    expect(calls[0].init.method).toBeUndefined();
+  });
+
+  it("postTicketReply POSTs the body to /v1/tickets/{id}/replies", async () => {
+    const { calls, mod } = await stubOk(201);
+    await mod.postTicketReply(MODULE_TICKET.id, { content: "On it." }, "cookie=1");
+    expect(calls[0].url).toBe(`${PLATFORM_ORIGIN}/v1/tickets/${MODULE_TICKET.id}/replies`);
+    expect(calls[0].init.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ content: "On it." });
+  });
+
+  it("patchTicketStatus PATCHes /v1/tickets/{id}", async () => {
+    const { calls, mod } = await stubOk();
+    await mod.patchTicketStatus(MODULE_TICKET.id, "resolved", "cookie=1");
+    expect(calls[0].url).toBe(`${PLATFORM_ORIGIN}/v1/tickets/${MODULE_TICKET.id}`);
+    expect(calls[0].init.method).toBe("PATCH");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ status: "resolved" });
+  });
+
+  it("fetchTickets sends the filters to /v1/tickets", async () => {
+    const { calls, mod } = await stubOk();
+    await mod.fetchTickets("cookie=1", { status: "open", product: "mark8ly" }).catch(() => {});
+    const listing = new URL(calls.find((c) => c.url.includes("/v1/tickets?"))!.url);
+    expect(listing.searchParams.get("status")).toBe("open");
+    expect(listing.searchParams.get("product")).toBe("mark8ly");
+  });
+
+  it("a 500 from platform-api throws PlatformApiError from every ticket call", async () => {
+    vi.stubEnv("PLATFORM_API_ORIGIN", PLATFORM_ORIGIN);
+    withToken("access-token-1");
+    installFetchStub(async () => new Response("", { status: 500 }));
     const mod = await import("./platform-api");
-    await mod.fetchTickets("cookie=1");
+    const id = MODULE_TICKET.id;
+    for (const call of [
+      () => mod.fetchTickets("c=1"),
+      () => mod.fetchTicketDetail(id, "c=1"),
+      () => mod.postTicketReply(id, { content: "x" }, "c=1"),
+      () => mod.patchTicketStatus(id, "resolved", "c=1"),
+      () => mod.fetchEstateAuditLog("c=1", "all"),
+    ]) {
+      await expect(call()).rejects.toMatchObject({ name: "PlatformApiError", status: 500 });
+    }
+  });
 
-    expect(seen).toHaveLength(1);
-    expect(seen[0]).toContain("/api/admin/platform-tickets");
-    expect(seen[0]).not.toContain("/v1/tickets");
+  it("without PLATFORM_API_ORIGIN the reads fail as PlatformApiError, never fetch", async () => {
+    vi.stubEnv("PLATFORM_API_ORIGIN", "");
+    const fetchMock = vi.fn();
+    installFetchStub(fetchMock);
+    const mod = await import("./platform-api");
+    await expect(mod.fetchTickets("c=1")).rejects.toMatchObject({ name: "PlatformApiError" });
+    await expect(mod.fetchTicketDetail("x", "c=1")).rejects.toMatchObject({
+      name: "PlatformApiError",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("composes the queue from two resources when it is set", async () => {
@@ -808,7 +564,6 @@ describe("the platform API switch", () => {
     await mod.fetchEstateAuditLog("cookie=1", "all");
 
     expect(seen[0]).toContain("/v1/audit");
-    expect(seen[0]).not.toContain("/api/admin/apps");
   });
 
   it("sends the product as ?source= and omits it for `all`", async () => {
@@ -854,22 +609,6 @@ describe("the platform API switch", () => {
     expect(seen[0]).toContain(`since_hours=${mod.AUDIT_SINCE_HOURS}`);
     // The filter still travels with them.
     expect(seen[0]).toContain("source=mark8ly");
-  });
-
-  it("still reads apps/web's audit-logs route when the origin is unset", async () => {
-    // Proves the fallback survives the cutover: an unset PLATFORM_API_ORIGIN
-    // must keep hitting the endpoint this surface has always used.
-    vi.stubEnv("PLATFORM_API_ORIGIN", "");
-    const seen: string[] = [];
-    installFetchStub(async (url: string) => {
-      seen.push(String(url));
-      return new Response(JSON.stringify({ entries: [], failures: [] }), { status: 200 });
-    });
-
-    const mod = await import("./platform-api");
-    await mod.fetchEstateAuditLog("cookie=1", "all");
-
-    expect(seen[0]).toContain("/api/admin/apps/all/audit-logs");
   });
 
   it("surfaces a 400 from an unknown source as an error, not an empty log", async () => {

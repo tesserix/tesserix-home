@@ -14,8 +14,8 @@ import { PlatformApiError } from "./platform-api-error";
 // learned that lesson (see its `lib/audit/entry.ts`).
 //
 // It is structurally `@tesserix/web`'s `AuditLogEntry` — the row type
-// `AuditLogViewer` renders — which is also the wire shape apps/web's
-// `/api/admin/apps/:product/audit-logs` normalises every product onto. One
+// `AuditLogViewer` renders — which is also the wire shape the platform API's
+// `/v1/audit` normalises every product onto. One
 // shape from three products' databases, through an HTTP boundary, into the
 // component, with no mapping layer anywhere in between. That is the whole
 // point of the #134 schema decision.
@@ -89,7 +89,7 @@ export interface EstateAuditLog {
  * The console's own log, as a source id.
  *
  * Deliberately not one of apps/web's product ids: sending `?source=console` to
- * `/api/admin/apps/:product/audit-logs` is a 404 by design, and this surface
+ * `/v1/audit` is refused by design, and this surface
  * must never do it. `upstreamProductFor` below is what keeps the two
  * namespaces from mixing.
  */

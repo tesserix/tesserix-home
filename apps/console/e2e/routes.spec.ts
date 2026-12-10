@@ -128,16 +128,10 @@ test.describe("every console route renders server-side", () => {
   }
 });
 
-test.describe("audit log renders on either transport", () => {
-  // The estate audit log is the one surface with two upstream paths
-  // (`lib/platform-api.ts#fetchEstateAuditLog`): apps/web's
-  // `/api/admin/apps/:product/audit-logs` when `PLATFORM_API_ORIGIN` is
-  // unset, and the platform API's `/v1/audit` when it is set. Both are
-  // served by admin-stub.mjs so this test proves the same page renders
-  // either way, without asserting on the fixture rows themselves — those
-  // belong to the stub's own equivalence test (admin-stub.test.ts), not to
-  // an e2e run whose subject is "did the page render", not "did it render
-  // the right numbers".
+test.describe("audit log renders", () => {
+  // The estate audit log reads platform-api's `/v1/audit`. No platform-api runs
+  // under e2e, so this proves the page renders its unavailable state rather
+  // than crashing; the rows themselves are covered by the unit tests.
   test("the audit log renders", async ({ page }) => {
     await stubClientEndpoints(page);
 

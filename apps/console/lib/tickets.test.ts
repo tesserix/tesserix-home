@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PlatformApiError } from "./platform-api";
 import {
-  parseTickets,
   severityOf,
   ticketKey,
   parseTicketDetail,
@@ -33,55 +32,6 @@ const PAYLOAD = {
   generatedAt: "2026-08-15T12:00:00.000Z",
 };
 
-describe("parseTickets", () => {
-  it("reads the summary and rows apps/web returns", () => {
-    const page = parseTickets(PAYLOAD);
-    expect(page.summary.urgentOpen).toBe(4);
-    expect(page.rows).toHaveLength(1);
-    expect(page.rows[0].ticketNumber).toBe("M8-1042");
-    expect(page.rows[0].productId).toBe("mark8ly");
-  });
-
-  it("accepts camelCase as well as snake_case", () => {
-    // The listing route returns snake_case straight from Postgres today, but
-    // the shape is not contractual — tolerating both means a future rename on
-    // the API side does not blank the queue.
-    const page = parseTickets({
-      summary: PAYLOAD.summary,
-      rows: [
-        {
-          ...PAYLOAD.rows[0],
-          product_id: undefined,
-          productId: "kora",
-          ticket_number: undefined,
-          ticketNumber: "KO-7",
-          created_at: undefined,
-          createdAt: "2026-08-15T09:00:00.000Z",
-        },
-      ],
-    });
-    expect(page.rows[0].productId).toBe("kora");
-    expect(page.rows[0].ticketNumber).toBe("KO-7");
-  });
-
-  it.each([
-    ["a missing summary", { rows: [] }],
-    ["a non-numeric count", { summary: { ...PAYLOAD.summary, open: "23" }, rows: [] }],
-    ["rows that are not an array", { summary: PAYLOAD.summary, rows: {} }],
-    [
-      "a row missing its subject",
-      {
-        summary: PAYLOAD.summary,
-        rows: [{ ...PAYLOAD.rows[0], subject: undefined }],
-      },
-    ],
-  ])("rejects %s rather than coercing it", (_label, payload) => {
-    // A queue that renders a blank row for a malformed ticket is worse than one
-    // that errors: the blank row looks handled.
-    expect(() => parseTickets(payload)).toThrow(PlatformApiError);
-  });
-});
-
 describe("severityOf", () => {
   it("escalates urgent and high", () => {
     expect(severityOf("urgent")).toBe("critical");
@@ -104,7 +54,7 @@ describe("ticketKey", () => {
     // QueueItem.key is documented as opaque for exactly this: a human
     // identifies a ticket by (product, number), and a duplicate is invisible in
     // a list keyed by UUID.
-    const [row] = parseTickets(PAYLOAD).rows;
+    const [row] = parseTicketList({ tickets: PAYLOAD.rows });
     expect(ticketKey(row)).toBe("mark8ly:M8-1042");
   });
 
@@ -285,18 +235,6 @@ describe("parseTicketList", () => {
     expect(() => parseTicketList({ tickets: [withoutNumber] })).toThrow(
       PlatformApiError,
     );
-  });
-
-  it("reads the same row parser as the legacy listing", () => {
-    // Both backends exist at once, so the one thing that must not differ is
-    // what a ticket IS. Asserted by parsing the same row through both.
-    const viaModule = parseTicketList({ tickets: [MODULE_ROW] })[0];
-    const viaWeb = parseTickets({
-      summary: { open: 1, inProgress: 0, resolvedThisWeek: 0, urgentOpen: 0 },
-      rows: [MODULE_ROW],
-    }).rows[0];
-
-    expect(viaModule).toEqual(viaWeb);
   });
 });
 
