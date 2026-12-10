@@ -4,8 +4,7 @@ import { ConsolePageHeader } from "@/components/kit/page-header";
 // From `surface-state`, NOT `states`: this is a server component, and
 // `states.tsx` carries a load-bearing `"use client"` that turns every export
 // into a client reference — calling `resolveState` through it throws at
-// runtime while tsc, `next build` and jsdom tests all pass. See
-// `kora/page.tsx`'s identical comment.
+// runtime while tsc, `next build` and jsdom tests all pass.
 import { resolveState, type SurfaceState } from "@/components/kit/surface-state";
 import { kpisReadError, type ProductKpis } from "@/lib/kpis";
 import { fetchPlatformSources, fetchProductKpis } from "@/lib/platform-api";
@@ -24,8 +23,6 @@ import { ProductOverview } from "./overview-view";
  *
  * This is the console's first generic rail surface: adding a product to
  * `PRODUCTS` (and declaring its route ids) is what makes its overview exist.
- * Kora keeps its bespoke `/kora` page, which is richer than one metrics map —
- * see the routing note below for why that page still wins.
  *
  * # The metric keys are the product's, not the console's
  *
@@ -40,7 +37,6 @@ import { ProductOverview } from "./overview-view";
  * `routing.test.ts` runs Next's own route sorter and matcher over the page
  * files in `app/`, and reports what they resolve. What it observed:
  *
- *   - `/kora` resolves to `/kora`, not `/[product]` — the static segment wins.
  *   - `/platform` resolves to `/[product]` with `product: "platform"`. It has
  *     no `page.tsx` of its own, so adding this file gave a previously-404
  *     path a match.

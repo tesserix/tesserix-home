@@ -14,18 +14,18 @@ const DECLARED = PRODUCT_IDS.flatMap((id) =>
 
 describe("resolveEntitySurface", () => {
   it("accepts every type every registry product declares", () => {
-    expect(DECLARED.length, "no declared pairs — the rows below would be vacuous").toBe(4);
+    expect(DECLARED.length, "no declared pairs — the rows below would be vacuous").toBe(2);
     for (const { id, type } of DECLARED) {
       expect(resolveEntitySurface(id, type), `${id}/${type}`).toEqual({ product: id, type });
     }
   });
 
   it("refuses a type another product declares", () => {
-    // `foods` is Kora's and `tenants` is mark8ly's. A cross-product type is
-    // the realistic mistake — a made-up string would not test that the check
-    // is per product rather than a union of every declared type.
+    // `foods` was Kora's type and is declared by no product now. A type some
+    // other product once declared is the realistic mistake — a made-up string
+    // would not test that the check is per declared type.
     expect(resolveEntitySurface("mark8ly", "foods")).toBeNull();
-    expect(resolveEntitySurface("kora", "tenants")).toBeNull();
+    expect(resolveEntitySurface("kora", "users")).toBeNull();
   });
 
   it("refuses the platform rail, which routing now sends here", () => {

@@ -1,29 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { webPath, mobilePath, isRouteActive, isShellRoute, routeCapability, ROUTE_IDS, ROUTES } from "./routes";
+import { isRouteActive, isShellRoute, routeCapability, ROUTE_IDS, ROUTES } from "./routes";
 
 describe("route identity", () => {
-  it("prefixes the same id differently per renderer", () => {
-    expect(webPath("kora.foods")).toBe("/admin/apps/kora/foods");
-    expect(mobilePath("kora.foods")).toBe("/kora/foods");
+  it("has no kora routes", () => {
+    expect(ROUTE_IDS.some((id) => id.startsWith("kora."))).toBe(false);
   });
 
   it("treats a product root as exact, not prefix", () => {
-    // Regression: "/admin/apps/kora" is a strict prefix of every nested Kora
+    // Regression: "/mark8ly" is a strict prefix of every nested mark8ly
     // route, so a startsWith match kept Overview highlighted everywhere.
-    expect(isRouteActive("/admin/apps/kora/foods", "kora.overview", "web")).toBe(false);
-    expect(isRouteActive("/admin/apps/kora", "kora.overview", "web")).toBe(true);
+    expect(isRouteActive("/mark8ly/users", "mark8ly.overview", "console")).toBe(false);
+    expect(isRouteActive("/mark8ly", "mark8ly.overview", "console")).toBe(true);
   });
 
   it("matches nested routes by prefix", () => {
-    expect(isRouteActive("/admin/apps/kora/foods/abc", "kora.foods", "web")).toBe(true);
+    expect(isRouteActive("/mark8ly/users/abc", "mark8ly.users", "console")).toBe(true);
   });
 
   it("does not match a route whose path merely shares a string prefix", () => {
-    // Regression: a bare `startsWith(target)` would mark
-    // "/admin/apps/kora/foodsXYZ" active for "kora.foods", since
-    // "/admin/apps/kora/foods" is a string prefix of it even though it is
-    // not a nested route. Matching must respect segment boundaries.
-    expect(isRouteActive("/admin/apps/kora/foodsXYZ", "kora.foods", "web")).toBe(false);
+    // Regression: a bare `startsWith(target)` would mark "/mark8ly/usersXYZ"
+    // active for "mark8ly.users", since "/mark8ly/users" is a string prefix of
+    // it even though it is not a nested route. Matching must respect segment
+    // boundaries.
+    expect(isRouteActive("/mark8ly/usersXYZ", "mark8ly.users", "console")).toBe(false);
   });
 
   it("is never active for a renderer the route has no path for", () => {
@@ -62,7 +61,7 @@ describe("route capability", () => {
     // The type makes this unskippable, so what is left to assert is that no
     // route resolves to the entry ticket by accident.
     expect(routeCapability("platform.dashboard")).toBe("platform");
-    expect(routeCapability("kora.foods")).toBe("platform");
+    expect(routeCapability("mark8ly.users")).toBe("platform");
   });
 
   it("puts no route on the console entry ticket", () => {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   isNavGroup,
-  koraNav,
   mark8lyNav,
   navItems,
   platformNav,
@@ -20,60 +19,9 @@ function collectItems(
   return navItems(entries);
 }
 
-describe("koraNav", () => {
-  it("resolves every item's route through webPath without throwing", () => {
-    // Catches a nav entry pointing at a route id that doesn't exist in
-    // routes.ts — the exact drift (delivery-failures, missing chef-rewards
-    // and tax-rates) that this package exists to prevent.
-    for (const item of collectItems(koraNav)) {
-      expect(() => webPath(item.route)).not.toThrow();
-    }
-  });
-
-  it("offers no retired surface", () => {
-    // `RouteEntry.retired` says renderers must leave retired ids out of
-    // navigation entirely, and until #139 only platformNav was checked — which
-    // held because only a platform route had ever been retired. `kora.audit` is
-    // the first product one, so the rule needed enforcing where it now applies.
-    const retired = collectItems(koraNav)
-      .filter((item) => isRetired(item.route))
-      .map((item) => `${item.name} (${item.route})`);
-    expect(
-      retired,
-      `Retired routes must be dropped from the rail, not left in it: ` +
-        `${retired.join(", ")}`,
-    ).toEqual([]);
-  });
-
-  it("no longer carries Feedback", () => {
-    // Kora's `/admin/inbox` already merges feedback into the estate queue
-    // (tesserix/kora#474), so a rail entry would be a second door onto rows the
-    // platform rail serves — §8.5, and the same call #139 made for the audit
-    // trail. Named rather than counted so re-adding it fails with the reason.
-    const names = collectItems(koraNav).map((item) => item.name);
-    expect(names).not.toContain("Feedback");
-    // Guards the guard: an empty rail would satisfy the line above.
-    expect(names).toContain("Users");
-  });
-
-  it("no longer carries the Audit trail", () => {
-    // #139 folded Kora's trail into the estate-wide Audit log. Naming it rather
-    // than relying on the count means re-adding it fails with the reason.
-    const names = collectItems(koraNav).map((item) => item.name);
-    expect(names).not.toContain("Audit trail");
-    // Guards the guard: an empty rail would satisfy the line above.
-    expect(names).toContain("Food index");
-  });
-
-  it("carries AI metrics — the full surface behind the overview's tiles", () => {
-    const names = collectItems(koraNav).map((item) => item.name);
-    expect(names).toContain("AI metrics");
-  });
-});
-
 describe("mark8lyNav", () => {
   it("resolves its route through webPath without throwing", () => {
-    // Same guard koraNav gets: a rail entry pointing at an id absent from
+    // A rail entry pointing at an id absent from
     // routes.ts is the drift this package exists to prevent. `webPath` may
     // legitimately return undefined — this rail is console-native and apps/web
     // never served it — what it must not do is throw.
@@ -299,7 +247,7 @@ describe("platformNav", () => {
     // The marker in nav.ts says "do not re-add this group", which does not
     // cover the likelier regression: someone adding a single "Service health"
     // item to Operate, citing the very rule above. This is what fails then.
-    const railed = [...collectItems(platformNav), ...collectItems(koraNav)].map(
+    const railed = [...collectItems(platformNav), ...collectItems(mark8lyNav)].map(
       (item) => item.route,
     );
     expect(railed).not.toContain("platform.serviceHealth");

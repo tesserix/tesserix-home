@@ -185,43 +185,15 @@ const claim = (registration: Claim): void => {
 
 claim({
   file: "apps/console/components/kit/entity-page.ts",
-  says: "Kora's three pages were its only callers",
-  // The `page.tsx` importers under `kora/`: foods, users, ai-metrics. The four
-  // other Kora importers are the client views beside them, which the sentence
-  // does not count.
-  check: () =>
-    importersOf(
-      "components/kit/entity-page",
-      "apps/console/app/(console)/kora",
-    ).filter((file) => file.endsWith("/page.tsx")).length === 3,
-});
-
-claim({
-  file: "apps/console/components/kit/entity-page.ts",
-  says: "the generic entity index became a fourth",
-  // The sentence names ONE importer — `[product]/[entity]/page.tsx`, the
-  // caller whose arrival moved this module out from under `kora/`. Asserted as
-  // that file's presence rather than as a count of four: the count was the
-  // check until the CRM organisations list became a fifth, at which point it
-  // reddened a sentence about history that was still true. The claim below
-  // counts.
-  check: () =>
-    importersOf("components/kit/entity-page", "apps/console/app/(console)").includes(
-      "apps/console/app/(console)/[product]/[entity]/page.tsx",
-    ),
-});
-
-claim({
-  file: "apps/console/components/kit/entity-page.ts",
-  says: "the four §3.4 index surfaces that were this function's only callers",
-  // Four §3.4 surfaces (Kora's three plus `[product]/[entity]`) plus the CRM
-  // organisations list, which is the caller the sentence says is NOT one of
-  // them — five `page.tsx` importers in all. A sixth would have to say which
-  // side of that sentence it falls on.
+  says: "the §3.4 index surface that was this function's original caller",
+  // One §3.4 surface (`[product]/[entity]`) plus the CRM organisations list,
+  // which is the caller the sentence says is NOT one of them — two `page.tsx`
+  // importers in all. A third would have to say which side of that sentence it
+  // falls on.
   check: () =>
     importersOf("components/kit/entity-page", "apps/console/app/(console)").filter(
       (file) => file.endsWith("/page.tsx"),
-    ).length === 5,
+    ).length === 2,
 });
 
 claim({
@@ -246,12 +218,12 @@ claim({
 
 claim({
   file: "apps/console/lib/platform-api.test.ts",
-  says: "all 45 call sites are inside `it()` bodies",
+  says: "all 43 call sites are inside `it()` bodies",
   // The count only; where the calls sit is not checkable here. The trailing
   // paren excludes the file's two non-call mentions — the generic declaration
   // and the error string — so no subtraction is needed.
   check: () =>
-    occurrencesOf("installFetchStub(", "apps/console/lib/platform-api.test.ts") === 45,
+    occurrencesOf("installFetchStub(", "apps/console/lib/platform-api.test.ts") === 43,
 });
 
 claim({

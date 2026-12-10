@@ -39,10 +39,9 @@ import { NavIcon } from "./icon";
  * `logo` wins over `mark` when present, and `onLight` says whether the artwork
  * needs a background painted for it. The two logos differ in kind, not just in
  * image. Tesserix is navy on TRANSPARENT: it needs a light chip in both
- * themes, or it vanishes against a dark sidebar. Kora's app icon is
- * SELF-CONTAINED — its own dark gradient, already a rounded square — so
- * painting anything behind it would show as a halo. Hence the flag rather than
- * one shared wrapper.
+ * themes, or it vanishes against a dark sidebar. A self-contained icon (its
+ * own background, already a rounded square) would show a halo if anything were
+ * painted behind it. Hence the flag rather than one shared wrapper.
  *
  * PARTIAL, and that is the mechanism rather than an omission. A
  * `Record<RailId, …>` would make every new product a compile error here, which
@@ -63,14 +62,8 @@ const RAIL_PRESENTATION: Readonly<Partial<Record<RailId, RailPresentation>>> = {
     onLight: true,
     section: "Operate",
   },
-  kora: {
-    mark: "K",
-    logo: "/kora-mark.png",
-    onLight: false,
-    section: "Product",
-  },
-  // No `logo`: `apps/console/public/` holds `kora-mark.png` and
-  // `tesserix-mark.png` and nothing for mark8ly, so a letter mark is what
+  // No `logo`: `apps/console/public/` holds `tesserix-mark.png` and
+  // nothing for mark8ly, so a letter mark is what
   // there is. `RailMark` already renders that shape.
   mark8ly: { mark: "M", section: "Product" },
 };
@@ -175,11 +168,11 @@ function RailMark({
 /**
  * Which rail a path belongs to; platform when no product claims it.
  *
- * Matches the CONSOLE path (`/kora/...`), not apps/web's `/admin/apps/kora`.
+ * Matches the CONSOLE path (`/mark8ly/...`), not apps/web's `/admin/apps/mark8ly`.
  * The console does not serve web's paths — see `consolePath`.
  *
  * The `/<product-id>` shape is the convention `routes.ts` declares
- * (`kora.overview` → `/kora`, `mark8ly.overview` → `/mark8ly`) and the one
+ * (`mark8ly.overview` → `/mark8ly`) and the one
  * `resolveProductParam` already builds on. Read from `PRODUCT_IDS` rather than
  * spelled out, so a new product's routes reach its rail without an edit here.
  *
@@ -546,7 +539,7 @@ export function ConsoleSidebar({
   );
 
   // Group names are unique across the rails, so one stored set serves all of
-  // them; a rail whose nav is flat (Kora's and Mark8ly's) never contributes to
+  // them; a rail whose nav is flat (Mark8ly's) never contributes to
   // it at all.
   const { collapsed, toggle } = useCollapsedGroups(activeGroupName(nav, pathname));
 

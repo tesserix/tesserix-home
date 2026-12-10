@@ -6,7 +6,7 @@ import {
   endUserLookupProducts,
   unmigrated,
 } from "./estate";
-import { koraNav, mark8lyNav } from "./nav";
+import { mark8lyNav } from "./nav";
 
 describe("estate", () => {
   it("covers every rail context apps/web defines", () => {
@@ -40,13 +40,6 @@ describe("estate", () => {
     expect(hms).toBeDefined();
     expect(hms?.entries).toBe(0);
     expect(hms?.migrated).toBe(false);
-  });
-
-  it("keeps Kora's entry count honest against the nav it actually ships", () => {
-    // Kora is the one migrated product, so its count is checkable rather than
-    // transcribed — this is the entry that would rot first if koraNav changed.
-    const kora = ESTATE.find((p) => p.context === "kora");
-    expect(kora?.entries).toBe(koraNav.length);
   });
 
   it("keeps Mark8ly's entry count honest against the nav it actually ships", () => {

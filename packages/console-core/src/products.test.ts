@@ -17,6 +17,10 @@ import { capabilityForPath, routeForPath } from "./route-access";
 import { ESTATE } from "./estate";
 
 describe("the product registry", () => {
+  it("has only the mark8ly product rail", () => {
+    expect(RAIL_IDS).toEqual(["platform", "mark8ly"]);
+  });
+
   it("gives every product at least one entity type, with no duplicates", () => {
     // Empty would mean a product in the registry that can serve no entity
     // page at all — a rail with a root and nothing under it. A duplicate would
@@ -36,19 +40,13 @@ describe("the product registry", () => {
     // type, not a missing one: `/admin/entities/{type}` answers 400 for a type
     // the product never declared, and a count would pass straight through
     // that. Source of truth is the products' own `admin-conformance.json`
-    // (mark8ly contractVersion 3, kora contractVersion 2) — platform-api takes
+    // (mark8ly contractVersion 3) — platform-api takes
     // the same lists as FEDERATION_<SLUG>_ENTITIES and knows none of them
     // itself.
-    expect(productEntities("kora")).toEqual(["users", "foods"]);
     expect(productEntities("mark8ly")).toEqual(["tenants", "users"]);
   });
 
-  it("records that both products declare kpis", () => {
-    // Kora's implementation answers 501 — uninstrumented. That is a runtime
-    // state a page renders, not a reason to record the declaration as absent:
-    // recording `false` would make the console stop asking and never notice
-    // when Kora instruments it.
-    expect(productDeclaresKpis("kora")).toBe(true);
+  it("records that mark8ly declares kpis", () => {
     expect(productDeclaresKpis("mark8ly")).toBe(true);
   });
 
@@ -57,7 +55,7 @@ describe("the product registry", () => {
     // `admin-conformance.json` declaration, so every federated read for them
     // is a 400. Pinned by name so adding one before it declares fails with the
     // reason rather than shipping a rail of broken pages.
-    expect([...PRODUCT_IDS].sort()).toEqual(["kora", "mark8ly"]);
+    expect([...PRODUCT_IDS].sort()).toEqual(["mark8ly"]);
   });
 });
 
@@ -120,7 +118,7 @@ describe("routes and products name each other", () => {
   it("gives every product-prefixed route a product, and no platform route one", () => {
     // The id prefix was the ONLY expression of this relationship before the
     // field existed. Both directions matter and they fail differently: a
-    // `kora.*` route with no product drops out of anything iterating a
+    // `mark8ly.*` route with no product drops out of anything iterating a
     // product's surfaces, and a `platform.*` route WITH one would file an
     // estate surface under a product rail.
     for (const id of ROUTE_IDS) {
@@ -183,7 +181,7 @@ describe("the generic mark8ly surfaces are gated, not left on the entry ticket",
       expect(capabilityForPath(`/mark8ly/${type}`), `/mark8ly/${type}`).toBe("platform");
     }
     // The control, and the only row here that pins `exact: true` on
-    // `mark8ly.overview`. `foods` is Kora's type, not mark8ly's, so nothing
+    // `mark8ly.overview`. `foods` is not a mark8ly type, so nothing
     // claims this path and it falls back to the entry ticket. Drop `exact` and
     // the overview claims every undeclared `/mark8ly/*` descendant, and this
     // line — alone in this file — goes red. It also keeps the assertions above
@@ -214,13 +212,10 @@ describe("every declared entity type has a route id that gates its page", () => 
     productEntities(id).map((type) => [id, type, `/${id}/${type}`] as const),
   );
 
-  it("covers both products' types, so the rows below are not vacuous", () => {
+  it("covers every product's types, so the rows below are not vacuous", () => {
     // A `flatMap` over an empty list produces an empty `it.each`, which passes
-    // by running nothing. Four pairs: kora's users and foods, mark8ly's
-    // tenants and users.
+    // by running nothing. Two pairs: mark8ly's tenants and users.
     expect(declared.map(([, , path]) => path)).toEqual([
-      "/kora/users",
-      "/kora/foods",
       "/mark8ly/tenants",
       "/mark8ly/users",
     ]);
@@ -249,11 +244,11 @@ describe("every declared entity type has a route id that gates its page", () => 
   // declaration. `no-such-declared-type` is declared by nobody, so nothing
   // claims these paths and each falls back to the entry ticket.
   //
-  // It also bites on `exact: true`: drop it from `kora.overview` or
-  // `mark8ly.overview` and that product's row goes red, because the root would
+  // It also bites on `exact: true`: drop it from `mark8ly.overview`
+  // and that product's row goes red, because the root would
   // then claim every undeclared descendant. It is NOT the only such row —
   // `routes.ts` names the `/mark8ly/foods` control above as the pin for that
-  // behaviour, and this covers kora as well rather than replacing it.
+  // behaviour, and this covers the same ground rather than replacing it.
   it.each(PRODUCT_IDS)("falls back to the entry ticket for an undeclared type on %s", (id) => {
     const undeclared = `/${id}/no-such-declared-type`;
     expect(productEntities(id)).not.toContain("no-such-declared-type");

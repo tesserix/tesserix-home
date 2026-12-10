@@ -17,7 +17,7 @@ const notFound = vi.fn(() => {
   throw new NotFoundError("NEXT_NOT_FOUND");
 });
 // `useUrlFilters` (via `EntityIndex`) reads the router, which jsdom has no
-// app-router context for — the same mock `kora/users/page.test.tsx` installs,
+// app-router context for — the same mock other page tests install,
 // plus `notFound` because this page is the one that calls it.
 vi.mock("next/navigation", () => ({
   notFound: () => notFound(),
@@ -44,7 +44,7 @@ import ProductEntityIndexPage, {
 /**
  * The page is a server component; its default export is an async function that
  * can be awaited and the result rendered — the same pattern
- * `[product]/page.test.tsx` and `kora/users/page.test.tsx` use.
+ * `[product]/page.test.tsx` uses.
  */
 async function renderIndex(
   product: string,
@@ -360,7 +360,7 @@ describe("what this page refuses, before any read", () => {
     fetchProductEntities.mockClear();
     // An undeclared type must not reach platform-api: it answers 400
     // (`ErrTypeNotServed`) before calling the product, and a 400 is not a
-    // state this page renders. `foods` is Kora's type, not mark8ly's, so it is
+    // state this page renders. `foods` is no mark8ly type, so it is
     // a real declaration boundary rather than a made-up string.
     await expect(renderIndex("mark8ly", "foods")).rejects.toBeInstanceOf(NotFoundError);
     expect(notFound).toHaveBeenCalled();
@@ -380,16 +380,5 @@ describe("what this page refuses, before any read", () => {
     fetchProductEntities.mockClear();
     await expect(renderIndex("homechef", "users")).rejects.toBeInstanceOf(NotFoundError);
     expect(fetchProductEntities).not.toHaveBeenCalled();
-  });
-
-  it("would render kora's declared types, so routing — not this check — is what keeps Kora bespoke", async () => {
-    // `/kora/users` and `/kora/foods` resolve to Kora's own page files (see
-    // `routing.test.ts`), so this page never serves them in a real request.
-    // It would render them if asked, which is what makes the routing test the
-    // guard rather than this one — asserted here so a reader does not mistake
-    // the param check for that guard.
-    fetchProductEntities.mockResolvedValue(page([record({ source: "kora", type: "users" })]));
-    await renderIndex("kora", "users");
-    expect(fetchProductEntities).toHaveBeenCalledWith("kora", "users", undefined, 1);
   });
 });

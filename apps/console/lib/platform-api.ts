@@ -1076,66 +1076,6 @@ export async function fetchEstateInbox(
 }
 
 /**
- * Kora's food-resolution accuracy metrics — platform-api's one named
- * federated route for a product's own endpoint (`koraaimetrics.go`'s doc
- * comment explains why this is a named route rather than a generic
- * passthrough).
- *
- * No window or paging parameters are sent: the `/kora` overview's AI
- * resolution tile shows the metrics as Kora's default window answers them,
- * not a caller-chosen range — there is no picker on this surface to drive one.
- *
- * A `501` here means this deployment does not federate Kora at all
- * (`FEDERATION_PRODUCTS` omits it) — a deployment fact, not something Kora
- * said, and NOT the same as Kora measuring nothing. `platformRequest` says
- * so via the same 501 contract every other federated read here uses.
- */
-export async function fetchKoraAiMetrics(): Promise<import("./kora-ai-metrics").KoraAiMetrics> {
-  const { parseKoraAiMetrics } = await import("./kora-ai-metrics");
-  return parseKoraAiMetrics(await platformRequest("kora ai metrics", "/v1/kora/ai-metrics"));
-}
-
-/**
- * The full `/kora/ai-metrics` surface's read — the SAME endpoint
- * `fetchKoraAiMetrics` calls, paged for the per-user table it adds. One HTTP
- * call, decoded twice by two small functions in `kora-ai-metrics.ts` rather
- * than two separate reads: `window`/`outcomes`/`users` live in the envelope's
- * `data`, and pagination (`total`/`limit`) lives in its `meta` — which is why
- * this uses `platformRequestWithMeta`, not `platformRequest`; the latter
- * discards `meta` before either parser would see it.
- *
- * `page` only — no `from`/`to`. The endpoint accepts a caller-chosen window,
- * but this surface states Kora's default window rather than offering a
- * picker; see the page's own doc comment for why. Also passed straight
- * through to `parseKoraAiMetricsPagination`: `meta` never carries a `page`
- * field (see that function's doc comment), so this is the only place it
- * comes from.
- */
-export async function fetchKoraAiMetricsPage(page = 1): Promise<{
-  metrics: import("./kora-ai-metrics").KoraAiMetrics;
-  pagination: import("./entities").EntityPagination;
-}> {
-  const { parseKoraAiMetrics, parseKoraAiMetricsPagination } = await import(
-    "./kora-ai-metrics"
-  );
-
-  const query = new URLSearchParams();
-  // Omitted at 1, matching `fetchProductEntities`: the platform API defaults
-  // to the first page, and sending it makes every first-page request differ
-  // from the default for no gain.
-  if (page > 1) query.set("page", String(page));
-  const path = query.toString()
-    ? `/v1/kora/ai-metrics?${query.toString()}`
-    : "/v1/kora/ai-metrics";
-
-  const { data, meta } = await platformRequestWithMeta("kora ai metrics", path);
-  return {
-    metrics: parseKoraAiMetrics(data),
-    pagination: parseKoraAiMetricsPagination(meta, page),
-  };
-}
-
-/**
  * The AI cost and token usage ledger, from the platform API's `aiusage` module.
  *
  * Server-side only, and deliberately: the console holds the operator's Zitadel

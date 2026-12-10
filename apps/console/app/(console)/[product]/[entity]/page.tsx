@@ -6,7 +6,7 @@ import type { FilterDescriptor, FilterValues } from "@/components/kit/filter-bar
 // `states.tsx` carries a load-bearing `"use client"` that turns every export
 // into a client reference — calling `resolveState` through it throws at
 // runtime while tsc, `next build` and jsdom tests all pass. Same note as
-// `kora/page.tsx` and `[product]/page.tsx`.
+// `[product]/page.tsx`.
 import {
   NOT_IMPLEMENTED,
   resolveState,
@@ -24,8 +24,7 @@ import {
 import type { EntityPage } from "@/lib/entities";
 // The shared §3.4 pager: an off-by-one that offers an empty next page should
 // have ONE definition and one set of tests, and that module's header says so.
-// It lived under `kora/` while Kora's pages were its only callers and moved to
-// `components/kit` when this page became a third.
+// It lives in `components/kit`.
 import {
   pageHref,
   pagerLinks,
@@ -45,26 +44,18 @@ import { EntityIndex } from "./entity-index";
  * `EntityRecord` (`lib/entities.ts`) is a NORMALIZED, fixed shape — `id`,
  * `source`, `type`, `label`, optional `sublabel`, optional `createdAt` —
  * because contract §3.4 normalizes it and platform-api answers every product
- * and every type in it. So the columns are the same for `kora`/`foods` as for
+ * and every type in it. So the columns are the same for `mark8ly`/`users` as for
  * `mark8ly`/`tenants`, and there is no per-product or per-type column map
  * here. There is deliberately no mechanism for adding one.
- *
- * # Kora's own index pages are untouched and still win
- *
- * `/kora/foods` and `/kora/users` are static routes with their own page files,
- * and Next's route precedence puts a static segment ahead of a dynamic one.
- * `routing.test.ts` measures that rather than asserting it. Kora's food index
- * renders an expandable detail row this page has no equivalent for, so the two
- * are not interchangeable.
  *
  * # WHAT `[product]/[entity]` MATCHES, as measured rather than assumed
  *
  * `routing.test.ts` runs Next's own sorter and matcher over the on-disk page
  * list. Adding this file gave previously-unmatched two-segment URLs a match:
- * `/platform/nope` and `/kora/nope` resolved to nothing before it and resolve
+ * `/platform/nope` and `/mark8ly/nope` resolved to nothing before it and resolve
  * here now. `resolveEntitySurface` is the only thing between them and a
  * rendered page — it refuses `platform` (not in `PRODUCT_IDS`) and refuses
- * `nope` (not in `productEntities("kora")`).
+ * `nope` (not in `productEntities("mark8ly")`).
  *
  * A `notFound()` raised here is served by `[product]/not-found.tsx`. That was
  * MEASURED for this task, not assumed: a matched pair of production builds of
@@ -140,11 +131,7 @@ export type EntitySearchParams = Record<string, string | string[] | undefined>;
 /**
  * Read the search out of the URL.
  *
- * Written here rather than imported from `kora/users/page.tsx`, which has the
- * same three lines: that copy lives inside a page module whose default export
- * is a route, and importing one helper out of it would couple this surface to
- * Kora's page. The RULE both implement is stated once, on
- * `fetchProductEntities`.
+ * The rule is stated once, on `fetchProductEntities`.
  *
  * A blank `q` is dropped rather than sent: a blank query is a BROWSE, and
  * sending `q=` would filter on the empty string on a product that treats the

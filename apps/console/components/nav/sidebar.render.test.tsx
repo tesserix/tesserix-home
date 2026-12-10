@@ -27,18 +27,18 @@ describe("railFor", () => {
   it("defaults to the platform rail", () => {
     // The console's own home page is the platform dashboard. Showing a product
     // rail there was the original bug: the header said Platform, the nav said
-    // Kora.
+    // a product.
     expect(railFor("/")).toBe("platform");
     expect(railFor("/admin/dashboard")).toBe("platform");
   });
 
   it("switches to the product rail inside that product's routes", () => {
-    // CONSOLE paths, not apps/web's /admin/apps/kora — the console serves its
-    // own path shape (see consolePath in console-core).
-    expect(railFor("/kora")).toBe("kora");
-    expect(railFor("/kora/foods")).toBe("kora");
-    // A bare prefix must not match: /korax is not Kora's rail.
-    expect(railFor("/korax")).toBe("platform");
+    // CONSOLE paths, not apps/web's /admin/apps/mark8ly — the console serves
+    // its own path shape (see consolePath in console-core).
+    expect(railFor("/mark8ly")).toBe("mark8ly");
+    expect(railFor("/mark8ly/tenants")).toBe("mark8ly");
+    // A bare prefix must not match: /mark8lyx is not Mark8ly's rail.
+    expect(railFor("/mark8lyx")).toBe("platform");
   });
 
   it("switches to Mark8ly's rail inside its routes", () => {
@@ -70,8 +70,8 @@ describe("railPresentation", () => {
 
   it("still prefers a mapped rail's own artwork", () => {
     // Guards the guard: a fallback that fired for everything would satisfy
-    // the test above while throwing away both logos.
-    expect(railPresentation("kora", "Kora").logo).toBe("/kora-mark.png");
+    // the test above while throwing away the logo.
+    expect(railPresentation("platform", "Platform").logo).toBe("/tesserix-mark.png");
     expect(railPresentation("platform", "Platform").section).toBe("Operate");
   });
 });
@@ -120,36 +120,10 @@ describe("ConsoleSidebar", () => {
     expect(screen.getByText("Operate")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /platform/i }));
-    await user.click(screen.getByRole("menuitem", { name: /kora/i }));
+    await user.click(screen.getByRole("menuitem", { name: /mark8ly/i }));
 
-    expect(screen.getByText("Food index")).toBeInTheDocument();
+    expect(screen.getByText("Tenants")).toBeInTheDocument();
     expect(screen.queryByText("Operate")).toBeNull();
-  });
-
-  it("links every one of Kora's built pages", () => {
-    // This used to assert that EVERY Kora surface was pending — true when
-    // Kora's IA was migrated and none of its pages were, and linking them
-    // would have been 404s the previously-inert switcher was hiding.
-    //
-    // All three entries are now built: Food index and Users first, and
-    // Overview (this task) last — the promise `pending: true` made in
-    // `routes.ts` is now kept for the whole rail, not just two of its three
-    // entries. Named individually rather than counted, so the next entry to
-    // land fails here and gets a decision rather than a silent pass.
-    pathname.current = "/kora/foods";
-    render(<ConsoleSidebar />);
-
-    const overview = screen.getByText("Overview").closest("a");
-    expect(overview).not.toBeNull();
-    expect(overview).toHaveAttribute("href", "/kora");
-
-    const foodIndex = screen.getByText("Food index").closest("a");
-    expect(foodIndex).not.toBeNull();
-    expect(foodIndex).toHaveAttribute("href", "/kora/foods");
-
-    const users = screen.getByText("Users").closest("a");
-    expect(users).not.toBeNull();
-    expect(users).toHaveAttribute("href", "/kora/users");
   });
 
   it("collapses a group from a real button, and says so", async () => {
@@ -358,15 +332,13 @@ describe("ConsoleSidebar", () => {
     expect(switcher.querySelector("img")).toBeNull();
   });
 
-  it("switches to Kora's rail inside Kora routes", () => {
-    pathname.current = "/kora/foods";
+  it("switches to Mark8ly's rail inside Mark8ly routes", () => {
+    pathname.current = "/mark8ly/tenants";
     render(<ConsoleSidebar />);
 
-    expect(screen.getByText("Kora")).toBeInTheDocument();
-    expect(screen.getByText("Food index")).toBeInTheDocument();
+    expect(screen.getByText("Mark8ly")).toBeInTheDocument();
+    expect(screen.getByText("Tenants")).toBeInTheDocument();
     expect(screen.getByText("Product")).toBeInTheDocument();
-    // Kora's surfaces are not migrated either, so they leave for web too —
-    // but the rail itself is served from the shared package.
     expect(screen.queryByText("Governance")).toBeNull();
   });
 });

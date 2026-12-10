@@ -37,27 +37,6 @@ export function navItems(entries: readonly NavEntry[]): readonly NavItem[] {
   );
 }
 
-// Seeded from apps/web/lib/products/nav-config.ts's koraNav. Kora's rail has
-// no groups yet — every entry is a flat NavItem — so this mirrors that shape
-// exactly rather than inventing grouping the web app doesn't have.
-export const koraNav: readonly NavEntry[] = [
-  { name: "Overview", route: "kora.overview", icon: "layout-dashboard" },
-  { name: "Food index", route: "kora.foods", icon: "database" },
-  // No "Audit trail" entry: #139 folded Kora's trail into the estate-wide
-  // `platform.auditLog`, so `kora.audit` is `retired` in routes.ts and a rail
-  // item would be a door onto a redirect. The route id is kept there because
-  // mobile still serves that screen standalone, and it records the web path
-  // this app's redirect points away from. Guarded in nav.test.ts.
-  // No "Feedback" entry either, and for the same reason as Audit trail above:
-  // Kora's `/admin/inbox` already merges feedback into the estate queue, so a
-  // rail item here would be a second door onto rows the platform rail serves
-  // (§8.5). `kora.feedback` is `retired` in routes.ts. Guarded in nav.test.ts.
-  { name: "Users", route: "kora.users", icon: "users" },
-  // Fourth entry, added alongside `kora.aiMetrics` in routes.ts — the full
-  // surface behind the overview's three AI-resolution tiles.
-  { name: "AI metrics", route: "kora.aiMetrics", icon: "bar-chart" },
-];
-
 /**
  * Mark8ly's product rail: an overview, one entry per §3.4 entity type the
  * product declares, the transactional email template registry, and the CSM

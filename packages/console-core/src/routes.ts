@@ -165,104 +165,11 @@ interface RouteEntry {
 }
 
 // `as const satisfies Record<string, RouteEntry>` keeps the literal keys (so
-// `RouteId` is a real union, e.g. "kora.foods") while still checking every
+// `RouteId` is a real union, e.g. "mark8ly.users") while still checking every
 // entry against the RouteEntry shape. Annotating the table itself as
 // `Record<string, RouteEntry>` would widen every key to `string` and collapse
 // `RouteId` to `string`, making the exported type meaningless.
 export const ROUTES = {
-  // NOT pending: the console serves this page — a Foods/Users/Needs
-  // attention/AI resolution snapshot assembled entirely from routes that
-  // already existed (`kora.foods`, `kora.users`, `platform.inbox`, and the
-  // `/v1/kora/ai-metrics` federation). This route was already one of
-  // `koraNav`'s entries when it was pending, just linking nowhere — so
-  // un-pending it did not itself change the rail's entry count. The next
-  // route below (`kora.aiMetrics`) is the one that takes `koraNav` from 3 to
-  // 4; `estate.ts`'s Kora `entries` count is derived from `koraNav.length`,
-  // so it tracks the rail automatically either way.
-  "kora.overview": {
-    web: "/admin/apps/kora",
-    mobile: "/kora",
-    exact: true,
-    capability: "platform",
-    product: "kora",
-  },
-  // NOT pending: the console serves this page — the full surface behind the
-  // overview's three AI-resolution tiles (§B of the kora-overview part 2
-  // plan). No `web` path: apps/web never served this, `/v1/kora/ai-metrics`
-  // postdates it. `koraNav` gains a fourth entry for this route; `estate.ts`'s
-  // Kora `entries` count is derived from `koraNav.length`, so it updates with
-  // the rail rather than needing a second hand-maintained number.
-  "kora.aiMetrics": {
-    mobile: "/kora/ai-metrics",
-    capability: "platform",
-    product: "kora",
-  },
-  // NOT pending: the console serves this page. The FIRST product-rail surface
-  // the console owns — every route it served before this was on the platform
-  // rail.
-  //
-  // No `console` path: `consolePath` falls back to `mobile`, and the two agree
-  // at /kora/foods. `web` stays recorded because apps/web still serves its own
-  // version until that app is retired.
-  "kora.foods": {
-    web: "/admin/apps/kora/foods",
-    mobile: "/kora/foods",
-    capability: "platform",
-    product: "kora",
-  },
-  // RETIRED, not pending (#139). Kora's audit trail is one source in the
-  // console's estate-wide `platform.auditLog`, and there is no Kora-scoped audit
-  // page coming to the console — `pending` would promise one. `/admin/apps/kora/audit`
-  // is a redirect to /platform/audit-log?source=kora now; the `web` path stays
-  // recorded because it is the one place that says where the capability used to
-  // live, exactly as `platform.supportAnalytics` does after #133.
-  //
-  // `mobile` also stays: retirement is per-renderer, and expo-router still
-  // serves that screen standalone.
-  "kora.audit": {
-    web: "/admin/apps/kora/audit",
-    mobile: "/kora/audit",
-    retired: true,
-    capability: "platform",
-    product: "kora",
-  },
-  // RETIRED, not pending — the same call #139 made for `kora.audit`, for the
-  // same reason and with more evidence behind it. §8.5: implementing
-  // `/admin/inbox` does not earn a product rail entry, it makes the product a
-  // source in a surface that already exists.
-  //
-  // This is not a plan, it is already true on Kora's side: its `/admin/inbox`
-  // MERGES feedback with unresolved-food items into one queue (verified in
-  // tesserix/kora#474). So a Kora "Feedback" page would be a second door onto
-  // rows Kora already serves through the estate queue — and an operator would
-  // have to know which door records the answer.
-  //
-  // `pending` would promise a Kora-scoped feedback page in the console. None is
-  // coming; the estate Inbox (#356) is where these land. `web` and `mobile`
-  // stay recorded for the same reasons they do on `kora.audit`.
-  "kora.feedback": {
-    web: "/admin/apps/kora/feedback",
-    mobile: "/kora/feedback",
-    retired: true,
-    capability: "platform",
-    product: "kora",
-  },
-  // Left at the `read` default deliberately: the list is readable, and whether
-  // the surface also carries user deletion (`hard-delete`) is undecided until
-  // it is built — staff scoping is blocked on #134.
-  // NOT pending: the console serves this page. Read-only — Kora's DELETE
-  // exists but the console does not offer it, pending the verb-capability
-  // decision that mark8ly#288 (tenant purge) also waits on. See the page.
-  //
-  // Left at the `read` default deliberately, as the previous comment said:
-  // the list is readable, and whether this surface ever carries deletion
-  // (`hard-delete`) is that same open decision.
-  "kora.users": {
-    web: "/admin/apps/kora/users",
-    mobile: "/kora/users",
-    capability: "platform",
-    product: "kora",
-  },
 
   // Mark8ly's product rail — one route, the CSM migration fast-path review
   // queue. `migrationFastPath` renders mark8ly's own vocabulary: it is the
@@ -1248,9 +1155,9 @@ export function isRouteActive(
   if (entry.exact)
     return currentPath === target || currentPath === `${target}/`;
   // Match on segment boundaries, not bare string prefix: `startsWith(target)`
-  // would also mark "/admin/apps/kora/foodsXYZ" active for "kora.foods",
+  // would also mark "/admin/apps/mark8ly/usersXYZ" active for "mark8ly.users",
   // since it merely shares a string prefix with the real nested route
-  // "/admin/apps/kora/foods/...".
+  // "/admin/apps/mark8ly/users/...".
   return currentPath === target || currentPath.startsWith(`${target}/`);
 }
 

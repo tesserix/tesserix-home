@@ -9,7 +9,7 @@ import {
   mobilePath,
   webPath,
 } from "./routes";
-import { koraNav, navItems, platformNav } from "./nav";
+import { mark8lyNav, navItems, platformNav } from "./nav";
 
 describe("consolePath", () => {
   it("never serves apps/web's /admin paths", () => {
@@ -174,8 +174,6 @@ describe("console-native surfaces record no apps/web path", () => {
     //     distinct from the person, so there is no predecessor to record.
     //   - platform.billingCatalog: the plan catalog is console-native since
     //     #380 — apps/web never had a catalog surface at all.
-    //   - kora.aiMetrics: apps/web never served this — `/v1/kora/ai-metrics`
-    //     postdates it entirely. Console-native, like platform.aiUsage.
     //   - mark8ly.migrationFastPath: apps/web's mark8ly rail is eight
     //     tenant/onboarding/subscription entries and has nothing resembling a
     //     migration fast-path review queue. The surface it renders —
@@ -208,7 +206,6 @@ describe("console-native surfaces record no apps/web path", () => {
     //     predecessor — the same misstatement platform.tenants avoids.
     const missing = ROUTE_IDS.filter((id) => webPath(id) === undefined);
     expect(missing).toEqual([
-      "kora.aiMetrics",
       "mark8ly.migrationFastPath",
       "mark8ly.overview",
       "mark8ly.tenants",
@@ -401,23 +398,23 @@ describe("isMostSpecificActiveRoute picks one rail entry, not two", () => {
   });
 
   it("keeps `exact` working — it narrows isRouteActive, it does not replace it", () => {
-    // `kora.overview` is `exact: true` and its children ARE other rail
+    // `mark8ly.overview` is `exact: true` and its children ARE other rail
     // entries, so it must stay dark on them for the original reason, not
     // merely because a longer sibling out-competes it.
-    const koraRoutes = navItems(koraNav).map((item) => item.route);
+    const mark8lyRoutes = navItems(mark8lyNav).map((item) => item.route);
     expect(
       isMostSpecificActiveRoute(
-        "/kora",
-        "kora.overview",
-        koraRoutes,
+        "/mark8ly",
+        "mark8ly.overview",
+        mark8lyRoutes,
         "console",
       ),
     ).toBe(true);
     expect(
       isMostSpecificActiveRoute(
-        "/kora/foods",
-        "kora.overview",
-        koraRoutes,
+        "/mark8ly/users",
+        "mark8ly.overview",
+        mark8lyRoutes,
         "console",
       ),
     ).toBe(false);
@@ -523,66 +520,6 @@ describe("pending reflects what the console actually serves", () => {
     expect(isPending("mark8ly.emailTemplates")).toBe(false);
   });
 
-  it("reports kora.audit as retired rather than pending", () => {
-    // The other half of the test this replaces, which held `kora.audit` pending
-    // "until Task 3 retires it" so the sequencing was visible from here. Task 3
-    // is this change: the page is deleted, `/admin/apps/kora/audit` redirects to
-    // /platform/audit-log?source=kora, and Kora's trail is one source in the
-    // merged timeline.
-    //
-    // `retired`, not `pending`, for the same reason as `platform.supportAnalytics`:
-    // `pending` would say "a Kora audit page is coming to the console". None is.
-    // The capability is here already, in a surface that spans every product.
-    expect(isRetired("kora.audit")).toBe(true);
-    expect(isPending("kora.audit")).toBe(false);
-  });
-
-  it("still records where Kora's audit page used to live", () => {
-    // Retiring an id must not erase what it retired. `/admin/apps/kora/audit` is
-    // the path next.config.ts redirects, and this is the one place that says so.
-    expect(webPath("kora.audit")).toBe("/admin/apps/kora/audit");
-  });
-
-  it("serves Kora's food index and users, and keeps Overview pending", () => {
-    // The food index is the console's first PRODUCT-rail page. It was pending
-    // until tesserix/kora#480 gave §3.4 a browse mode — before that an index
-    // page was impossible, because opening it with no query answered 400.
-    expect(isPending("kora.foods")).toBe(false);
-    expect(consolePath("kora.foods")).toBe("/kora/foods");
-
-    // Guards against a blanket un-pend, which is what this test was originally
-    // for: the rail must not offer navigation to pages that do not exist.
-    //
-    // Users is built too now (#355), read-only — Kora's DELETE exists and the
-    // console does not offer it, pending the verb-capability decision
-    // mark8ly#288 also waits on.
-    expect(isPending("kora.users")).toBe(false);
-    expect(consolePath("kora.users")).toBe("/kora/users");
-
-    // `kora.overview` WAS pending, and the reason was good: Kora answers 501 on
-    // /admin/kpis, tesserix/kora#472 decided to KEEP that rather than invent a
-    // metric to fill a page, and an overview with nothing honest to show is
-    // worse than an absent one.
-    //
-    // That premise changed rather than being overridden. Kora shipped
-    // /v1/admin/ai-metrics (kora#507) — real resolution outcomes, not a
-    // manufactured headline — and tesserix-home#412 federated it as
-    // /v1/kora/ai-metrics. Together with entity totals and the kora-scoped
-    // inbox depth, the page now renders four things Kora actually measures.
-    //
-    // #472 still stands: /admin/kpis remains 501 and the overview does NOT
-    // invent a metric to fill the gap. Nothing here reads /v1/kpis.
-    expect(isPending("kora.overview")).toBe(false);
-    expect(consolePath("kora.overview")).toBe("/kora");
-  });
-
-  it("serves Kora's AI metrics — the full surface behind the overview's tiles", () => {
-    // The overview links its three AI-resolution tiles here now that the
-    // destination exists — see kora/overview-view.tsx.
-    expect(isPending("kora.aiMetrics")).toBe(false);
-    expect(consolePath("kora.aiMetrics")).toBe("/kora/ai-metrics");
-  });
-
   it("keeps live chat pending", () => {
     // #197 owns it. apps/web still serves /admin/support/live-chat — it was
     // deliberately excluded from #133's redirects and deletions — but the
@@ -636,25 +573,15 @@ describe("pending reflects what the console actually serves", () => {
     // Guards the guard: `isRetired` returning true for everything would satisfy
     // the assertions above while quietly emptying both rails. Listed rather
     // than counted so adding one is a decision someone writes down here.
-    //
-    // `kora.feedback` is the third, added because Kora's own `/admin/inbox`
-    // already merges feedback into the estate queue (tesserix/kora#474) — so a
-    // Kora feedback page would be a second door onto rows the platform rail
-    // serves. Same rule as `kora.audit`, §8.5.
-    expect(ROUTE_IDS.filter(isRetired)).toEqual([
-      "kora.audit",
-      "kora.feedback",
-      "platform.supportAnalytics",
-    ]);
+    expect(ROUTE_IDS.filter(isRetired)).toEqual(["platform.supportAnalytics"]);
   });
 
-  it("does not retire the other three product audit pages into route ids", () => {
+  it("does not retire the product audit pages into route ids", () => {
     // #139 also deleted /admin/apps/mark8ly/audit-logs and
     // /admin/apps/homechef/audit-logs, and there is deliberately no
     // `mark8ly.audit` / `homechef.audit` id for them. Inventing ids for pages
     // that no longer exist, purely to mark them retired, would record IA the
-    // estate never had. `kora.audit` is in the table only because it was
-    // already there — Kora's rail is modelled here, the other products' are not.
+    // estate never had.
     const ids: readonly string[] = ROUTE_IDS;
     expect(ids).not.toContain("mark8ly.audit");
     expect(ids).not.toContain("homechef.audit");

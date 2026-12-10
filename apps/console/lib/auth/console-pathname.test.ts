@@ -81,7 +81,7 @@ describe("an encoded path is gated as its canonical form", () => {
   it.each([
     ["/%6Dark8ly", "/mark8ly"],
     ["/mark8ly/%74enants", "/mark8ly/tenants"],
-    ["/%6Bora", "/kora"],
+    ["/platform/%69nbox", "/platform/inbox"],
   ])("%s demands what %s demands", (encoded, canonical) => {
     expect(consoleGatePathname(encoded)).toBe(canonical);
     expect(gate(encoded)).toBe("platform");

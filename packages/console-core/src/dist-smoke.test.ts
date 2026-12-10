@@ -25,15 +25,14 @@ describe("dist/index.js smoke test", () => {
 
     const dist = (await import("../dist/index.js")) as typeof import("./routes");
 
-    // consolePath + the "kora.overview" ROUTES entry: pure, cheap, and it
-    // exercises the `entry.console ?? entry.mobile` fallback branch (this
-    // route has no `console` field), so a tree-shaking bug that dropped the
-    // fallback or corrupted ROUTES would show up here.
-    expect(dist.consolePath("kora.overview")).toBe("/kora");
+    // consolePath + the "mark8ly.overview" ROUTES entry: pure, cheap, and it
+    // reads the real ROUTES table, so a tree-shaking bug that corrupted it
+    // would show up here.
+    expect(dist.consolePath("mark8ly.overview")).toBe("/mark8ly");
 
-    // isRouteActive over the same real ROUTES table, exercising the "web"
-    // vs "mobile" prefix resolution and the exact-match branch.
-    expect(dist.isRouteActive("/admin/apps/kora", "kora.overview", "web")).toBe(true);
-    expect(dist.isRouteActive("/admin/apps/kora/foods", "kora.overview", "web")).toBe(false);
+    // isRouteActive over the same real ROUTES table, exercising the "console"
+    // prefix resolution and the exact-match branch.
+    expect(dist.isRouteActive("/mark8ly", "mark8ly.overview", "console")).toBe(true);
+    expect(dist.isRouteActive("/mark8ly/users", "mark8ly.overview", "console")).toBe(false);
   });
 });

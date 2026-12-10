@@ -136,31 +136,12 @@ describe("routeEntries", () => {
     // is pending and sits in Operate — the rail promises it, so the palette may
     // say the same thing.
     //
-    // `kora.foods`, then `kora.users`, then `kora.overview` were the examples
-    // here in turn, until each was built — see "offers Kora's built pages"
-    // below. `platform.liveChat` is the durable one left: no console-native
+    // `platform.liveChat` is the durable example: no console-native
     // live chat surface is planned.
     const ids = routeEntries().map((e) => e.id);
     expect(ids).toContain("route:platform.liveChat");
     // and it is still marked disabled rather than linked
     expect(routeEntries().find((e) => e.id === "route:platform.liveChat")?.disabled).toBe(true);
-  });
-
-  it("offers Kora's built pages as real destinations", () => {
-    // The console's product-rail pages, and now Overview and AI metrics too —
-    // the whole of koraNav is built. The palette must link these rather than
-    // showing them disabled — the disabled state means "not here", and they
-    // are here now.
-    for (const id of [
-      "route:kora.overview",
-      "route:kora.foods",
-      "route:kora.users",
-      "route:kora.aiMetrics",
-    ]) {
-      const entry = routeEntries().find((e) => e.id === id);
-      expect(entry, `${id} missing from the palette`).toBeDefined();
-      expect(entry?.disabled, `${id} should be linkable`).toBeFalsy();
-    }
   });
 
   it("keeps Mark8ly's pending queue, now that a rail advertises it", () => {
