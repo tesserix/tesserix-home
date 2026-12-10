@@ -47,7 +47,7 @@ describe("CSRF guard on public API writes", () => {
     passes(await req("/api/revalidate", { headers: { "x-cms-secret": "x" } }));
   });
 
-  it.each(["/", "/products", "/admin", "/login"])("GET %s passes, never redirected", async (p) => {
+  it.each(["/", "/products", "/contact", "/privacy", "/admin", "/login"])("GET %s passes, never redirected", async (p) => {
     passes(await req(p, { method: "GET" }));
   });
 
