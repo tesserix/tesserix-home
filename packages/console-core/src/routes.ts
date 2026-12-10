@@ -40,9 +40,9 @@ interface RouteEntry {
   web?: string;
   /**
    * Path in the mobile app. Optional for the same reason `web` is: a route
-   * that exists only in the console (`platform.tools`) has no mobile
+   * that exists only in the console (`platform.onboardingSessions`) has no mobile
    * counterpart to record, and a placeholder path here would claim one that
-   * was never built. Every route before `platform.tools` happens to set this,
+   * was never built. Most routes happen to set this,
    * which is why it looked required — it never was one.
    */
   mobile?: string;
@@ -389,8 +389,7 @@ export const ROUTES = {
 
   // Platform rail. The console owns their identity so the rail can be built
   // from one source; none of the surfaces is built here yet.
-  // Served at the console root: the estate map plus the internal tools
-  // directory already live there, and it is the only way back to the
+  // Served at the console root: the estate map already lives there, and it is the only way back to the
   // console home once a rail link has navigated away from it.
   // `shell: true` — its CONSOLE path is `/`, the landing page every sign-in
   // arrives at. `capability` stays `platform` for the web and mobile
@@ -401,20 +400,6 @@ export const ROUTES = {
     console: "/",
     capability: "platform",
     shell: true,
-  },
-  // Managing the internal tools directory (#318 follow-up). `platform`
-  // because every write on /v1/platform/tools requires it — the two READS
-  // moved to `read` so the home page's directory renders for everyone, and
-  // this surface is the other half of that split: one place where the write
-  // affordances live, so the UI's gate and the API's cannot drift.
-  "platform.tools": { console: "/platform/tools", capability: "platform" },
-  "platform.featureFlags": {
-    console: "/platform/feature-flags",
-    capability: "platform",
-  },
-  "platform.helivantaFlags": {
-    console: "/platform/feature-flags/helivanta",
-    capability: "platform",
   },
   /**
    * The operator's own record: what they hold, and when it was last checked
@@ -586,16 +571,6 @@ export const ROUTES = {
     mobile: "/platform/audit-log",
     capability: "platform",
   },
-
-  // The org's GitHub repositories: visibility, archive state and security
-  // signals. Console-only, like `platform.tools` — no `mobile`, because
-  // expo-router has no screen for it, and no `web`, because apps/web never had
-  // one. `platform` to read; the two writes ALSO need `repo-admin`, asserted by
-  // the action and by platform-api (`modules/repos`), not here: this field
-  // gates the page, and an operator who may not flip a repo may still read
-  // which ones carry critical alerts.
-  "platform.repos": { console: "/platform/repos", capability: "platform" },
-
   // Everything waiting on a human, across every product implementing §3.2,
   // from platform-api's inbox module (#352).
   //
@@ -698,7 +673,7 @@ export const ROUTES = {
   // presupposes mark8ly's migration model and could not share a table with
   // another product's rows.
   //
-  // Console-only, like `platform.tools`: apps/web's mark8ly rail has tenant
+  // Console-only: apps/web's mark8ly rail has tenant
   // and onboarding surfaces but no estate funnel, and mobile never served
   // one. There is no predecessor to record and nothing being retired.
   //
@@ -752,48 +727,12 @@ export const ROUTES = {
     pending: true,
     capability: "platform",
   },
-  // The estate health page. NOT `pending`: the console serves this surface at
-  // /platform/health. It is reached from the header health indicator rather
-  // than from the rail — the rail's Health group was deleted as dead
-  // placeholders (see nav.ts) — and the `web` path stays recorded because
-  // apps/web still serves its own.
-  "platform.serviceHealth": {
-    web: "/admin/health",
-    mobile: "/platform/health",
-    console: "/platform/health",
-    capability: "platform",
-  },
-  "platform.observability": {
-    web: "/admin/observability",
-    mobile: "/platform/observability",
-    pending: true,
-    capability: "platform",
-  },
-  "platform.databases": {
-    web: "/admin/databases",
-    mobile: "/platform/databases",
-    pending: true,
-    capability: "platform",
-  },
   // Left at `read`: none of CAPABILITIES covers DNS mutation, and inventing a
   // mapping onto one that nearly fits would be worse than the default.
   "platform.customDomains": {
     web: "/admin/custom-domains",
     mobile: "/platform/custom-domains",
     pending: true,
-    capability: "platform",
-  },
-  // Left at `read`: the outbox is a log. Whether it also offers a re-send
-  // (which would be `mass-send`) is undecided until the surface is built.
-  //
-  // NOT `pending`: the console serves this page at /platform/outbox, reading
-  // the platform API's federated `GET /v1/outbox` (task 3 of the v1 outbox
-  // federation plan). `pending` meant "the console has not kept this
-  // promise" — it now has.
-  "platform.outbox": {
-    web: "/admin/outbox",
-    mobile: "/platform/outbox",
-    console: "/platform/outbox",
     capability: "platform",
   },
   "platform.notificationLog": {
@@ -1051,7 +990,7 @@ export function isRouteActive(
   const target = resolveTarget(id, prefix);
   // `web` and `mobile` are both optional (see RouteEntry), so a route can
   // have no path at all for a given renderer — a console-only surface like
-  // `platform.tools` has no `mobile`, and a console-native one has no `web`.
+  // `platform.onboardingSessions` has no `mobile`, and a console-native one has no `web`.
   // Without this guard, `target` is `undefined` and the checks below fall
   // through to comparing against the literal string "undefined/" rather than
   // reporting "not active", which is the honest answer when there is no path

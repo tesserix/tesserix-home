@@ -102,9 +102,8 @@ describe("ConsoleSidebar", () => {
   });
 
   it("links Dashboard to the console root — the surface actually lives there", () => {
-    // platform.dashboard is built: the console root ("/") is the estate map
-    // plus the internal tools directory. Un-pending it without linking it
-    // would still leave no way back to the console home.
+    // platform.dashboard is built: the console root ("/") is the estate map.
+    // Un-pending it without linking it would still leave no way back to the console home.
     render(<ConsoleSidebar />);
 
     expect(screen.getByText("Dashboard").closest("a")).toHaveAttribute("href", "/");

@@ -171,8 +171,8 @@ test.describe("console command palette", () => {
     const input = dialog.getByRole("combobox");
     await expect(input).toBeFocused();
 
-    // 2. Typing narrows the list. "cost" matches exactly two tools —
-    // Kubecost and Cost estimator (packages/console-core/src/tools.ts) — so
+    // 2. Typing narrows the list. "onboarding" matches exactly two routes —
+    // Platform · Onboarding and Platform · Onboarding Sessions — so
     // the highlight transition below is actually observable. A query with a
     // single match is already active before any key press and proves
     // nothing.
@@ -186,7 +186,7 @@ test.describe("console command palette", () => {
     // exercises exactly the case where it bites (Enter fired before any
     // arrow key touches it). Here we press ArrowDown first specifically to
     // land on a known, correct row before asserting the transition.
-    await input.fill("cost");
+    await input.fill("onboarding");
     const options = dialog.getByRole("option");
     await expect(options).toHaveCount(2);
     const firstOption = options.nth(0);
@@ -312,9 +312,7 @@ test.describe("console home route", () => {
     // entry rendered as an inert, unlinked "soon" row.
     await page.goto("/");
 
-    // Exact match: the internal-tools directory on this page also links out
-    // to "Grafana Dashboards and charts", which a loose /dashboard/i match
-    // would ambiguously catch too.
+    // Exact match, so a loose /dashboard/i cannot catch other links.
     const dashboardLink = page.getByRole("link", { name: "Dashboard", exact: true });
     await expect(dashboardLink).toBeVisible();
     await expect(dashboardLink).toHaveAttribute("href", "/");

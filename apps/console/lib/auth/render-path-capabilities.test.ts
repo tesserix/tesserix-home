@@ -35,7 +35,6 @@ const CONSOLE_ROOT = path.resolve(__dirname, "../..");
  *  unprotected against the regression this file exists to catch. */
 const RENDER_PATH_FILES = [
   "app/(console)/platform/tickets/[id]/page.tsx",
-  "app/(console)/platform/tools/page.tsx",
   "app/(console)/platform/crm/[organisation]/page.tsx",
   "app/(console)/platform/billing/catalog/page.tsx",
   // #588. The email template editor draws a test-send panel only for
@@ -78,7 +77,6 @@ describe("the verb gate is live everywhere it decides a mutation", () => {
     "app/api/notifications/route.ts",
     "app/api/search/route.ts",
     "lib/crm-write.ts",
-    "lib/tools-write.ts",
     "lib/tenant-lifecycle-write.ts",
     // #588. Two writes, two different gates: the save asserts `platform`, and
     // the test send asserts `platform` AND `mass-send` — a real email through

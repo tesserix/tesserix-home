@@ -2,39 +2,14 @@
 
 import { ConsoleCommandPalette } from "./command-palette";
 import { HeaderTrail } from "./header-trail";
-import { HealthIndicator } from "./health-indicator";
 import { NotificationBell } from "./notification-bell";
 import { OperatorMenu } from "./operator-menu";
-import type { DirectoryTool } from "@/lib/tools-directory";
-import type { EstateHealth } from "@/lib/health";
-
-const DEFAULT_TOOLS_BASE_DOMAIN = "tesserix.app";
 
 export interface ConsoleHeaderProps {
   readonly name: string;
   readonly email: string;
   readonly capabilities: readonly string[];
   readonly showCapabilities: boolean;
-  /**
-   * Optional, defaulted, rather than required: existing render tests
-   * construct `ConsoleHeader` without it, and the same fallback
-   * `internal-tools.tsx` already uses is a perfectly good default.
-   */
-  readonly toolsBaseDomain?: string;
-  /**
-   * Fetched server-side in app/(console)/layout.tsx and threaded straight
-   * through to the palette. Deliberately no default: an empty-array default
-   * would turn a plumbing mistake (forgetting to pass the directory) into a
-   * silently empty palette instead of a type error.
-   */
-  readonly tools: readonly DirectoryTool[];
-  /**
-   * Fetched server-side in app/(console)/layout.tsx, like `tools`.
-   * Deliberately no default: an "everything is fine" default would be the
-   * exact lie the third state exists to prevent, introduced by a forgotten
-   * prop rather than by a broken sensor.
-   */
-  readonly health: EstateHealth;
 }
 
 /**
@@ -58,9 +33,6 @@ export function ConsoleHeader({
   email,
   capabilities,
   showCapabilities,
-  toolsBaseDomain = DEFAULT_TOOLS_BASE_DOMAIN,
-  tools,
-  health,
 }: ConsoleHeaderProps): React.JSX.Element {
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-border bg-background/95 px-6 backdrop-blur sm:px-8">
@@ -71,10 +43,7 @@ export function ConsoleHeader({
         <ConsoleCommandPalette
           capabilities={capabilities}
           enforceCapabilities={showCapabilities}
-          toolsBaseDomain={toolsBaseDomain}
-          tools={tools}
         />
-        <HealthIndicator health={health} />
         <NotificationBell />
         <OperatorMenu
           name={name}

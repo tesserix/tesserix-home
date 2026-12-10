@@ -235,26 +235,6 @@ describe("platformNav", () => {
     expect(operate!.items.map((item) => item.route)).not.toContain("platform.crm");
   });
 
-  it("keeps the estate health page out of every nav group, deliberately", () => {
-    // nav.test.ts otherwise encodes the #134 rule that a BUILT surface
-    // unreachable from the rail is a failure — and `platform.serviceHealth` is
-    // now exactly that, on purpose. It is reached from the header's health
-    // indicator, which renders on every console page; the rail group it used
-    // to belong to (Health: Uptime, Service health, Observability, Databases,
-    // Custom domains) was five unbuilt placeholders leading nowhere and was
-    // deleted with it.
-    //
-    // The marker in nav.ts says "do not re-add this group", which does not
-    // cover the likelier regression: someone adding a single "Service health"
-    // item to Operate, citing the very rule above. This is what fails then.
-    const railed = [...collectItems(platformNav), ...collectItems(mark8lyNav)].map(
-      (item) => item.route,
-    );
-    expect(railed).not.toContain("platform.serviceHealth");
-    // Guards the guard: an empty walk would satisfy the line above.
-    expect(railed).toContain("platform.auditLog");
-  });
-
   it("carries the onboarding funnel on the platform rail, not on mark8ly's", () => {
     // §2's rule decides the rail: a surface belongs on the platform rail when
     // the operator's question spans products, and "where do signups stall" is

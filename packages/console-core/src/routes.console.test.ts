@@ -29,9 +29,6 @@ describe("consolePath", () => {
     // URLs. It only holds while the shapes agree — see the divergence test.
     // "platform.dashboard" is excluded: it sets an explicit `console: "/"`
     // because the console root, not `/platform`, is where that surface lives.
-    // "platform.tools" is excluded too: it has no mobile counterpart at all
-    // (see RouteEntry.mobile), so there is nothing for `console` to agree
-    // with — the fallback has nothing to fall back to.
     // "mark8ly.migrationFastPath" is excluded for exactly that second reason:
     // the CSM queue is a console surface over mark8ly's federated
     // /admin/inbox, and expo-router has no screen for it. A `mobile` path
@@ -43,7 +40,6 @@ describe("consolePath", () => {
     // "platform.onboardingSessions" likewise, and more so: the session list is
     // reached only from the funnel and carries merchant email addresses, which
     // is not a surface to put on a phone by default.
-    // "platform.repos" is excluded for the second reason: no mobile screen.
     // "platform.profile" is excluded for the second reason as well: it is the
     // operator's own record in the CONSOLE, and the mobile app has no screen
     // for it. Writing a `mobile` path to satisfy this loop would claim one.
@@ -60,7 +56,6 @@ describe("consolePath", () => {
     for (const id of ROUTE_IDS) {
       if (
         id === "platform.dashboard" ||
-        id === "platform.tools" ||
         id === "mark8ly.migrationFastPath" ||
         id === "mark8ly.overview" ||
         id === "mark8ly.tenants" ||
@@ -70,10 +65,7 @@ describe("consolePath", () => {
         id === "platform.provisioning" ||
         id === "platform.onboarding" ||
         id === "platform.onboardingSessions" ||
-        id === "platform.profile" ||
-        id === "platform.repos" ||
-        id === "platform.featureFlags" ||
-        id === "platform.helivantaFlags"
+        id === "platform.profile"
       )
         continue;
       expect(consolePath(id)).toBe(mobilePath(id));
@@ -82,8 +74,7 @@ describe("consolePath", () => {
 
   it("serves the console root for the dashboard, not the mobile path", () => {
     // platform.dashboard is the one entry with a real console/mobile
-    // divergence: the console root ("/") already is the estate map plus the
-    // internal tools directory, which is not the same surface `mobile`
+    // divergence: the console root ("/") already is the estate map, which is not the same surface `mobile`
     // ("/platform") points at.
     expect(consolePath("platform.dashboard")).toBe("/");
     expect(consolePath("platform.dashboard")).not.toBe(
@@ -104,22 +95,6 @@ describe("consolePath", () => {
 });
 
 describe("console-native surfaces record no apps/web path", () => {
-  it("keeps release controls console-only", () => {
-    expect(consolePath("platform.featureFlags")).toBe(
-      "/platform/feature-flags",
-    );
-    expect(consolePath("platform.helivantaFlags")).toBe(
-      "/platform/feature-flags/helivanta",
-    );
-    for (const id of [
-      "platform.featureFlags",
-      "platform.helivantaFlags",
-    ] as const) {
-      expect(webPath(id)).toBeUndefined();
-      expect(mobilePath(id)).toBeUndefined();
-    }
-  });
-
   it("gives the estate audit log no web path", () => {
     // #139. apps/web served three product-scoped audit pages and no
     // estate-wide one, so there is no single predecessor to record. Naming one
@@ -136,8 +111,6 @@ describe("console-native surfaces record no apps/web path", () => {
     //
     // Nine ids now, each for its own reason, not one blanket "the CRM has no
     // predecessor". Listed here in the array's own order:
-    //   - platform.tools: apps/web has no directory management surface and is
-    //     being retired, so there is nothing here to point at either.
     //   - platform.auditLog: apps/web served three product-scoped audit pages
     //     and no estate-wide one — naming any single one would misrepresent
     //     it as the whole capability's home. See RouteEntry.web.
@@ -186,7 +159,6 @@ describe("console-native surfaces record no apps/web path", () => {
     //   - platform.onboardingSessions: the same, one level down. The rows
     //     behind the funnel's counts come from a federated read (#447) that
     //     postdates apps/web entirely.
-    //   - platform.repos: apps/web never had a repositories surface.
     //   - platform.profile: the operator's own record. apps/web had no such
     //     page — capabilities did not exist as a vocabulary until #261, so
     //     there was nothing for it to show.
@@ -203,12 +175,8 @@ describe("console-native surfaces record no apps/web path", () => {
       "mark8ly.overview",
       "mark8ly.tenants",
       "mark8ly.users",
-      "platform.tools",
-      "platform.featureFlags",
-      "platform.helivantaFlags",
       "platform.profile",
       "platform.auditLog",
-      "platform.repos",
       "platform.inbox",
       "platform.billing",
       "platform.billingCatalog",
@@ -388,13 +356,13 @@ describe("isMostSpecificActiveRoute picks one rail entry, not two", () => {
   });
 
   it("returns false for a route with no path on the given renderer", () => {
-    // `platform.tools` is console-only, so it has no `web` path — the same
+    // `platform.onboardingSessions` is console-only, so it has no `web` path — the same
     // gap `isRouteActive` guards. The narrowing must not resolve `undefined`
     // and then compare lengths against the literal "undefined".
     expect(
       isMostSpecificActiveRoute(
-        "/platform/tools",
-        "platform.tools",
+        "/platform/onboarding/sessions",
+        "platform.onboardingSessions",
         railRoutes,
         "web",
       ),
@@ -410,8 +378,7 @@ describe("pending reflects what the console actually serves", () => {
   });
 
   it("has the dashboard built", () => {
-    // The console root ("/") is the estate map plus the internal tools
-    // directory — that surface exists, so the rail must not badge it SOON
+    // The console root ("/") is the estate map — that surface exists, so the rail must not badge it SOON
     // or block the palette from offering it.
     expect(isPending("platform.dashboard")).toBe(false);
   });
@@ -420,15 +387,6 @@ describe("pending reflects what the console actually serves", () => {
     // #139 built it here. If this flips to pending while the page still
     // exists, the rail renders a working surface as an inert SOON badge.
     expect(isPending("platform.auditLog")).toBe(false);
-  });
-
-  it("has the estate outbox built", () => {
-    // Task 3 of the v1 outbox federation plan built /platform/outbox, reading
-    // the platform API's federated GET /v1/outbox. If this flips back to
-    // pending without the page being removed, the rail renders a working
-    // surface as an inert SOON badge.
-    expect(isPending("platform.outbox")).toBe(false);
-    expect(consolePath("platform.outbox")).toBe("/platform/outbox");
   });
 
   it("has all three generic mark8ly surfaces built, and the other two still pending", () => {

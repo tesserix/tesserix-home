@@ -8,8 +8,6 @@ import { CONSOLE_PATHNAME_HEADER } from "@/lib/auth/console-pathname";
 import { ConsoleSidebar } from "@/components/nav/sidebar";
 import { ConsoleHeader } from "@/components/nav/console-header";
 import { enforcesRouteCapabilities, requiresCapability } from "@/lib/internal-access";
-import { readToolsDirectory } from "@/lib/tools-directory";
-import { readEstateHealth } from "@/lib/health";
 
 // Every route in this group reads the session cookie to render operator
 // identity in the header, and middleware already refuses unauthenticated
@@ -111,13 +109,6 @@ export default async function ConsoleLayout({
   // above reads, so hiding and refusing cannot disagree. `visibleNav` fails
   // closed on an absent claims list for the reason `visibleTo` does.
   const capabilities = showCapabilities ? toCapabilities(session?.roles ?? []) : [];
-  // Read alongside the directory rather than after it: both are independent
-  // server reads and awaiting them in sequence adds one round trip to every
-  // console page render.
-  const [directory, health] = await Promise.all([
-    readToolsDirectory(),
-    readEstateHealth(),
-  ]);
 
   return (
     <div className="flex min-h-screen">
@@ -130,9 +121,6 @@ export default async function ConsoleLayout({
           email={session?.email ?? ""}
           capabilities={capabilities}
           showCapabilities={showCapabilities}
-          toolsBaseDomain={process.env.NEXT_PUBLIC_TOOLS_DOMAIN ?? "tesserix.app"}
-          tools={directory.tools}
-          health={health}
         />
         {/* Every console surface gets the same measure and gutters here rather
             than each page inventing its own. Without this, content sits flush

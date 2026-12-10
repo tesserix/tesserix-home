@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 /**
  * The per-tenant pricing override write seam (tesserix-home#331, T1).
  *
- * Mocked at the same seams `tools-write.test.ts` mocks: the session, the live
+ * Mocked at the same seams `tenant-lifecycle-write.test.ts` mocks: the session, the live
  * capability gate, and everything that leaves the process. `auditedOperation`
  * is NOT mocked away wholesale — it is the ordering guarantee this module
  * relies on, so it is given a real database mock and the rows it writes are

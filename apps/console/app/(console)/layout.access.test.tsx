@@ -47,8 +47,6 @@ vi.mock("@/lib/internal-access", () => ({
   requiresCapability: () => requiresCapability(),
   enforcesRouteCapabilities: () => enforcesRouteCapabilities(),
 }));
-vi.mock("@/lib/tools-directory", () => ({ readToolsDirectory: async () => ({ tools: [] }) }));
-vi.mock("@/lib/health", () => ({ readEstateHealth: async () => null }));
 vi.mock("@/components/nav/sidebar", () => ({ ConsoleSidebar: () => null }));
 vi.mock("@/components/nav/console-header", () => ({ ConsoleHeader: () => null }));
 

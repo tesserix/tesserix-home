@@ -16,25 +16,19 @@ import {
 import {
   MIN_TICKET_QUERY,
   routeEntries,
-  toolEntries,
   visibleTo,
   type SearchEntry,
   type SearchKind,
 } from "@/lib/search";
-import type { DirectoryTool } from "@/lib/tools-directory";
 
 export interface CommandPaletteProps {
   readonly capabilities: readonly string[];
   readonly enforceCapabilities: boolean;
-  readonly toolsBaseDomain: string;
-  // Fetched server-side in app/(console)/layout.tsx. A prop rather than an
-  // import because this is a client component — see lib/search.ts.
-  readonly tools: readonly DirectoryTool[];
 }
 
 /**
- * The console's ⌘K palette: routes, internal tools and live ticket search
- * in one flat list, ranked Tickets → Routes → Tools because a ticket is
+ * The console's ⌘K palette: routes and live ticket search
+ * in one flat list, ranked Tickets → Routes because a ticket is
  * usually what an operator is hunting.
  *
  * `@tesserix/web`'s `Command` primitive keeps its own filtering `query` as
@@ -64,8 +58,6 @@ export interface CommandPaletteProps {
 export function ConsoleCommandPalette({
   capabilities,
   enforceCapabilities,
-  toolsBaseDomain,
-  tools: toolRows,
 }: CommandPaletteProps): React.JSX.Element {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -76,10 +68,6 @@ export function ConsoleCommandPalette({
   const routes = useMemo(
     () => visibleTo(routeEntries(), capabilities, enforceCapabilities),
     [capabilities, enforceCapabilities],
-  );
-  const tools = useMemo(
-    () => visibleTo(toolEntries(toolsBaseDomain, toolRows), capabilities, enforceCapabilities),
-    [capabilities, enforceCapabilities, toolsBaseDomain, toolRows],
   );
 
   // Global ⌘K/Ctrl+K. Skipped while focus sits in some other input, textarea
@@ -115,7 +103,7 @@ export function ConsoleCommandPalette({
   // Debounced, abortable ticket search. Skips the network entirely below
   // MIN_TICKET_QUERY, and any failure — network error, 4xx/5xx, a parked
   // 501, malformed JSON — degrades to "no tickets" rather than surfacing an
-  // error: the palette must stay usable for routes and tools even when the
+  // error: the palette must stay usable for routes even when the
   // database is unreachable.
   useEffect(() => {
     const trimmed = query.trim();
@@ -143,12 +131,12 @@ export function ConsoleCommandPalette({
     };
   }, [query]);
 
-  // Tickets go through `visibleTo` like routes and tools, even though
+  // Tickets go through `visibleTo` like routes, even though
   // `ticketEntry` always carries `read` and every operator inside the console
   // holds it — so today this filters nothing. It is here for the case
   // `visibleTo` exists to cover: it fails closed, and a bug that drops the
   // claims list must not silently turn into full access. Without this call the
-  // failure is uneven — routes and tools would vanish while ticket rows kept
+  // failure is uneven — routes would vanish while ticket rows kept
   // rendering, and ticket rows are the only entries carrying customer data
   // (subject, submitter name, submitter email) rather than just a route label.
   const visibleTickets = useMemo(
@@ -157,8 +145,8 @@ export function ConsoleCommandPalette({
   );
 
   const allEntries = useMemo(
-    () => [...visibleTickets, ...routes, ...tools],
-    [visibleTickets, routes, tools],
+    () => [...visibleTickets, ...routes],
+    [visibleTickets, routes],
   );
 
   // Keyed by the same `paletteValue` used on each `CommandItem`, so lookup
@@ -215,7 +203,7 @@ export function ConsoleCommandPalette({
       <CommandDialog open={open} onOpenChange={handleOpenChange}>
         <Command onValueChange={selectEntry}>
           <CommandInput
-            placeholder="Search routes, tools and tickets…"
+            placeholder="Search routes and tickets…"
             // The global `:focus-visible` rule (apps/console/app/globals.css)
             // draws its ring with `outline-offset: 3px`, i.e. outside the
             // element's box. This input sits flush against the dialog
@@ -246,7 +234,7 @@ export function ConsoleCommandPalette({
                 is actually rendered, so the copy — and the way it would have
                 drifted the moment the primitive's matcher changed — is gone. */}
             <CommandEmpty className="py-6 text-center text-sm text-muted-foreground">
-              Nothing matching that in routes, tools or tickets.
+              Nothing matching that in routes or tickets.
             </CommandEmpty>
 
             {loadingTickets || visibleTickets.length > 0 ? (
@@ -273,13 +261,6 @@ export function ConsoleCommandPalette({
                 <PaletteItem key={entry.id} entry={entry} />
               ))}
             </CommandGroup>
-
-            <CommandGroup>
-              <GroupHeading>Tools</GroupHeading>
-              {tools.map((entry) => (
-                <PaletteItem key={entry.id} entry={entry} />
-              ))}
-            </CommandGroup>
           </CommandList>
         </Command>
       </CommandDialog>
@@ -291,7 +272,6 @@ const TICKET_DEBOUNCE_MS = 250;
 
 const KIND_BADGE: Record<SearchEntry["kind"], string> = {
   route: "Route",
-  tool: "Tool",
   ticket: "Ticket",
 };
 
@@ -315,13 +295,13 @@ function GroupHeading({ children }: { children: React.ReactNode }) {
  * `entry.id` itself is unique but is the wrong thing to hand to `value`:
  * `CommandItem` also matches queries against `value` (`[value,
  * ...keywords].join(" ")`, read from the compiled `@tesserix/web` source),
- * and `entry.id`'s human-readable `ticket:`/`route:`/`tool:` prefix would
+ * and `entry.id`'s human-readable `ticket:`/`route:` prefix would
  * make typing the bare word "ticket" match every ticket entry regardless of
  * its actual content — the exact whole-word collision this scheme exists to
  * avoid. A single-letter code carries the same uniqueness without putting
  * an English word in the haystack for a query to collide with.
  */
-const KIND_CODE: Record<SearchKind, string> = { ticket: "t", route: "r", tool: "x" };
+const KIND_CODE: Record<SearchKind, string> = { ticket: "t", route: "r" };
 
 /**
  * Derives a unique, non-lexical `CommandItem` value from an entry.

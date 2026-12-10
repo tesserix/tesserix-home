@@ -256,13 +256,9 @@ export const platformNav: readonly NavEntry[] = [
       },
     ],
   },
-  // No "Health" group: its five entries (Uptime, Service health,
-  // Observability, Databases, Custom domains) were unbuilt `pending`
-  // placeholders that led nowhere. Estate health now lives at the real
-  // `/platform/health` page, reached from the header's health indicator —
-  // not from a rail group. The route ids stay in routes.ts (apps/web still
-  // serves those paths); only the nav entries are gone. Removed deliberately
-  // — do not re-add this group.
+  // No "Health" group: its entries were unbuilt `pending` placeholders that
+  // led nowhere, and the GKE-hosted estate health page is gone. Removed
+  // deliberately — do not re-add this group.
   {
     // Its own group rather than an item in Operate or Governance. Operate is
     // service upkeep; Governance is policy and queues. AI spend is neither: it
@@ -282,7 +278,7 @@ export const platformNav: readonly NavEntry[] = [
     items: [
       // First in Governance, and above the queues rather than below them: this
       // is the group's headline surface. The rest of Governance is work to be
-      // done (an outbox to drain, an erasure queue to clear); the audit log is
+      // done (an erasure queue to clear); the audit log is
       // the record of work already done, which is what makes the rest
       // accountable. #139 merged three product-scoped audit pages into it.
       //
@@ -294,7 +290,6 @@ export const platformNav: readonly NavEntry[] = [
       // surface should look the same in both rails, and Task 3 retires the Kora
       // entry into this one.
       { name: "Audit log", route: "platform.auditLog", icon: "scroll-text" },
-      { name: "Outbox", route: "platform.outbox", icon: "inbox" },
       {
         name: "Notification log",
         route: "platform.notificationLog",
@@ -302,15 +297,7 @@ export const platformNav: readonly NavEntry[] = [
       },
       { name: "Lead templates", route: "platform.leadTemplates", icon: "mail" },
       { name: "GDPR queue", route: "platform.gdprQueue", icon: "shield" },
-      // A public repository is a published history, and the question this answers — what is exposed, and what is
-      // unpatched — is the same governance question from the code side.
-      { name: "Repositories", route: "platform.repos", icon: "git-branch" },
       { name: "Settings", route: "platform.settings", icon: "settings" },
-      // Managing the internal tools directory (#318 follow-up). Beside
-      // Settings: both are configuration surfaces for the platform itself,
-      // not a queue or a record of work done.
-      { name: "Feature flags", route: "platform.featureFlags", icon: "flag" },
-      { name: "Tools", route: "platform.tools", icon: "settings" },
     ],
   },
   {

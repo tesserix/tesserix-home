@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
  * A test that re-derived the path or the key from the implementation would
  * pass just as happily against a request platform-api refuses.
  *
- * Mocked at `@/lib/platform-api`, the same seam `tools-write.test.ts` mocks:
+ * Mocked at `@/lib/platform-api`, the same seam `tenant-lifecycle-write.test.ts` mocks:
  * the transport, the operator token and the envelope are that module's
  * business and are tested in `platform-api.test.ts`.
  */

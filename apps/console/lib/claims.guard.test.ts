@@ -262,11 +262,11 @@ claim({
 
 claim({
   file: "apps/console/lib/search.ts",
-  says: "Uptime, Observability, Databases and Custom domains are exactly those four",
+  says: "Uptime and Custom domains are exactly those two",
   // A join of the route table's `pending` flag against every rail's items, which
   // no grep expresses honestly. Recomputed the way `search.ts` derives
   // `RAILED_ROUTES` — not by importing `search.ts`, which would test the check
-  // against the code it checks. Sorted: the sentence asserts which four, not an
+  // against the code it checks. Sorted: the sentence asserts which two, not an
   // order.
   check: () => {
     const railed = new Set(
@@ -278,8 +278,6 @@ claim({
       JSON.stringify(
         [
           "platform.uptime",
-          "platform.observability",
-          "platform.databases",
           "platform.customDomains",
         ].sort(),
       )

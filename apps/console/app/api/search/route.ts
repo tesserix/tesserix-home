@@ -17,7 +17,7 @@ import { MIN_TICKET_QUERY, ticketEntry } from "@/lib/search";
 // Never cached: results must reflect the current ticket queue.
 export const dynamic = "force-dynamic";
 
-// The palette shows tickets alongside routes and tools; a long tail of
+// The palette shows tickets alongside routes; a long tail of
 // matches would push those off screen.
 const RESULT_LIMIT = 10;
 

@@ -27,8 +27,7 @@ import { PRODUCT_IDS, productEntities, routeForPath } from "@tesserix/console-co
  * # What "reaches a check" means, and why one hop
  *
  * Several actions are thin shells over a seam that owns the gate —
- * `tools/actions.ts` delegates to `lib/tools-write.ts`, `tenants/actions.ts`
- * to `lib/tenant-lifecycle-write.ts`, the CRM actions to `withCrmWrite`. A
+ * `tenants/actions.ts` delegates to `lib/tenant-lifecycle-write.ts`, the CRM actions to `withCrmWrite`. A
  * same-file check would call all of those ungated, which is false and would
  * train everyone to add the file to an ignore list.
  *

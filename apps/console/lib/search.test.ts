@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ROUTE_IDS } from "@tesserix/console-core";
-import type { DirectoryTool } from "@/lib/tools-directory";
 import {
   MIN_TICKET_QUERY,
   routeEntries,
   ticketEntry,
-  toolEntries,
   visibleTo,
   type SearchEntry,
 } from "./search";
@@ -115,16 +113,13 @@ describe("routeEntries", () => {
   });
 
   it("drops a pending route no rail advertises any more", () => {
-    // The rail's Health group (Uptime, Service health, Observability,
-    // Databases, Custom domains) was deleted as unbuilt placeholders. These
-    // four are still pending and now have no rail entry, so a greyed,
-    // unclickable palette row with no explanation says LESS than the rail
-    // did. `/platform/health` names three of them in prose instead.
+    // The rail's Health group (Uptime, Custom domains, ...) was deleted as
+    // unbuilt placeholders. These are still pending and have no rail entry, so
+    // a greyed, unclickable palette row with no explanation says LESS than the
+    // rail did.
     const ids = routeEntries().map((e) => e.id);
     for (const id of [
       "platform.uptime",
-      "platform.observability",
-      "platform.databases",
       "platform.customDomains",
     ]) {
       expect(ids).not.toContain(`route:${id}`);
@@ -168,13 +163,6 @@ describe("routeEntries", () => {
       expect(entry?.disabled, `${id} should be linkable`).toBeFalsy();
     }
   });
-
-  it("keeps the estate health page, which is built and has no rail entry", () => {
-    // Not pending, so the "unadvertised" half of the rule never applies. This
-    // is the one surface reached only from the header indicator, and the
-    // palette is the other way to find it.
-    expect(routeEntries().map((e) => e.id)).toContain("route:platform.serviceHealth");
-  });
 });
 
 describe("routeEntries under capability enforcement", () => {
@@ -212,48 +200,6 @@ describe("routeEntries under capability enforcement", () => {
   it("shows it to an operator who holds that capability", () => {
     const operator = visibleTo(routeEntries(), ["read", "platform"], true);
     expect(operator.some((e) => e.id === "route:platform.auditLog")).toBe(true);
-  });
-});
-
-describe("toolEntries", () => {
-  const rows: DirectoryTool[] = [
-    { id: "1", name: "Zitadel", subdomain: "auth", purpose: "Identity platform.", note: null, groupKey: "identity", sortOrder: 10 },
-    { id: "2", name: "Kargo", subdomain: "kargo", purpose: "Promotes images.", note: null, groupKey: "delivery", sortOrder: 10 },
-  ];
-
-  it("builds an entry per supplied row rather than from the code literal", () => {
-    const entries = toolEntries("tesserix.app", rows);
-
-    // The whole point of the cutover: a tool added through CRUD is findable in
-    // the palette the same minute. Reading INTERNAL_TOOLS here would have
-    // meant the cards showed reality and the palette showed 2026.
-    expect(entries).toHaveLength(2);
-    expect(entries.map((e) => e.label)).toEqual(["Zitadel", "Kargo"]);
-  });
-
-  it("derives the href from the base domain", () => {
-    const entries = toolEntries("dev.tesserix.app", rows);
-
-    expect(entries[0].href).toBe("https://auth.dev.tesserix.app");
-  });
-
-  it("returns nothing when the directory is empty", () => {
-    expect(toolEntries("tesserix.app", [])).toEqual([]);
-  });
-
-  it("builds an absolute external URL from the base domain", () => {
-    const entries = toolEntries("tesserix.app", rows);
-    expect(entries.length).toBeGreaterThan(0);
-    for (const entry of entries) {
-      expect(entry.external).toBe(true);
-      expect(entry.href.startsWith("https://")).toBe(true);
-      expect(entry.disabled).toBe(false);
-    }
-  });
-
-  it("carries the tool's purpose as the hint, so a name nobody knows is explained", () => {
-    const entries = toolEntries("tesserix.app", rows);
-    expect(entries.every((e) => e.hint.length > 0)).toBe(true);
   });
 });
 
