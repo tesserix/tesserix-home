@@ -111,17 +111,13 @@ export const mark8lyNav: readonly NavEntry[] = [
   // `PRODUCTS.mark8ly.entities` lists them, so the rail and the registry can
   // be read side by side without reconciling two orders.
   //
-  // `globe` is `platform.tenants`'s icon. Sharing it is deliberate: the two
-  // are different route ids for different surfaces (routes.ts says why they
-  // must stay separate), but they are the same KIND of thing to an operator
-  // scanning a rail, and the RAIL an entry sits on is what says whose tenants
-  // these are — the icon was never carrying that distinction. Same choice as
-  // `key-round` and `inbox` on the platform rail, each of which sits on three
-  // entries, and made on the same ground: a shared icon that reads correctly,
-  // not a renderer edit avoided.
   { name: "Tenants", route: "mark8ly.tenants", icon: "globe" },
   // `users` for the same reason `kora.users` carries it.
   { name: "Users", route: "mark8ly.users", icon: "users" },
+  // Billing: the revenue read of mark8ly's tenants (subscriptions and
+  // expiring trials, with the plan catalog as a child page). `bar-chart` as it
+  // was on the platform rail.
+  { name: "Billing", route: "mark8ly.billing", icon: "bar-chart" },
   // Then the transactional email registry. After the entity surfaces because
   // it is not one: it is the product's own email copy, not a
   // `/mark8ly/<type>` entity read.
@@ -182,9 +178,6 @@ export const platformNav: readonly NavEntry[] = [
         route: "platform.dashboard",
         icon: "layout-dashboard",
       },
-      // `globe`: the estate-wide view of who is on the platform, not one
-      // product's.
-      { name: "Tenants", route: "platform.tenants", icon: "globe" },
       { name: "Tickets", route: "platform.tickets", icon: "life-buoy" },
       {
         name: "Announcements",
@@ -223,26 +216,8 @@ export const platformNav: readonly NavEntry[] = [
     // list will simply import without it. Ordered queue → do-not-contact →
     // import so the rail reads in the order the work has to happen.
     items: [
-      // Billing first in this group, ahead of the CRM cluster: the CRM is the
-      // pipeline BEFORE a sale and billing is what happens after, so the rail
-      // reads pipeline → customers → revenue only if revenue is not buried
-      // under three lead-management entries.
-      //
-      // Growth rather than Operate: §8.2's purpose is to make a product
-      // "legible as a business", which is this group's question. The trials
-      // tab is genuinely a work queue, which argued for Operate — but
-      // splitting the two §8.2 reads across two groups would put two doors on
-      // one capability, and #133 settled that argument the other way.
-      // `bar-chart` rather than a new "credit-card" key: this surface is the
-      // business read of the estate. Not a cost argument — a new key is one
-      // registry entry, see icons.ts.
-      { name: "Billing", route: "platform.billing", icon: "bar-chart" },
-      // Directly after Billing and ahead of the CRM cluster, because that is
-      // the order the funnel question sits in: the CRM is the pipeline before
-      // a signup, onboarding is the signup itself, and billing is what
-      // happens after one converts. Billing stays first for the reason
-      // recorded above — revenue must not be buried under lead management —
-      // so onboarding takes the next slot rather than the top one.
+      // Onboarding leads Growth, ahead of the CRM cluster: the CRM is the
+      // pipeline before a signup and onboarding is the signup itself.
       //
       // Growth rather than Operate: this is not service upkeep. It is read to
       // answer where prospective tenants are dropping out, which is revenue
@@ -280,7 +255,7 @@ export const platformNav: readonly NavEntry[] = [
       // meantime.
       //
       // `globe` rather than the `users` this used to share with the entry
-      // above. It is the icon `platform.tenants` and `mark8ly.tenants`
+      // above. It is the icon `mark8ly.tenants`
       // already carry for "a directory of organisations", and those two share
       // it on exactly the reasoning that applies here: same KIND of surface,
       // and the rail an entry sits on is what says whose organisations these

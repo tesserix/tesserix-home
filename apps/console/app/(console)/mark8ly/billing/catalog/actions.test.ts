@@ -170,7 +170,7 @@ describe("startDraftAction", () => {
       target: "test (draft-1)",
       summary: { started: 1 },
     });
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/billing/catalog");
+    expect(revalidatePath).toHaveBeenCalledWith("/mark8ly/billing/catalog");
   });
 
   it("refuses without billing, before the repo is touched, and audits the refusal", async () => {
@@ -257,7 +257,7 @@ describe("setAmountAction", () => {
       target: "mark8ly_pro_monthly_developed_v1 (usd)",
       summary: { updated: 1 },
     });
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/billing/catalog");
+    expect(revalidatePath).toHaveBeenCalledWith("/mark8ly/billing/catalog");
   });
 
   it("refuses without billing, before the repo is touched, and audits the refusal", async () => {
@@ -306,7 +306,7 @@ describe("discardDraftAction", () => {
       target: "draft-1",
       summary: { discarded: 1 },
     });
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/billing/catalog");
+    expect(revalidatePath).toHaveBeenCalledWith("/mark8ly/billing/catalog");
   });
 
   it("refuses without billing, before the repo is touched, and audits the refusal", async () => {
@@ -457,7 +457,7 @@ describe("publishAction", () => {
       target: "test (draft-1)",
       summary: { failed: 0, promoted: 1 },
     });
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/billing/catalog");
+    expect(revalidatePath).toHaveBeenCalledWith("/mark8ly/billing/catalog");
   });
 
   it("does NOT promote a partial success — a wrong claim in the record is worse than an incomplete one", async () => {
@@ -769,7 +769,7 @@ describe("rerunParityCheckAction", () => {
       target: "all pairs",
       summary: { pairs: 2, failed: 0, unrecordable: 0 },
     });
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/billing/catalog");
+    expect(revalidatePath).toHaveBeenCalledWith("/mark8ly/billing/catalog");
   });
 
   it("refuses without billing, before the check is run, and audits the refusal", async () => {
@@ -829,7 +829,7 @@ describe("rerunParityCheckAction", () => {
       target: "all pairs",
       summary: { pairs: 2, failed: 1, unrecordable: 0 },
     });
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/billing/catalog");
+    expect(revalidatePath).toHaveBeenCalledWith("/mark8ly/billing/catalog");
   });
 
   it("reports an unwritten row as the worse outcome, outranking a failed pair", async () => {
@@ -853,6 +853,6 @@ describe("rerunParityCheckAction", () => {
     });
     // Rows for the pairs that DID record still landed, so the surface is
     // stale until it re-reads.
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/billing/catalog");
+    expect(revalidatePath).toHaveBeenCalledWith("/mark8ly/billing/catalog");
   });
 });

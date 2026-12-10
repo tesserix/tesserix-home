@@ -115,10 +115,9 @@ export const PRODUCTS = {
     source: "mark8ly",
     label: "Mark8ly",
     nav: mark8lyNav,
-    // `tenants` here is mark8ly's §3.4 entity type — the federated read. It is
-    // NOT `platform.tenants`, which is the estate-wide directory on the
-    // platform rail. Same word, two surfaces; routes.ts records the same
-    // distinction on those two route ids.
+    // `tenants` here is mark8ly's §3.4 entity type. `/mark8ly/tenants` is now
+    // served by its own static page (the tenant directory), which wins over
+    // the generic `[product]/[entity]` read.
     entities: ["tenants", "users"],
     kpis: true,
   },

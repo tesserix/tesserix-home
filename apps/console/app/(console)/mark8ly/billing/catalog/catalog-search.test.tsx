@@ -259,7 +259,7 @@ function authoringProps() {
     // False on purpose: the publish plan is fetched over an action this suite
     // has mocked to `undefined`, and publishing is not what is under test.
     canPublish: false,
-    replanHref: "/platform/billing/catalog?mode=test",
+    replanHref: "/mark8ly/billing/catalog?mode=test",
   };
 }
 

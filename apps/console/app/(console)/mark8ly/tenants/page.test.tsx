@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { ESTATE } from "@tesserix/console-core";
 import { INSTRUMENTATION_UNAVAILABLE_MESSAGE } from "@/components/kit/surface-state";
 import { PlatformApiError } from "@/lib/platform-api";
 import type { EstateTenant, TenantSourceFailure } from "@/lib/tenants";
@@ -32,7 +31,7 @@ import {
 // the page's own logic is exercised through its exported pure functions.
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
-  usePathname: () => "/platform/tenants",
+  usePathname: () => "/mark8ly/tenants",
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -67,20 +66,12 @@ function renderDirectory(over: Partial<TenantDirectoryProps> = {}) {
 }
 
 describe("readTenantFilters", () => {
-  it("keeps a product the surface actually offers", () => {
-    expect(readTenantFilters({ product: "mark8ly" })).toEqual({ product: "mark8ly" });
+  it("ignores a product param: the directory is always mark8ly's", () => {
+    expect(readTenantFilters({ product: "kora" })).toEqual({});
   });
 
-  it("drops a product no descriptor offers", () => {
-    // Forwarded, it comes back a 400 from the platform API — so the operator
-    // would see a red failure caused by their own stale bookmark.
-    expect(readTenantFilters({ product: "not-a-product" })).toEqual({});
-  });
-
-  it("ignores a repeated param rather than honouring the first value", () => {
-    // The endpoint takes one value per key, so honouring one of the two would
-    // apply a filter the bar cannot display.
-    expect(readTenantFilters({ product: ["mark8ly", "kora"] })).toEqual({});
+  it("keeps the ticket link's q filter", () => {
+    expect(readTenantFilters({ q: "mark8ly:42" })).toEqual({ q: "mark8ly:42" });
   });
 
   it("trims free text and drops a blank one", () => {
@@ -98,20 +89,14 @@ describe("readTenantFilters", () => {
 
 describe("toFilterValues", () => {
   it("shows only the filters the server applied", () => {
-    expect(toFilterValues({ product: "kora", q: "acme" })).toEqual({
-      product: "kora",
-      q: "acme",
-    });
+    expect(toFilterValues({ q: "acme" })).toEqual({ q: "acme" });
     expect(toFilterValues({})).toEqual({});
   });
 });
 
 describe("TENANT_FILTERS", () => {
-  it("offers every estate product, so a product with no tenants is still askable", () => {
-    const options = (TENANT_FILTERS.find((f) => f.key === "product")?.options ?? []).map(
-      (o) => o.value,
-    );
-    expect(options).toEqual(ESTATE.map((product) => product.context));
+  it("offers no product filter", () => {
+    expect(TENANT_FILTERS.map((f) => f.key)).toEqual(["q", "status"]);
   });
 
   it("offers status as free text rather than a fixed list of statuses", () => {
@@ -196,10 +181,10 @@ describe("emptyMessageFor", () => {
 
 describe("currentPath", () => {
   it("carries every param back, not only the ones this surface filters on", () => {
-    expect(currentPath({ product: "kora", tab: "x" })).toBe(
-      "/platform/tenants?product=kora&tab=x",
+    expect(currentPath({ q: "acme", tab: "x" })).toBe(
+      "/mark8ly/tenants?q=acme&tab=x",
     );
-    expect(currentPath({})).toBe("/platform/tenants");
+    expect(currentPath({})).toBe("/mark8ly/tenants");
   });
 });
 

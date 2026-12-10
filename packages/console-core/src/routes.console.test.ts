@@ -60,6 +60,8 @@ describe("consolePath", () => {
         id === "mark8ly.overview" ||
         id === "mark8ly.tenants" ||
         id === "mark8ly.users" ||
+        id === "mark8ly.billing" ||
+        id === "mark8ly.billingCatalog" ||
         id === "mark8ly.emailTemplates" ||
         id === "platform.onboarding" ||
         id === "platform.onboardingSessions" ||
@@ -112,11 +114,11 @@ describe("console-native surfaces record no apps/web path", () => {
     //   - platform.auditLog: apps/web served three product-scoped audit pages
     //     and no estate-wide one — naming any single one would misrepresent
     //     it as the whole capability's home. See RouteEntry.web.
-    //   - platform.billing: apps/web never had an estate billing surface.
+    //   - mark8ly.billing: apps/web never had an estate billing surface.
     //     Each product's subscriptions were only ever visible inside that
     //     product, which is the fragmentation §8.2 exists to end — so there is
     //     no predecessor, not even a partial one.
-    //   - platform.tenants: apps/web DOES serve /admin/tenants, but it is a
+    //   - mark8ly.tenants: apps/web DOES serve /admin/tenants, but it is a
     //     different surface, not this one's predecessor — it reads and WRITES
     //     mark8ly's tenants table directly over the cross-database grant
     //     (#210), which this replaces rather than succeeds. Recording it here
@@ -132,7 +134,7 @@ describe("console-native surfaces record no apps/web path", () => {
     //   - platform.crmOrganisations: same as suppressions — the old leads
     //     page was a flat list of lead rows with no concept of a business
     //     distinct from the person, so there is no predecessor to record.
-    //   - platform.billingCatalog: the plan catalog is console-native since
+    //   - mark8ly.billingCatalog: the plan catalog is console-native since
     //     #380 — apps/web never had a catalog surface at all.
     //   - mark8ly.migrationFastPath: apps/web's mark8ly rail is eight
     //     tenant/onboarding/subscription entries and has nothing resembling a
@@ -155,7 +157,7 @@ describe("console-native surfaces record no apps/web path", () => {
     //     `/admin/entities/{type}`) through platform-api, which postdates
     //     apps/web. Recording one of the eight here would name a page that
     //     shows different rows from a different source as this one's
-    //     predecessor — the same misstatement platform.tenants avoids.
+    //     predecessor — the same misstatement mark8ly.tenants avoids.
     const missing = ROUTE_IDS.filter((id) => webPath(id) === undefined);
     expect(missing).toEqual([
       "mark8ly.migrationFastPath",
@@ -164,9 +166,8 @@ describe("console-native surfaces record no apps/web path", () => {
       "mark8ly.users",
       "platform.profile",
       "platform.auditLog",
-      "platform.billing",
-      "platform.billingCatalog",
-      "platform.tenants",
+      "mark8ly.billing",
+      "mark8ly.billingCatalog",
       "platform.onboarding",
       "platform.onboardingSessions",
       "platform.crmImport",

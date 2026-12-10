@@ -14,7 +14,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn() }),
-  usePathname: () => "/platform/tenants",
+  usePathname: () => "/mark8ly/tenants",
   useSearchParams: () => new URLSearchParams(),
 }));
 

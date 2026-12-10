@@ -1023,7 +1023,7 @@ export function PromoCodesPanel({
         <SurfaceStateView
           state={codesState}
           emptyMessage="No promo codes have been authored yet."
-          reauthReturnTo="/platform/billing/catalog"
+          reauthReturnTo="/mark8ly/billing/catalog"
         />
         {codesState.kind === "ready" ? (
           <Table>

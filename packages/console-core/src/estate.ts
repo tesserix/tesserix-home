@@ -223,6 +223,9 @@ export const ESTATE: readonly EstateProduct[] = [
     // that is a separate change to apps/console — out of scope here, and
     // named so the next reader finds a known wart rather than a fresh bug.
     //
+    // WHAT CHANGED LAST. Billing joined the rail (5 to 6) when it moved from the
+    // platform rail, pinned to mark8ly. Checked against the rail as before.
+    //
     // WHAT CHANGED FOURTH (tesserix-home#588). The rail grew from 4 to 5 —
     // Email templates, mark8ly's transactional email copy. The literal follows
     // the rail again, which is the mechanism working: the number is CHECKED
@@ -231,7 +234,7 @@ export const ESTATE: readonly EstateProduct[] = [
     // It counts a PENDING entry, exactly as the 1 before #137 did: `entries`
     // is the size of the rail the console renders, and a SOON badge is a row
     // on it. Everything the collision note above says still holds, one higher.
-    entries: 5,
+    entries: 6,
     migrated: false,
     // Counted from `mark8lyNav`, not from apps/web's eight — see
     // `entriesFrom`'s own doc for why this had to become explicit rather than

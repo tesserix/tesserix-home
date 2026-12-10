@@ -817,7 +817,7 @@ export async function operationsForAttempt(attemptId: string): Promise<PublishOp
  * its place — the write `executePublish` deliberately does not make, and
  * which its caller makes in the same transaction-shaped step immediately
  * after a `"succeeded"` outcome. That caller is `publishAction`
- * (`app/(console)/platform/billing/catalog/actions.ts`), which gates this on
+ * (`app/(console)/mark8ly/billing/catalog/actions.ts`), which gates this on
  * `"succeeded"` and on nothing weaker: see its header for why a partial
  * success must leave the catalog pointing at the previous revision.
  *

@@ -107,7 +107,7 @@ function renderOutcome(
       promoted={options.promoted ?? outcome === "succeeded"}
       operations={buildOperations(options.operations)}
       orphans={buildOrphans(options.orphans)}
-      replanHref="/platform/billing/catalog"
+      replanHref="/mark8ly/billing/catalog"
     />,
   );
 }

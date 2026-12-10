@@ -21,7 +21,7 @@ import { isDatabaseConfigured } from "@/lib/db/tesserix";
  * # Why it exists
  *
  * The nightly check writes a `plan_catalog_parity_runs` row and the console
- * renders a badge on `/platform/billing/catalog`. Nothing alerted on either,
+ * renders a badge on `/mark8ly/billing/catalog`. Nothing alerted on either,
  * so a difference was seen only by a human who happened to open that page —
  * and this is the check gating #327's observation window and the revocation
  * of mark8ly's Stripe write key. The CronJob that produces the rows cannot be
@@ -113,7 +113,7 @@ const HELP: Record<string, string> = {
     "as of the last parity run for this (mode, source) pair. Expected 0. " +
     "NaN means the last run produced no comparison at all (it failed, the mode has " +
     "never been bootstrapped, or the pair has never run) - not that it agreed. " +
-    "The offending rows are on the console at /platform/billing/catalog; they are " +
+    "The offending rows are on the console at /mark8ly/billing/catalog; they are " +
     "deliberately not exported here.",
   [LAST_CLEAN]:
     "Unix time of the last parity run that found NO differences for this (mode, source) " +
@@ -125,7 +125,7 @@ const HELP: Record<string, string> = {
     "the product's plangate enforces, as of the last entitlement parity run for this source. " +
     "Expected 0. NaN means the last run produced no comparison at all (it failed, the mode it " +
     "reads has never been published, or the source has never run) - not that it agreed. " +
-    "The offending plan/feature pairs are on the console at /platform/billing/catalog; they " +
+    "The offending plan/feature pairs are on the console at /mark8ly/billing/catalog; they " +
     "are deliberately not exported here. This compares the console against the PRODUCT, and " +
     "never against Stripe - see tesserix_console_stripe_parity_differences for that.",
   [ENTITLEMENT_LAST_CLEAN]:

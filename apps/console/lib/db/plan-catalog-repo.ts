@@ -369,7 +369,7 @@ export interface ParityWindowDay {
    * pair's most recent run.
    *
    * As far as this module's author could confirm, `page.tsx` in
-   * `platform/billing/catalog` is this function's only consumer, which is
+   * `mark8ly/billing/catalog` is this function's only consumer, which is
    * what made widening the type here — rather than adding a third query —
    * the cheap fix.
    */

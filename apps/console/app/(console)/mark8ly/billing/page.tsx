@@ -13,9 +13,7 @@ import {
 import type { FilterDescriptor, FilterValues } from "@/components/kit/filter-bar";
 import { fetchEstateSubscriptions, fetchEstateTrials } from "@/lib/platform-api";
 import type { SubscriptionPage, TrialPage } from "@/lib/billing";
-import { sourceLabel } from "@/lib/audit";
 import {
-  BILLING_PRODUCT_SOURCES,
   DEFAULT_TRIAL_WINDOW_DAYS,
   TRIAL_STATUSES,
   TRIAL_STATUS_BOTH,
@@ -73,21 +71,26 @@ export function billingReadError(caught: unknown): SurfaceError | null {
 }
 
 /**
- * The trials tab's three filters.
+ * The only product this surface reads. The billing section lives on mark8ly's
+ * rail, so the trials request always carries `source=mark8ly` and no URL can
+ * widen or redirect it.
+ */
+const BILLING_SOURCE = "mark8ly";
+
+/**
+ * The trials tab's two filters.
  *
- * `days` and `source` are the platform API's own parameter names, so the
- * descriptor key, the URL param and the upstream param are one name — the same
- * choice the ticket queue makes. `status` is the exception and deliberately
- * so: the API expresses this scope as a widening boolean (`include_signup`),
+ * `days` is the platform API's own parameter name, so the descriptor key, the
+ * URL param and the upstream param are one name — the same choice the ticket
+ * queue makes. `status` is the exception and deliberately so: the API expresses this scope as a widening boolean (`include_signup`),
  * and a URL reading `include_signup=false` would name a parameter the request
  * never sends. The key says what the operator chose; `trialQueryFor` turns it
  * into what the API accepts.
  *
- * Two of the three carry a `defaultValue` — `days` and `status` — because
- * neither unset state is "no filter": the product applies a 7-day expiry
- * window whether or not anyone asked, and the status default is a real scope
- * the request opts into. `source` keeps its "All products" option, which is a
- * choice this surface can honour. See `FilterDescriptor.defaultValue`.
+ * Both carry a `defaultValue` because neither unset state is "no filter": the
+ * product applies a 7-day expiry window whether or not anyone asked, and the
+ * status default is a real scope the request opts into. See
+ * `FilterDescriptor.defaultValue`.
  */
 export const TRIAL_FILTERS: FilterDescriptor[] = [
   {
@@ -104,21 +107,14 @@ export const TRIAL_FILTERS: FilterDescriptor[] = [
     defaultValue: TRIAL_STATUS_BOTH,
     options: TRIAL_STATUSES.map((status) => ({ value: status.value, label: status.label })),
   },
-  {
-    key: "source",
-    label: "Product",
-    type: "select",
-    options: BILLING_PRODUCT_SOURCES.map((source) => ({
-      value: source,
-      label: sourceLabel(source),
-    })),
-  },
 ];
 
 export type BillingSearchParams = Record<string, string | string[] | undefined>;
 
 /**
  * Read the trials scope out of the URL.
+ *
+ * `source` is pinned to mark8ly and never read from the URL.
  *
  * Untrusted input, so a value survives only if this surface offers it. An
  * unrecognised window falls back to the default rather than travelling on: the
@@ -148,15 +144,8 @@ export function readTrialScope(searchParams: BillingSearchParams): TrialScope {
       ? rawStatus
       : TRIAL_STATUS_BOTH;
 
-  const rawSource = searchParams.source;
-  const source =
-    typeof rawSource === "string" &&
-    (BILLING_PRODUCT_SOURCES as readonly string[]).includes(rawSource)
-      ? rawSource
-      : undefined;
-
   const narrowed = status === TRIAL_STATUS_TRIALING ? { status } : {};
-  return source ? { days, source, ...narrowed } : { days, ...narrowed };
+  return { days, source: BILLING_SOURCE, ...narrowed };
 }
 
 /**
@@ -176,7 +165,6 @@ export function toTrialFilterValues(scope: TrialScope): FilterValues {
   // descriptor's `defaultValue` for an absent value, and writing it out would
   // light up "Clear filters" for a scope nobody chose.
   if (scope.status === TRIAL_STATUS_TRIALING) values.status = scope.status;
-  if (scope.source) values.source = scope.source;
   return values;
 }
 
@@ -224,7 +212,7 @@ function currentPath(searchParams: BillingSearchParams): string {
     }
   }
   const qs = params.toString();
-  return qs ? `/platform/billing?${qs}` : "/platform/billing";
+  return qs ? `/mark8ly/billing?${qs}` : "/mark8ly/billing";
 }
 
 export default async function EstateBilling({
@@ -256,7 +244,7 @@ export default async function EstateBilling({
     <div className="flex flex-col gap-6">
       <ConsolePageHeader
         title="Billing"
-        description="Every product's recurring revenue and expiring trials, in one place."
+        description="Mark8ly's recurring revenue and expiring trials, in one place."
         actions={<CatalogLink />}
       />
 
@@ -276,7 +264,6 @@ export default async function EstateBilling({
         trialsEmptyMessage={trialsEmptyMessage({
           days: scope.days,
           status: scope.status,
-          sourceLabel: scope.source ? sourceLabel(scope.source) : undefined,
         })}
         reauthReturnTo={currentPath(resolvedSearchParams)}
       />

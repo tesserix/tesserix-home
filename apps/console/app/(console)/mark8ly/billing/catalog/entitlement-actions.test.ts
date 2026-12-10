@@ -211,7 +211,7 @@ describe("seedEntitlementsAction", () => {
   it("revalidates the catalog surface and records one audit row", async () => {
     await seedEntitlementsAction(REVISION, "mark8ly");
 
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/billing/catalog");
+    expect(revalidatePath).toHaveBeenCalledWith("/mark8ly/billing/catalog");
     const audit = lastAuditInsert();
     expect(audit.action).toBe("billing.entitlements.seed");
     expect(audit.target).toBe(REVISION);
@@ -385,7 +385,7 @@ describe("runEntitlementParityAction", () => {
       runOutcome: "clean",
       differences: 0,
     });
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/billing/catalog");
+    expect(revalidatePath).toHaveBeenCalledWith("/mark8ly/billing/catalog");
   });
 
   it("reports how many cells disagreed, not merely that some did", async () => {
@@ -440,7 +440,7 @@ describe("runEntitlementParityAction", () => {
     expect(result.outcome).toBe("check-failed");
     // The stored reason is what the surface renders; the row landed, so it has
     // something new to read.
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/billing/catalog");
+    expect(revalidatePath).toHaveBeenCalledWith("/mark8ly/billing/catalog");
   });
 
   // ══ THE DISTINCTION THIS ACTION EXISTS TO KEEP ══

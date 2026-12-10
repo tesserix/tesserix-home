@@ -1,4 +1,3 @@
-import { ESTATE } from "@tesserix/console-core";
 import { ConsolePageHeader } from "@/components/kit/page-header";
 import type { FilterDescriptor, FilterValues } from "@/components/kit/filter-bar";
 // Imported from `surface-state` and NOT from `states`: this is a server
@@ -106,23 +105,14 @@ export const DIRECTORY_UNAVAILABLE_MESSAGE =
   "there is nothing to retry — this surface turns on when the platform API is " +
   "configured with at least one tenant source.";
 
+/** The only product this directory reads: it lives on mark8ly's rail. */
+const TENANT_PRODUCT = "mark8ly";
+
 /**
  * The filters this surface offers.
  *
- * Product options come from `ESTATE` rather than from the rows on screen, for
- * the reason the ticket queue gives: options derived from the current page can
- * only offer products that already have a tenant here, so the one question an
- * operator reaches for — "does Fe3dr have any?" — is the one that would be
- * missing. `FilterBar` renders its own "All products" entry for the unset
- * value, so there is no explicit `all` option here; a second one would put two
- * indistinguishable "all"s in the same menu. `fetchEstateTenants` treats the
- * absent filter and the literal `all` identically, so the two agree.
- *
- * The trap worth naming: `ESTATE` is the console's list, `FEDERATION_PRODUCTS`
- * is the API's, and they need not match. Asking for a product the API does not
- * federate is refused with a 400 rather than answered with zero rows — which
- * is the behaviour that makes the mismatch visible instead of silent, and is
- * why offering the whole estate is safe.
+ * There is no product filter: the directory lives on mark8ly's rail and
+ * `TENANT_PRODUCT` is always the product asked for, whatever the URL says.
  *
  * Status is a SEARCH box, not a select, and that is the honest shape. Status
  * is each product's own vocabulary — `EstateTenant.status` is deliberately not
@@ -134,21 +124,11 @@ export const DIRECTORY_UNAVAILABLE_MESSAGE =
  * matched nothing.
  */
 export const TENANT_FILTERS: FilterDescriptor[] = [
-  {
-    key: "product",
-    label: "Product",
-    type: "select",
-    options: ESTATE.map((product) => ({
-      value: product.context,
-      label: product.name,
-    })),
-  },
   { key: "q", label: "Search tenants", type: "search" },
   { key: "status", label: "Status", type: "search" },
 ];
 
 export interface TenantFilters {
-  product?: string;
   q?: string;
   status?: string;
 }
@@ -158,10 +138,8 @@ export type TenantSearchParams = Record<string, string | string[] | undefined>;
 /**
  * Read the filters out of the URL.
  *
- * A query string is untrusted input. `product` is only honoured when it names
- * a product this surface actually offers: an unrecognised value forwarded
- * upstream comes back a 400, and the operator would see a red failure caused
- * by their own bookmark. `q` and `status` are free text by design (see
+ * A query string is untrusted input. A `product` param is ignored: the product
+ * is pinned. `q` and `status` are free text by design (see
  * `TENANT_FILTERS`) so there is nothing to validate them against — they are
  * trimmed, and a blank one is dropped rather than sent, because the API
  * refuses parameters it does not read and an empty `status=` would filter on
@@ -173,11 +151,6 @@ export type TenantSearchParams = Record<string, string | string[] | undefined>;
  */
 export function readTenantFilters(searchParams: TenantSearchParams): TenantFilters {
   const filters: TenantFilters = {};
-
-  const product = searchParams.product;
-  if (typeof product === "string" && ESTATE.some((p) => p.context === product)) {
-    filters.product = product;
-  }
 
   const q = searchParams.q;
   if (typeof q === "string" && q.trim() !== "") filters.q = q.trim();
@@ -192,7 +165,6 @@ export function readTenantFilters(searchParams: TenantSearchParams): TenantFilte
  *  used, never what the URL happens to say. See `TenantDirectory`'s `values`. */
 export function toFilterValues(filters: TenantFilters): FilterValues {
   const values: FilterValues = {};
-  if (filters.product) values.product = filters.product;
   if (filters.q) values.q = filters.q;
   if (filters.status) values.status = filters.status;
   return values;
@@ -268,7 +240,7 @@ export function currentPath(searchParams: TenantSearchParams): string {
     }
   }
   const query = params.toString();
-  return query ? `/platform/tenants?${query}` : "/platform/tenants";
+  return query ? `/mark8ly/tenants?${query}` : "/mark8ly/tenants";
 }
 
 /**
@@ -354,7 +326,7 @@ export default async function EstateTenantDirectory({
   let failures: readonly TenantSourceFailure[] = [];
   let error: unknown = null;
   try {
-    const result = await fetchEstateTenants(filters);
+    const result = await fetchEstateTenants({ ...filters, product: TENANT_PRODUCT });
     tenants = result.tenants;
     failures = result.failures;
   } catch (caught: unknown) {
@@ -371,7 +343,7 @@ export default async function EstateTenantDirectory({
     <div className="flex flex-col gap-6">
       <ConsolePageHeader
         title="Tenants"
-        description="Every federating product's tenants, in one directory."
+        description="Mark8ly's tenants, in one directory."
       />
 
       <TenantDirectory

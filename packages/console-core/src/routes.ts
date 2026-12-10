@@ -274,11 +274,10 @@ export const ROUTES = {
     capability: "platform",
     product: "mark8ly",
   },
-  // `mark8ly.tenants` is the product's OWN tenant records, read through
-  // mark8ly's `/admin/entities/tenants`. Deliberately a different id from
-  // `platform.tenants`, which is the estate-wide directory on the platform
-  // rail across every source. Same word, two surfaces; collapsing them would
-  // give one id two meanings.
+  // `mark8ly.tenants` is the tenant directory, pinned to mark8ly's tenants,
+  // served by its own static page (not the generic `[product]/[entity]` read).
+  // Capability `platform`: knowing a tenant exists is an Operate concern; only
+  // what they pay is a Revenue one.
   "mark8ly.tenants": {
     console: "/mark8ly/tenants",
     capability: "platform",
@@ -471,14 +470,18 @@ export const ROUTES = {
   //
   // No `web` predecessor. apps/web never had an estate billing surface — each
   // product's subscriptions were only ever visible inside that product.
-  "platform.billing": { mobile: "/platform/billing", capability: "billing" },
+  "mark8ly.billing": {
+    console: "/mark8ly/billing",
+    capability: "billing",
+    product: "mark8ly",
+  },
 
   // The plan catalog's read-only console surface, from
   // tesserix-home#326/#380/#385/#386 — 42 lookup keys, 78 amounts, 3 plans,
   // published per Stripe mode, plus the nightly parity check that gates
   // #327's Stripe write-key revocation.
   //
-  // A CHILD of `platform.billing`, not a sibling on the rail — same reasoning
+  // A CHILD of `mark8ly.billing`, not a sibling on the rail — same reasoning
   // `platform.crmImport` recorded for `platform.crm`: this is a second door
   // onto data the Billing page already introduces, reached from a link on
   // that page rather than from its own rail entry. NOT added to `nav.ts` for
@@ -493,25 +496,11 @@ export const ROUTES = {
   // console-native, versioned in tesserix-home's own Postgres since #380.
   //
   // NOT `pending`: this id's page is what this task builds.
-  "platform.billingCatalog": {
-    mobile: "/platform/billing/catalog",
+  "mark8ly.billingCatalog": {
+    console: "/mark8ly/billing/catalog",
     capability: "billing",
+    product: "mark8ly",
   },
-
-  // Every product's tenants in one shape, from platform-api's tenants module
-  // (#342), which federates §3.4's /admin/entities/tenants.
-  //
-  // No `web` predecessor is recorded, and that is not an omission. apps/web's
-  // /admin/tenants is a DIFFERENT surface — it reads and WRITES mark8ly's
-  // tenants table directly over the cross-database grant (#210), which is the
-  // thing this replaces rather than the thing it succeeds. Recording it as a
-  // predecessor would suggest the two are the same page under two transports,
-  // and would make "fall back to web" look like a rollback rather than a
-  // return to the write path being removed.
-  //
-  // `platform`, not `billing`: knowing a tenant exists is an Operate concern.
-  // Only what they pay is a Revenue one.
-  "platform.tenants": { mobile: "/platform/tenants", capability: "platform" },
 
   // Where signups stall, read from the product that owns the funnel (#404).
   //

@@ -1051,7 +1051,7 @@ export default async function PlanCatalog({
             draftRowsState={draftRowsState}
             canDraft={canDraft}
             canPublish={canPublish}
-            replanHref={`/platform/billing/catalog?mode=${mode}`}
+            replanHref={`/mark8ly/billing/catalog?mode=${mode}`}
             {...persistedOutcomeProps}
           />
         }

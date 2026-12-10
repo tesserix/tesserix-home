@@ -31,7 +31,7 @@ import { rerunParityCheckAction } from "./actions";
  *
  * `ObservationWindow` renders a card per (mode, source) pair — a day strip and
  * a latest-run summary each — and it was the first thing on
- * `/platform/billing/catalog`, above the published catalog and the authoring
+ * `/mark8ly/billing/catalog`, above the published catalog and the authoring
  * panel. An operator arriving to publish a price scrolled past all of it every
  * time. This wraps that component unchanged as the expanded body of a
  * disclosure, and puts the one sentence they actually need on the line above.

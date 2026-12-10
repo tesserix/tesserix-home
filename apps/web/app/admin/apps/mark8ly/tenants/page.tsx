@@ -147,7 +147,7 @@ export default function TenantsPage() {
                         a control that vanished. */}
                     <td className="px-4 py-3 text-right">
                       <a
-                        href="https://console.tesserix.app/platform/tenants"
+                        href="https://console.tesserix.app/mark8ly/tenants"
                         className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
                       >
                         Manage in console

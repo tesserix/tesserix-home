@@ -58,7 +58,7 @@ import type {
 export function CatalogLink() {
   return (
     <Button asChild size="sm" variant="outline">
-      <Link href={consolePath("platform.billingCatalog")}>View plan catalog</Link>
+      <Link href={consolePath("mark8ly.billingCatalog")}>View plan catalog</Link>
     </Button>
   );
 }

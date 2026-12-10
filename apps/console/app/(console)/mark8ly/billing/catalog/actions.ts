@@ -167,7 +167,7 @@ async function withDraftWrite<T>(
   }
 }
 
-const CATALOG_SURFACE_PATH = "/platform/billing/catalog";
+const CATALOG_SURFACE_PATH = "/mark8ly/billing/catalog";
 
 /** A re-run has no one subject: it checks every (mode, source) pair. Named
  *  rather than left blank so the audit row — and the `capability.refused`

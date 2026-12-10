@@ -88,7 +88,7 @@ describe("the volume bound", () => {
   // different fact and the first of each is always written.
   it("records each distinct refusal, and does not collapse across them", async () => {
     await recordDeniedAttempt(SURFACE);
-    await recordDeniedAttempt({ ...SURFACE, target: "/platform/tenants" });
+    await recordDeniedAttempt({ ...SURFACE, target: "/mark8ly/tenants" });
     await recordDeniedAttempt({ ...SURFACE, required: "crm" });
     await recordDeniedAttempt({ ...SURFACE, actor: "someone-else" });
     await recordDeniedAttempt({ ...SURFACE, kind: "verb" });

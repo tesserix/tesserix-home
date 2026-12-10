@@ -8,7 +8,7 @@ const replace = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace }),
-  usePathname: () => "/platform/billing",
+  usePathname: () => "/mark8ly/billing",
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -18,6 +18,7 @@ import {
   DEFAULT_TRIAL_WINDOW_DAYS,
   MAX_TRIAL_WINDOW_DAYS,
   TRIAL_STATUS_TRIALING,
+  trialQueryFor,
   trialsEmptyMessage,
   type TrialStatusScope,
 } from "@/lib/trial-scope";
@@ -90,7 +91,7 @@ function renderViews(over: Partial<Parameters<typeof BillingViews>[0]> = {}) {
       trials={trials()}
       subscriptionsState={viewState({ error: null, rows: [subscription] })}
       trialsState={viewState({ error: null, rows: [trial] })}
-      reauthReturnTo="/platform/billing"
+      reauthReturnTo="/mark8ly/billing"
       trialFilters={TRIAL_FILTERS}
       trialFilterValues={toTrialFilterValues({ days: DEFAULT_TRIAL_WINDOW_DAYS })}
       trialsEmptyMessage={trialsEmptyMessage({ days: DEFAULT_TRIAL_WINDOW_DAYS })}
@@ -276,7 +277,7 @@ describe("BillingViews", () => {
  */
 describe("readTrialScope", () => {
   it("lands on the work queue when the URL says nothing", () => {
-    expect(readTrialScope({})).toEqual({ days: DEFAULT_TRIAL_WINDOW_DAYS });
+    expect(readTrialScope({})).toEqual({ days: DEFAULT_TRIAL_WINDOW_DAYS, source: "mark8ly" });
   });
 
   it("honours the windows it offers", () => {
@@ -297,6 +298,7 @@ describe("readTrialScope", () => {
   it("records the status narrowing and nothing else", () => {
     expect(readTrialScope({ status: "trialing" })).toEqual({
       days: DEFAULT_TRIAL_WINDOW_DAYS,
+      source: "mark8ly",
       status: TRIAL_STATUS_TRIALING,
     });
     expect(readTrialScope({ status: "all" }).status).toBeUndefined();
@@ -304,11 +306,14 @@ describe("readTrialScope", () => {
     expect(readTrialScope({ status: ["trialing", "all"] }).status).toBeUndefined();
   });
 
-  it("keeps a product that federates billing and drops one that does not", () => {
-    expect(readTrialScope({ source: "mark8ly" }).source).toBe("mark8ly");
-    // platform-api answers 400 for a source it cannot call, so an invented one
-    // would turn a deep link into an error page.
-    expect(readTrialScope({ source: "devai" }).source).toBeUndefined();
+  it("always pins the source to mark8ly, whatever the URL says", () => {
+    expect(readTrialScope({}).source).toBe("mark8ly");
+    expect(readTrialScope({ source: "devai" }).source).toBe("mark8ly");
+    expect(trialQueryFor(readTrialScope({ source: "devai" })).source).toBe("mark8ly");
+  });
+
+  it("offers no product filter", () => {
+    expect(TRIAL_FILTERS.map((f) => f.key)).toEqual(["days", "status"]);
   });
 });
 
@@ -339,11 +344,9 @@ describe("the trials scope on screen", () => {
     expect(pushedParams().get("days")).toBe("30");
   });
 
-  it("puts the chosen product in the URL under the API's own parameter name", () => {
+  it("renders no product filter", () => {
     renderViews();
-    fireEvent.click(screen.getByLabelText("Product"));
-    fireEvent.click(screen.getByRole("option", { name: "Mark8ly" }));
-    expect(pushedParams().get("source")).toBe("mark8ly");
+    expect(screen.queryByLabelText("Product")).toBeNull();
   });
 
   // The default is a SELECTION and renders as one. It is also the widening

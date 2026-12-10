@@ -43,6 +43,7 @@ describe("mark8lyNav", () => {
       "Overview",
       "Tenants",
       "Users",
+      "Billing",
       "Email templates",
       "Migration fast-path review",
     ]);
@@ -103,7 +104,7 @@ describe("mark8lyNav", () => {
     // `[product]/[entity]/page.tsx` serve all three. `pending` would render a
     // built surface inert behind a SOON badge, the same failure the platform
     // rail's audit-log assertion guards.
-    for (const id of ["mark8ly.overview", "mark8ly.tenants", "mark8ly.users"] as const) {
+    for (const id of ["mark8ly.overview", "mark8ly.tenants", "mark8ly.users", "mark8ly.billing"] as const) {
       expect(isPending(id), `${id} should be linkable`).toBe(false);
     }
   });
@@ -167,7 +168,7 @@ describe("platformNav", () => {
     // (see RouteEntry.web); what it must never do is throw, which is what an
     // id absent from ROUTES does.
     const items = collectItems(platformNav);
-    expect(items.length).toBeGreaterThan(10);
+    expect(items.length).toBeGreaterThan(8);
     for (const item of items) {
       expect(() => webPath(item.route)).not.toThrow();
     }

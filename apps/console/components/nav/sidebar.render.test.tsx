@@ -37,6 +37,8 @@ describe("railFor", () => {
     // its own path shape (see consolePath in console-core).
     expect(railFor("/mark8ly")).toBe("mark8ly");
     expect(railFor("/mark8ly/tenants")).toBe("mark8ly");
+    expect(railFor("/mark8ly/billing")).toBe("mark8ly");
+    expect(railFor("/mark8ly/billing/catalog")).toBe("mark8ly");
     // A bare prefix must not match: /mark8lyx is not Mark8ly's rail.
     expect(railFor("/mark8lyx")).toBe("platform");
   });
@@ -133,12 +135,12 @@ describe("ConsoleSidebar", () => {
 
     const growth = screen.getByRole("button", { name: "Growth" });
     expect(growth).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("Billing")).toBeVisible();
+    expect(screen.getByText("Onboarding")).toBeVisible();
 
     await user.click(growth);
 
     expect(growth).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText("Billing")).not.toBeVisible();
+    expect(screen.getByText("Onboarding")).not.toBeVisible();
   });
 
   it("keeps pending entries visible-but-disabled inside an open group", () => {
@@ -166,7 +168,7 @@ describe("ConsoleSidebar", () => {
       "aria-expanded",
       "false",
     );
-    expect(screen.getByText("Billing")).not.toBeVisible();
+    expect(screen.getByText("Onboarding")).not.toBeVisible();
   });
 
   it("opens the group holding the current route, whatever was stored", () => {

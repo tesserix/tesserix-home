@@ -49,7 +49,7 @@ export const CAPABILITIES = [
   /**
    * Billing surfaces: wallets, refunds, payouts, subscription state.
    *
-   * NO LONGER RESERVED. `platform.billing` gates on this — the estate's §8.2
+   * NO LONGER RESERVED. `mark8ly.billing` gates on this — the estate's §8.2
    * surface, its recurring plans and expiring trials — so a grant now confers
    * real access rather than nothing.
    *

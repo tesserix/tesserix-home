@@ -198,7 +198,7 @@ describe("createPromoCodeAction", () => {
       target: "LAUNCH50",
       summary: { created: 1 },
     });
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/billing/catalog");
+    expect(revalidatePath).toHaveBeenCalledWith("/mark8ly/billing/catalog");
   });
 
   it("refuses without billing, before the repo is touched, and audits the refusal", async () => {
@@ -619,7 +619,7 @@ describe("mintCouponAction sends the authored terms to Stripe", () => {
       target: "LAUNCH50 (test) co_123",
       summary: { minted: 1, mode_test: 1 },
     });
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/billing/catalog");
+    expect(revalidatePath).toHaveBeenCalledWith("/mark8ly/billing/catalog");
   });
 });
 

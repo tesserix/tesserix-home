@@ -4,7 +4,7 @@ import { ConsolePageHeader } from "@/components/kit/page-header";
 // `states.tsx` carries a load-bearing `"use client"` that turns every export
 // into a client reference — calling `resolveState` through it throws at
 // runtime while tsc, `next build` and jsdom tests all pass. See
-// `platform/billing/page.tsx`'s identical comment.
+// `mark8ly/billing/page.tsx`'s identical comment.
 import {
   NOT_IMPLEMENTED,
   resolveState,

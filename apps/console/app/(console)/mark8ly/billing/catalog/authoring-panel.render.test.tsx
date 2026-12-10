@@ -78,7 +78,7 @@ function baseProps() {
     draftRowsState: READY,
     canDraft: true,
     canPublish: true,
-    replanHref: "/platform/billing/catalog?mode=test",
+    replanHref: "/mark8ly/billing/catalog?mode=test",
   };
 }
 

@@ -64,6 +64,9 @@ describe("the route-table premises normalisation depends on", () => {
         .filter(
           (inner) =>
             outer.path !== "/" &&
+            // An `exact` route (a product root) never matches a nested path,
+            // so nothing nested can resolve down to it.
+            routeForPath(`${outer.path}/x`) === outer.id &&
             inner.id !== outer.id &&
             inner.path.startsWith(`${outer.path}/`) &&
             (inner.shell || inner.capability !== outer.capability),

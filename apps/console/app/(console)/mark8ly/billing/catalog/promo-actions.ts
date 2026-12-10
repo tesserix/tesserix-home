@@ -216,7 +216,7 @@ function promoRefusal(cause: unknown): string | null {
   return constraint === null ? null : (PROMO_REFUSALS[constraint] ?? null);
 }
 
-const CATALOG_SURFACE_PATH = "/platform/billing/catalog";
+const CATALOG_SURFACE_PATH = "/mark8ly/billing/catalog";
 
 /**
  * The definition half's wrapper: one capability, one audit row, one message

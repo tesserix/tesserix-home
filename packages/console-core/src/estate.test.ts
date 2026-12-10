@@ -55,12 +55,12 @@ describe("estate", () => {
     const mark8ly = ESTATE.find((p) => p.context === "mark8ly");
     expect(mark8ly?.entries).toBe(mark8lyNav.length);
     // Guards the guard: an empty rail on both sides would satisfy the line
-    // above. Five since #588 — the three generic `[product]` surfaces, plus
+    // above. Six since Billing moved here — the three generic `[product]` surfaces, Billing, plus
     // two rows that are still pending: the email template editor and the
     // migration fast-path queue.
     // Still not §2.3's three: see nav.ts for why arbitrage appeals and app
     // credentials are deferred rather than forgotten.
-    expect(mark8lyNav).toHaveLength(5);
+    expect(mark8lyNav).toHaveLength(6);
   });
 
   it("declares the contracts Mark8ly's rail renders from, and nothing for anyone else", () => {

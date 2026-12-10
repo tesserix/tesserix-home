@@ -71,7 +71,7 @@ const NO_PERMISSION_MESSAGE = "You don't have permission to edit the plan catalo
  *  `withDraftWrite`'s `NOT_SAVED_MESSAGE` applies. */
 const NOT_SEEDED_MESSAGE = "The entitlements were not seeded.";
 
-const CATALOG_SURFACE_PATH = "/platform/billing/catalog";
+const CATALOG_SURFACE_PATH = "/mark8ly/billing/catalog";
 
 const SEED_ACTION = "billing.entitlements.seed";
 const SEED_REFUSED_ACTION = "billing.entitlements.seed.refused";

@@ -29,7 +29,7 @@ import type { ReactNode } from "react";
  *
  * # Why N tabs and not a hardcoded pair
  *
- * `tesserix-home#521` added promo codes under `/platform/billing`, and that is
+ * `tesserix-home#521` added promo codes under `/mark8ly/billing`, and that is
  * what this arrangement was built for. What it actually cost, recorded here
  * rather than left as a promise: one entry in the array below, one `ReactNode`
  * prop to carry the panel, and the corresponding construction in `page.tsx`.

@@ -36,7 +36,7 @@ const CONSOLE_ROOT = path.resolve(__dirname, "../..");
 const RENDER_PATH_FILES = [
   "app/(console)/platform/tickets/[id]/page.tsx",
   "app/(console)/platform/crm/[organisation]/page.tsx",
-  "app/(console)/platform/billing/catalog/page.tsx",
+  "app/(console)/mark8ly/billing/catalog/page.tsx",
   // #588. The email template editor draws a test-send panel only for
   // `mass-send`, because a send is a real email and authoring copy is not
   // sending it. The whole editor is NOT gated on `mass-send` — that is the
@@ -72,7 +72,7 @@ describe("the verb gate is live everywhere it decides a mutation", () => {
   const GATED_FILES = [
     "app/(console)/platform/crm/import/actions.ts",
     "app/(console)/platform/tickets/[id]/actions.ts",
-    "app/(console)/platform/billing/catalog/actions.ts",
+    "app/(console)/mark8ly/billing/catalog/actions.ts",
     "app/api/internal/parity-check/route.ts",
     "app/api/notifications/route.ts",
     "app/api/search/route.ts",

@@ -33,6 +33,14 @@ describe("routeForPath", () => {
   });
 });
 
+describe("the mark8ly billing surface", () => {
+  it("is gated on billing, catalog child included", () => {
+    expect(routeForPath("/mark8ly/billing")).toBe("mark8ly.billing");
+    expect(capabilityForPath("/mark8ly/billing")).toBe("billing");
+    expect(capabilityForPath("/mark8ly/billing/catalog")).toBe("billing");
+  });
+});
+
 describe("capabilityForPath", () => {
   it("returns the capability the resolved surface declares", () => {
     expect(capabilityForPath(consolePath("platform.crm"))).toBe(routeCapability("platform.crm"));
