@@ -33,8 +33,8 @@ product's API anyway; the rail cleanup and the migration are the same work.
    mark8ly from `/api/v1/plan-catalog` and `/api/v1/promo-catalog`. On AWS this means:
    - Both endpoints and the publish pipeline move with the console; the Stripe secret key lives
      in the platform account's SSM.
-   - mark8ly reads them with a Cognito machine client (client credentials) instead of the
-     Zitadel token. mark8ly's generated Go catalog stays its fallback when the console is
+   - mark8ly reads them with AWS IAM (SigV4, its own role) instead of the Zitadel token —
+     see `2026-12-10-platform-access-and-deploy-design.md`; Cognito is for staff only. mark8ly's generated Go catalog stays its fallback when the console is
      unreachable, so checkout never depends on the console being up.
    - The catalog and promo pages sit on the mark8ly rail under Billing (prices are per product).
 4. **Kora stays off.** Its rail is hidden (federation config: mark8ly enabled, kora disabled).
@@ -103,7 +103,7 @@ KORA       hidden
 - **Operator IDs in the copy (#686):** rewrite Zitadel subjects to Cognito `sub`s using a map
   built from staff emails, covering `console_audit_log.actor`, CRM `owner`/`created_by`, lead
   activity actors and notification reads. Without this, old rows show unknown actors.
-- **Machine client on day 1** covers `/v1/tickets`, `/v1/announcements`, and the catalog and
+- **mark8ly's IAM access on day 1** (no Cognito machine client) covers `/v1/tickets`, `/v1/announcements`, and the catalog and
   promo reads (mark8ly admin's
   banner calls the second). Announcement data stays in the platform database on day 1.
 
@@ -129,8 +129,9 @@ Day 1 is what must be live at mark8ly's cutover. Everything after can land durin
    the console distribution, domains on Cloudflare, alarms to Slack, deploy via OIDC role
    `github_platform`. Follow mark8ly's `infra/aws/sst.config.ts` patterns. Budget ~$35–50/mo.
 5. **Staff sign-in on Cognito (#684).** Staff user pool and console app client, roles as groups;
-   `platform-auth` verifies Cognito tokens; machine client for mark8ly admin → platform-api
-   (`/v1/tickets`). Zitadel code paths are removed, not kept as fallback.
+   `platform-auth` verifies Cognito tokens; mark8ly admin → platform-api goes over AWS IAM, not a
+   Cognito machine client. Zitadel paths stay behind `IDENTITY_PROVIDER` until cutover (`main`
+   still served GKE) and are removed after it.
 6. **Data copy (#686).** Rehearsal copy of the inventory's databases into the platform
    Postgres, verify row counts and digests; final copy in mark8ly's cutover window.
 
