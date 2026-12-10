@@ -71,6 +71,18 @@ Cognito's default email sender is capped at about 50 emails a day, which is plen
 
 First sign-in: open the console, sign in with the email and temporary password, set a new password (12+ characters), then enrol an authenticator app for TOTP.
 
+## Google sign-in (optional, off by default)
+
+Staff who already exist and have finished their first sign-in (status `CONFIRMED`, TOTP enrolled) can sign in with Google. A pre-sign-up Lambda (`functions/pre-sign-up.ts`) links the Google identity to that user and rejects every other Google sign-up, so Google cannot create accounts. A Google sign-in does not ask for the Cognito TOTP; Google's own 2-step verification applies. Invite staff with a lowercase email: the lookup queries the lowercased email.
+
+1. In Google Cloud, create an OAuth client (type Web application). Authorised redirect URI: `<managed-login-domain>/oauth2/idpresponse`, where the domain is the SSM parameter `/tesserix-platform/<stage>/staff/managed-login-domain` (for example `https://tesserix-staff-dev.auth.ap-south-1.amazoncognito.com`).
+2. Store the client id and secret before turning the flag on (a missing parameter fails the deploy):
+   ```sh
+   aws ssm put-parameter --name /tesserix-platform/<stage>/google/client-id --type SecureString --value <id>
+   aws ssm put-parameter --name /tesserix-platform/<stage>/google/client-secret --type SecureString --value <secret>
+   ```
+3. Set the stage to `true` in `GOOGLE_SIGNIN` in `sst.config.ts` and deploy. The flag adds the Google provider, lists `Google` on the console client and attaches the pre-sign-up trigger. With it off, none of those exist.
+
 ## Cutover from Zitadel
 
 Sessions minted under Zitadel stay valid for up to 7 days after `IDENTITY_PROVIDER=cognito` is set. Rotate the console session signing key at cutover to end them.

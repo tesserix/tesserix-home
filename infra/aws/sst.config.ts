@@ -10,6 +10,13 @@ const ACCOUNTS: Record<string, string> = {
   production: "916521377677",
 };
 
+// Google sign-in for staff who already signed in once (off until the Google OAuth client and its
+// two SSM parameters exist; see README). Flip a stage to true to turn it on.
+const GOOGLE_SIGNIN: Record<string, boolean> = {
+  dev: false,
+  production: false,
+};
+
 // Where the console runs for each stage.
 const CONSOLE_ORIGINS: Record<string, string> = {
   dev: "http://localhost:3003",
@@ -41,6 +48,17 @@ export default $config({
     const prod = stage === "production";
     const region = "ap-south-1";
     const origin = CONSOLE_ORIGINS[stage];
+    const googleSignin = GOOGLE_SIGNIN[stage];
+
+    // Pre-sign-up Lambda role, made here (not by SST) so its policy can name the pool's ARN without
+    // a cycle: pool -> trigger -> role, and the policy below depends on the pool, not the reverse.
+    // Only created when googleSignin is on; off, the pool has no pre-sign-up trigger at all.
+    const preSignUpRole = googleSignin
+      ? new aws.iam.Role("StaffPreSignUpRole", {
+          assumeRolePolicy: aws.iam.assumeRolePolicyForPrincipal({ Service: "lambda.amazonaws.com" }),
+          managedPolicyArns: [aws.iam.ManagedPolicy.AWSLambdaBasicExecutionRole],
+        })
+      : undefined;
 
     // ─── Staff user pool: invite-only, MFA on ───────────────────────────
     // Renaming "StaffPool" or changing `usernames` replaces the pool and loses every user.
@@ -52,6 +70,10 @@ export default $config({
         // V2 adds the access-token claims; V1 would ignore them.
         preTokenGeneration: { handler: "functions/pre-token.handler", architecture: "arm64" },
         preTokenGenerationVersion: "v2",
+        // Links Google to an existing signed-in-once user and rejects every other Google sign-up.
+        ...(preSignUpRole
+          ? { preSignUp: { handler: "functions/pre-sign-up.handler", architecture: "arm64" as const, role: preSignUpRole.arn } }
+          : {}),
       },
       transform: {
         userPool: (args) => {
@@ -78,11 +100,42 @@ export default $config({
       description: "Tesserix staff with every console capability",
     });
 
+    if (preSignUpRole) {
+      new aws.iam.RolePolicy("StaffPreSignUpPolicy", {
+        role: preSignUpRole.id,
+        policy: pool.arn.apply((arn) =>
+          JSON.stringify({
+            Version: "2012-10-17",
+            Statement: [
+              { Effect: "Allow", Action: ["cognito-idp:ListUsers", "cognito-idp:AdminLinkProviderForUser"], Resource: arn },
+            ],
+          }),
+        ),
+      });
+    }
+
+    // Google identity provider; the OAuth client id and secret are SSM parameters Mahesh creates.
+    const google = googleSignin
+      ? new aws.cognito.IdentityProvider("StaffGoogle", {
+          userPoolId: pool.id,
+          providerName: "Google",
+          providerType: "Google",
+          providerDetails: {
+            client_id: aws.ssm.getParameterOutput({ name: `/tesserix-platform/${stage}/google/client-id`, withDecryption: true }).value,
+            client_secret: aws.ssm.getParameterOutput({ name: `/tesserix-platform/${stage}/google/client-secret`, withDecryption: true }).value,
+            authorize_scopes: "openid email profile",
+          },
+          attributeMapping: { email: "email", username: "sub" },
+        })
+      : undefined;
+
     const client = pool.addClient("Console", {
-      providers: ["COGNITO"],
+      providers: googleSignin ? ["COGNITO", "Google"] : ["COGNITO"],
       callbackUrls: [`${origin}/auth/callback`],
       transform: {
-        client: (args) => {
+        client: (args, opts) => {
+          // Cognito rejects a client that lists a provider which does not exist yet.
+          if (google) opts.dependsOn = [...(Array.isArray(opts.dependsOn) ? opts.dependsOn : []), google];
           args.generateSecret = true;
           // Managed-login code flow plus refresh only: no SRP/custom direct sign-in.
           args.explicitAuthFlows = ["ALLOW_REFRESH_TOKEN_AUTH"];
