@@ -43,6 +43,7 @@ export default $config({
     const origin = CONSOLE_ORIGINS[stage];
 
     // ─── Staff user pool: invite-only, MFA on ───────────────────────────
+    // Renaming "StaffPool" or changing `usernames` replaces the pool and loses every user.
     const pool = new sst.aws.CognitoUserPool("StaffPool", {
       usernames: ["email"],
       mfa: "on",
@@ -83,6 +84,8 @@ export default $config({
       transform: {
         client: (args) => {
           args.generateSecret = true;
+          // Managed-login code flow plus refresh only: no SRP/custom direct sign-in.
+          args.explicitAuthFlows = ["ALLOW_REFRESH_TOKEN_AUTH"];
           args.allowedOauthFlows = ["code"];
           args.allowedOauthFlowsUserPoolClient = true;
           args.allowedOauthScopes = ["openid", "email", "profile"];
@@ -99,6 +102,7 @@ export default $config({
 
     // ─── Managed login (Cognito-hosted sign-in) ─────────────────────────
     const domainPrefix = `tesserix-staff-${stage}`;
+    // Renaming "StaffDomain" replaces the domain (and it hangs off the pool, so the same user-loss warning applies).
     const domain = new aws.cognito.UserPoolDomain("StaffDomain", {
       domain: domainPrefix,
       userPoolId: pool.id,

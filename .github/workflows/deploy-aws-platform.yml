@@ -1,0 +1,76 @@
+name: Deploy (AWS platform)
+
+# Deploys infra/aws (the tesserix-platform SST app) from main once CI has passed:
+# dev automatically, then production behind the `production` environment's required reviewer.
+# Credentials come from GitHub OIDC (aws-foundation's github_platform role).
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-aws-platform
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  dev:
+    name: sst deploy --stage dev
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') }}
+    runs-on: ubuntu-latest
+    environment: dev
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.17.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ vars.AWS_PLATFORM_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+      - run: pnpm install --frozen-lockfile
+      # pre-token.ts bundles @tesserix/platform-auth's dist, which is gitignored.
+      - run: pnpm turbo run build --filter=@tesserix/platform-auth
+      - name: Deploy
+        working-directory: infra/aws
+        run: npx sst deploy --stage dev
+
+  production:
+    name: sst deploy --stage production
+    needs: dev
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.17.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ vars.AWS_PLATFORM_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@tesserix/platform-auth
+      - name: Deploy
+        working-directory: infra/aws
+        run: npx sst deploy --stage production

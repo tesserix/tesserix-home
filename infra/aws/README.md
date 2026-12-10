@@ -6,15 +6,20 @@ Today it holds one thing: the invite-only Cognito user pool that signs Tesserix 
 - Pool `StaffPool`: email as username, no self-signup (admin-create only), TOTP MFA required, password policy 12+ with all character classes, temporary passwords valid 3 days, feature plan ESSENTIALS.
 - Group `super-admin`: members get every capability.
 - Pre-token-generation Lambda (V2, `functions/pre-token.ts`): puts `capabilities` and `super_admin` in the access token.
-- Client `Console`: authorization-code flow with a secret; access and ID tokens 15 minutes, refresh 12 hours.
+- Client `Console`: authorization-code flow with a secret, refresh tokens only (no direct SRP sign-in); access and ID tokens 15 minutes, refresh 12 hours.
 - Managed login (Cognito hosted sign-in) at the domain below, default branding.
+
+## One-time setup
+
+1. In the GitHub repo create two environments, `dev` and `production`. Give `production` a required reviewer, so a deploy to it waits for approval.
+2. Set the repository variable `AWS_PLATFORM_DEPLOY_ROLE_ARN` to the ARN of aws-foundation's `github_platform` role (it trusts this repo's `dev` and `production` environments).
 
 ## Deploy
 
-Stages are `dev` and `production`, both in the same account. CI deploys from `main`; by hand:
+Stages are `dev` and `production`, both in the same account. The `Deploy (AWS platform)` workflow runs on every push to `main` once `CI` succeeds: `dev` first, then `production` after the reviewer approves. By hand:
 
 ```sh
-pnpm install
+pnpm install --frozen-lockfile
 pnpm turbo run build --filter=@tesserix/platform-auth   # the Lambda bundles its dist
 cd infra/aws
 npx sst deploy --stage dev
@@ -22,18 +27,44 @@ npx sst deploy --stage dev
 
 Check: `npx sst install && npx tsc --noEmit && npx vitest run`.
 
+Renaming `StaffPool` or `StaffDomain`, or changing `usernames`, replaces the pool and loses every user.
+
 ## Outputs
+
+Read them with `npx sst output --stage <stage>`.
 
 | Output | Feeds |
 | --- | --- |
-| `staffPoolId` | console `COGNITO_USER_POOL_ID` |
-| `consoleClientId` | console `COGNITO_CLIENT_ID` (the client secret goes in as `COGNITO_CLIENT_SECRET`, read from the Cognito console or `aws cognito-idp describe-user-pool-client`) |
+| `issuer` | console `COGNITO_ISSUER`, platform-api `COGNITO_ISSUER` |
+| `consoleClientId` | console `COGNITO_CLIENT_ID`, platform-api `COGNITO_CONSOLE_CLIENT_ID` |
 | `managedLoginDomain` | console `COGNITO_DOMAIN` |
-| `issuer` | platform-api `COGNITO_ISSUER` (token verification) |
+| `staffPoolId` | `invite-staff.sh`, IAM policies |
 | `staffPoolArn` | IAM policies that administer the pool |
 
-The env var names are the ones Tasks 3 (platform-api) and 4 (console) read; adjust here if they settle differently.
+The client secret is not an SST output. Read it with:
+
+```sh
+aws cognito-idp describe-user-pool-client --user-pool-id <staffPoolId> --client-id <consoleClientId> \
+  --region ap-south-1 --query UserPoolClient.ClientSecret --output text
+```
+
+It will live in an SSM SecureString, wired by the platform stack plan.
+
+Console settings: `IDENTITY_PROVIDER=cognito`, `COGNITO_ISSUER`, `COGNITO_DOMAIN`, `COGNITO_CLIENT_ID`, `COGNITO_CLIENT_SECRET`, `COGNITO_REDIRECT_URI` (`<console origin>/auth/callback`).
+platform-api settings: `COGNITO_ISSUER`, `COGNITO_CONSOLE_CLIENT_ID`.
 
 ## Inviting staff
 
-Create the user in the pool (console or `admin-create-user`) and add them to `super-admin`. They get a temporary password by email, set a new one and enrol TOTP on first sign-in.
+```sh
+infra/aws/scripts/invite-staff.sh production mahesh@example.com --super-admin
+```
+
+The script reads the pool id from `sst output` (or `--pool-id`), asks `y/N`, creates the user with a verified email and Cognito emails a temporary password, valid 3 days. Without `--super-admin` the user gets no capabilities. Needs AWS credentials for the account. Invite Mahesh and Sam as super admins on `production` (and `dev` if they want it).
+
+Cognito's default email sender is capped at about 50 emails a day, which is plenty for staff invites.
+
+First sign-in: open the console, sign in with the email and temporary password, set a new password (12+ characters), then enrol an authenticator app for TOTP.
+
+## Cutover from Zitadel
+
+Sessions minted under Zitadel stay valid for up to 7 days after `IDENTITY_PROVIDER=cognito` is set. Rotate the console session signing key at cutover to end them.
