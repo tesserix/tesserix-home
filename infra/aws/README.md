@@ -73,7 +73,7 @@ First sign-in: open the console, sign in with the email and temporary password, 
 
 ## Google sign-in (optional, off by default)
 
-Staff who already exist and have finished their first sign-in (status `CONFIRMED`, TOTP enrolled) can sign in with Google. A pre-sign-up Lambda (`functions/pre-sign-up.ts`) links the Google identity to that user and rejects every other Google sign-up, so Google cannot create accounts. A Google sign-in does not ask for the Cognito TOTP; Google's own 2-step verification applies. Invite staff with a lowercase email: the lookup queries the lowercased email.
+Staff who already exist and have finished their first sign-in (status `CONFIRMED`, TOTP enrolled) can sign in with Google. A pre-sign-up Lambda (`functions/pre-sign-up.ts`) links the Google identity to that user and rejects every other Google sign-up, so Google cannot create accounts. A Google sign-in does not ask for the Cognito TOTP; Google's own 2-step verification applies. Linking also needs Google to report the email as verified and the user to have TOTP enrolled. The invite script lowercases emails; the lookup queries the lowercased email.
 
 1. In Google Cloud, create an OAuth client (type Web application). Authorised redirect URI: `<managed-login-domain>/oauth2/idpresponse`, where the domain is the SSM parameter `/tesserix-platform/<stage>/staff/managed-login-domain` (for example `https://tesserix-staff-dev.auth.ap-south-1.amazoncognito.com`).
 2. Store the client id and secret before turning the flag on (a missing parameter fails the deploy):

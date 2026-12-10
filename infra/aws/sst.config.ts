@@ -107,7 +107,7 @@ export default $config({
           JSON.stringify({
             Version: "2012-10-17",
             Statement: [
-              { Effect: "Allow", Action: ["cognito-idp:ListUsers", "cognito-idp:AdminLinkProviderForUser"], Resource: arn },
+              { Effect: "Allow", Action: ["cognito-idp:ListUsers", "cognito-idp:AdminGetUser", "cognito-idp:AdminLinkProviderForUser"], Resource: arn },
             ],
           }),
         ),
@@ -122,10 +122,10 @@ export default $config({
           providerType: "Google",
           providerDetails: {
             client_id: aws.ssm.getParameterOutput({ name: `/tesserix-platform/${stage}/google/client-id`, withDecryption: true }).value,
-            client_secret: aws.ssm.getParameterOutput({ name: `/tesserix-platform/${stage}/google/client-secret`, withDecryption: true }).value,
+            client_secret: $util.secret(aws.ssm.getParameterOutput({ name: `/tesserix-platform/${stage}/google/client-secret`, withDecryption: true }).value),
             authorize_scopes: "openid email profile",
           },
-          attributeMapping: { email: "email", username: "sub" },
+          attributeMapping: { email: "email", email_verified: "email_verified", username: "sub" },
         })
       : undefined;
 

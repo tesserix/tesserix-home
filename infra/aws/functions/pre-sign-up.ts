@@ -1,4 +1,5 @@
 import {
+  AdminGetUserCommand,
   AdminLinkProviderForUserCommand,
   CognitoIdentityProviderClient,
   ListUsersCommand,
@@ -21,10 +22,11 @@ export const makeHandler =
 
     const sub = GOOGLE_PREFIX.test(event.userName) ? event.userName.replace(GOOGLE_PREFIX, "") : "";
     const email = event.request.userAttributes?.email?.toLowerCase();
-    if (!sub || !email) throw reject();
+    // Only a Google-verified email may claim a staff address (else anyone could link in).
+    const verified = String(event.request.userAttributes?.email_verified).toLowerCase() === "true";
+    if (!sub || !email || !verified) throw reject();
 
-    // shortcut: Cognito filters are case-sensitive, so this finds users invited with a lowercase
-    // email (the invite script's form); results are re-checked case-insensitively below.
+    // Cognito filters are case-sensitive; the invite script lowercases emails, so query lowercased.
     const { Users = [] } = await client.send(
       new ListUsersCommand({ UserPoolId: event.userPoolId, Filter: `email = "${filterValue(email)}"`, Limit: 2 }),
     );
@@ -35,6 +37,12 @@ export const makeHandler =
     if (matches.length !== 1 || native.UserStatus !== "CONFIRMED" || native.Enabled === false || !native.Username) {
       throw reject();
     }
+
+    // First sign-in done means TOTP enrolled; Google skips TOTP, so require it before linking.
+    const { UserMFASettingList = [] } = await client.send(
+      new AdminGetUserCommand({ UserPoolId: event.userPoolId, Username: native.Username }),
+    );
+    if (!UserMFASettingList.includes("SOFTWARE_TOKEN_MFA")) throw reject();
 
     await client.send(
       new AdminLinkProviderForUserCommand({

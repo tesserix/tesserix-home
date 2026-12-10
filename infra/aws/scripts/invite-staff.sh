@@ -12,6 +12,8 @@ shift 2
 case "$stage" in dev | production) ;; *) echo "unknown stage: $stage (use dev or production)" >&2; exit 2 ;; esac
 case "$email" in -*) echo "not an email address: $email" >&2; exit 2 ;; esac
 case "$email" in *?@?*.?*) ;; *) echo "not an email address: $email" >&2; exit 2 ;; esac
+# Lowercase so the Google sign-in lookup (lowercased email) always finds the user.
+email=$(printf '%s' "$email" | tr '[:upper:]' '[:lower:]')
 
 super_admin=false pool_id=""
 while [ $# -gt 0 ]; do
