@@ -11,7 +11,7 @@ Today it holds one thing: the invite-only Cognito user pool that signs Tesserix 
 
 ## One-time setup
 
-1. In the GitHub repo create two environments, `dev` and `production`. Give `production` a required reviewer, so a deploy to it waits for approval.
+1. In the GitHub repo create two environments, `dev` and `production`. Give `production` a required reviewer, so a deploy to it waits for approval, and restrict its deployment branches to `main`.
 2. Set the repository variable `AWS_PLATFORM_DEPLOY_ROLE_ARN` to the ARN of aws-foundation's `github_platform` role (it trusts this repo's `dev` and `production` environments).
 
 ## Deploy
@@ -31,7 +31,13 @@ Renaming `StaffPool` or `StaffDomain`, or changing `usernames`, replaces the poo
 
 ## Outputs
 
-Read them with `npx sst output --stage <stage>`.
+sst 4 has no `sst output` command. The deploy log prints them, and every one is also published as an SSM String parameter, `/tesserix-platform/<stage>/staff/<name>` with `<name>` one of `pool-id`, `pool-arn`, `console-client-id`, `issuer`, `managed-login-domain`:
+
+```sh
+aws ssm get-parameter --name /tesserix-platform/dev/staff/pool-id --query Parameter.Value --output text
+```
+
+The platform stack plan will read these parameters. Do not rename them.
 
 | Output | Feeds |
 | --- | --- |
@@ -59,7 +65,7 @@ platform-api settings: `COGNITO_ISSUER`, `COGNITO_CONSOLE_CLIENT_ID`.
 infra/aws/scripts/invite-staff.sh production mahesh@example.com --super-admin
 ```
 
-The script reads the pool id from `sst output` (or `--pool-id`), asks `y/N`, creates the user with a verified email and Cognito emails a temporary password, valid 3 days. Without `--super-admin` the user gets no capabilities. Needs AWS credentials for the account. Invite Mahesh and Sam as super admins on `production` (and `dev` if they want it).
+The script reads the pool id from the SSM parameter `/tesserix-platform/<stage>/staff/pool-id` (or take `--pool-id`), asks `y/N`, creates the user with a verified email and Cognito emails a temporary password, valid 3 days. Without `--super-admin` the user gets no capabilities. Needs AWS credentials for the account. Invite Mahesh and Sam as super admins on `production` (and `dev` if they want it).
 
 Cognito's default email sender is capped at about 50 emails a day, which is plenty for staff invites.
 

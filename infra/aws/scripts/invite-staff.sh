@@ -10,6 +10,7 @@ usage() { echo "usage: $0 <dev|production> <email> [--super-admin] [--pool-id <i
 stage=$1 email=$2
 shift 2
 case "$stage" in dev | production) ;; *) echo "unknown stage: $stage (use dev or production)" >&2; exit 2 ;; esac
+case "$email" in -*) echo "not an email address: $email" >&2; exit 2 ;; esac
 case "$email" in *?@?*.?*) ;; *) echo "not an email address: $email" >&2; exit 2 ;; esac
 
 super_admin=false pool_id=""
@@ -23,8 +24,8 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$pool_id" ]; then
-  cd "$(dirname "$0")/.."
-  pool_id=$(npx sst output staffPoolId --stage "$stage")
+  pool_id=$(aws ssm get-parameter --name "/tesserix-platform/$stage/staff/pool-id" \
+    --query Parameter.Value --output text)
 fi
 [ -n "$pool_id" ] || { echo "could not determine the pool id" >&2; exit 1; }
 
@@ -32,6 +33,7 @@ echo "Stage:       $stage"
 echo "Pool:        $pool_id"
 echo "Email:       $email"
 echo "Super admin: $super_admin"
+[ -t 0 ] || { echo "needs an interactive terminal for the confirmation" >&2; exit 1; }
 read -r -p "Invite this user? [y/N] " answer
 case "$answer" in y | Y) ;; *) echo "aborted"; exit 1 ;; esac
 

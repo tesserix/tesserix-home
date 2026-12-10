@@ -114,12 +114,31 @@ export default $config({
       { dependsOn: [domain] },
     );
 
+    // Non-secret outputs as SSM String parameters: sst 4 has no `sst output`, and the invite script
+    // and the platform stack read these. Renaming a parameter breaks those readers.
+    const issuer = $interpolate`https://cognito-idp.${region}.amazonaws.com/${pool.id}`;
+    const managedLoginDomain = `https://${domainPrefix}.auth.${region}.amazoncognito.com`;
+    const published: Record<string, $util.Input<string>> = {
+      "pool-id": pool.id,
+      "pool-arn": pool.arn,
+      "console-client-id": client.id,
+      issuer,
+      "managed-login-domain": managedLoginDomain,
+    };
+    for (const [key, value] of Object.entries(published)) {
+      new aws.ssm.Parameter(`Staff${key.replace(/(^|-)(\w)/g, (_, __, c: string) => c.toUpperCase())}Param`, {
+        name: `/tesserix-platform/${stage}/staff/${key}`,
+        type: "String",
+        value,
+      });
+    }
+
     return {
       staffPoolId: pool.id,
       staffPoolArn: pool.arn,
       consoleClientId: client.id,
-      issuer: $interpolate`https://cognito-idp.${region}.amazonaws.com/${pool.id}`,
-      managedLoginDomain: `https://${domainPrefix}.auth.${region}.amazoncognito.com`,
+      issuer,
+      managedLoginDomain,
     };
   },
 });
