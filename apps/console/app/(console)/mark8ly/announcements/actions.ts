@@ -31,6 +31,11 @@ import { SEVERITIES } from "@/lib/announcements";
 // transaction as the write, so an audit here would be a second, weaker record
 // of the same act — and one that could disagree with the first.
 
+// This page speaks for mark8ly only. The product list is set here, server-side,
+// because an action is a public endpoint and anything the client posts is
+// untrusted. Existing announcements are never rewritten; only create/preview.
+const PRODUCTS = ["mark8ly"];
+
 export type AnnouncementActionResult = { ok: true } | { ok: false; message: string };
 
 const NO_PERMISSION_MESSAGE = "You don't have permission to send announcements.";
@@ -69,18 +74,17 @@ async function withMassSend<T>(
  * not send is a disclosure that buys nobody anything.
  */
 export async function previewAudienceAction(
-  products: string[],
   statuses: string[],
 ): Promise<{ ok: true; audience: Audience } | { ok: false; message: string }> {
   const result = await withMassSend(
-    () => fetchAnnouncementAudience(products, statuses),
+    () => fetchAnnouncementAudience(PRODUCTS, statuses),
     "The audience could not be counted right now.",
   );
   return result.ok ? { ok: true, audience: result.value } : result;
 }
 
 export async function createAnnouncementAction(
-  draft: AnnouncementDraft,
+  draft: Omit<AnnouncementDraft, "products">,
 ): Promise<AnnouncementActionResult> {
   const title = draft.title.trim();
   const body = draft.body.trim();
@@ -96,7 +100,7 @@ export async function createAnnouncementAction(
   }
 
   const result = await withMassSend(
-    () => createAnnouncement({ ...draft, title, body }),
+    () => createAnnouncement({ ...draft, title, body, products: PRODUCTS }),
     "The announcement could not be saved.",
   );
   if (!result.ok) return result;
