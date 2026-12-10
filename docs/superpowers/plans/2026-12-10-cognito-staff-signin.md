@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** An invite-only Cognito staff pool in the AWS platform account, and a console and platform-api that can sign staff in and verify their tokens through it, ready to switch on at cutover.
+**Goal:** An invite-only Cognito staff pool in the AWS platform account (Google sign-in for staff after their first sign-in), deployed from `main`, and a console and platform-api that can sign staff in and verify their tokens through it, ready to switch on at cutover.
 
 **Architecture:** A new SST app in `infra/aws/` (account 916521377677, ap-south-1), following mark8ly's `infra/aws/sst.config.ts`, owns the pool. Staff are created by an admin only, sign in through Cognito's managed login with required TOTP, and get an access token whose `capabilities` claim is filled by a pre-token-generation Lambda (V2). The console's existing OIDC code flow (`apps/console/lib/auth/oidc.ts`, `app/auth/{login,callback,logout}`) points at Cognito when `IDENTITY_PROVIDER=cognito`. platform-auth's Go `Verifier` gains a Cognito `TokenParser` and picks the parser by the token's issuer. The Zitadel paths stay, selected by env, because `main` still deploys to GKE until cutover; deleting them is a post-cutover task.
 
@@ -16,7 +16,9 @@
 - **No AWS calls** from implementers: no `sst deploy`, `sst diff`, or `aws` commands against real accounts. Everything is verified by unit tests, typecheck and `sst` type generation only. Deploying is Mahesh's step.
 - No secrets in the repo. Stage values that are not secret (account id, region, console origins) may be literal.
 - Invite-only: self-signup is off; there is no "sign up" link anywhere.
-- Claude's call, flagged: no Google/Apple sign-in for staff in this plan (federated sign-in would let any Google account create a user unless pre-linked; invite-only is the requirement). Add later if wanted.
+- Google sign-in (Mahesh): allowed only for staff who already exist and have completed their first sign-in (status `CONFIRMED`, TOTP enrolled). A pre-sign-up Lambda links the Google identity to that user (`AdminLinkProviderForUser`) and rejects every other Google sign-up. The Google identity provider is off until a stage's `googleSignin` flag is set, because it needs a Google OAuth client whose id and secret live in SSM (`/tesserix-platform/<stage>/google/client-id`, `.../client-secret`), created by Mahesh. Note: a Google sign-in does not ask for the Cognito TOTP; Google's own 2-step verification applies.
+- Hosted sign-in (Cognito managed login) for now; Mahesh will judge it. Own sign-in pages are a possible follow-up, not in this plan.
+- `main` is the AWS line: the deploy workflow runs on every push to `main` after CI succeeds — `dev` automatically, then `production` behind the `production` environment's required reviewer.
 - Zitadel code paths remain and keep passing their tests; they are selected when `IDENTITY_PROVIDER` is unset or `zitadel`.
 - Token claims: access token carries `capabilities` (array of capability strings from `packages/platform-auth/src/capabilities.ts` `CAPABILITIES`) and `super_admin` (boolean). Group `super-admin` ⇒ every capability. No group ⇒ no capabilities. (#691 later changes the Lambda's source to the platform database.)
 - Stages: `dev` and `production`, both in account `916521377677`, region `ap-south-1`. Console origins: `dev` → `http://localhost:3003`, `production` → `https://console.tesserix.app`.
@@ -107,11 +109,27 @@
 - Modify: `infra/aws/README.md`
 
 - [ ] **Step 1:** `invite-staff.sh <stage> <email> [--super-admin]`: reads the pool id from `npx sst output` (or `--pool-id`), runs `aws cognito-idp admin-create-user` with `email` and `email_verified=true` attributes and `--desired-delivery-mediums EMAIL`, then `admin-add-user-to-group super-admin` only with `--super-admin`, after printing the email and asking `y/N`. `set -euo pipefail`; refuses an unknown stage; never takes a password argument. `shellcheck` clean.
-- [ ] **Step 2:** Workflow: `workflow_dispatch` with `stage` choice (`dev`, `production`); `permissions: id-token: write, contents: read`; `environment: ${{ inputs.stage }}` (production gets a required reviewer in repo settings — README says so); `aws-actions/configure-aws-credentials` pinned by SHA (same pin as mark8ly) assuming `${{ vars.AWS_PLATFORM_DEPLOY_ROLE_ARN }}`; `npm ci && npx sst deploy --stage <stage>` in `infra/aws`. `actionlint` clean if available.
+- [ ] **Step 2:** Workflow `deploy-aws-platform.yml`: triggers `workflow_run` of the CI workflow on `main` with `conclusion == success` and `event == push` (same guard as mark8ly's `deploy-aws.yml`), plus `workflow_dispatch`; job `dev` then job `production` (`needs: dev`); `permissions: id-token: write, contents: read`; `environment: dev` / `environment: production` (production gets a required reviewer in repo settings — README says so); checkout at `github.event.workflow_run.head_sha || github.sha`; `aws-actions/configure-aws-credentials` pinned by SHA (same pin as mark8ly) assuming `${{ vars.AWS_PLATFORM_DEPLOY_ROLE_ARN }}`; `npm ci && npx sst deploy --stage <stage>` in `infra/aws`. `actionlint` clean if available.
 - [ ] **Step 3:** README: one-time setup (create the GitHub environments, set `AWS_PLATFORM_DEPLOY_ROLE_ARN` from aws-foundation's `github_platform` role), deploy, invite Mahesh and Sam as super admins, first sign-in (temporary password by email, set a password, enrol TOTP), and the env values to give the console and platform-api.
 - [ ] **Step 4:** Commit `feat(infra): staff invite script and platform deploy workflow`.
 
-### Task 6: Spec correction and verification
+### Task 6: Google sign-in after first login
+
+**Files:**
+- Create: `infra/aws/functions/pre-sign-up.ts`, `infra/aws/functions/pre-sign-up.test.ts`
+- Modify: `infra/aws/sst.config.ts` (stage flag `googleSignin`, default `false`; when true: Google identity provider on the pool reading SSM `/tesserix-platform/<stage>/google/client-id` and `.../client-secret`, scopes `openid email profile`, attribute mapping `email → email`, `sub → username`; add `Google` to the console client's `supportedIdentityProviders`; pre-sign-up trigger with permission `cognito-idp:ListUsers` and `cognito-idp:AdminLinkProviderForUser` on the pool), `infra/aws/README.md` (creating the Google OAuth client, its redirect URI `<managedLoginDomain>/oauth2/idpresponse`, the two SSM parameters, turning the flag on)
+
+**Interfaces:**
+- Produces: `handler(event: PreSignUpTriggerEvent): Promise<PreSignUpTriggerEvent>`.
+- Behaviour: for `triggerSource === "PreSignUp_ExternalProvider"` with a Google `userName`: look up a native user by the event's email (`ListUsers` filter `email = "<email>"`). If exactly one exists with `UserStatus === "CONFIRMED"` → `AdminLinkProviderForUser` (provider `Google`, attribute `Cognito_Subject`, value = Google sub from `userName`) and then throw `Error("linked")`. That is the documented way to stop Cognito creating a second user; the next Google sign-in resolves to the linked native user. Otherwise throw `Error("Not invited")`. Any other `triggerSource` (admin create) passes through unchanged.
+
+- [ ] **Step 1:** Tests with a mocked Cognito client: confirmed native user → link called with the right arguments, sign-up rejected with "linked"; user in `FORCE_CHANGE_PASSWORD` → rejected "Not invited", no link; no user → rejected, no link; two users with the email → rejected, no link; `PreSignUp_AdminCreateUser` → returns event unchanged; email compared case-insensitively.
+- [ ] **Step 2:** Run. Expected: FAIL.
+- [ ] **Step 3:** Implement; wire into `sst.config.ts` behind `googleSignin`.
+- [ ] **Step 4:** Tests and `npx tsc --noEmit` in `infra/aws`. Expected: PASS.
+- [ ] **Step 5:** Commit `feat(infra): Google sign-in for staff who already signed in once`.
+
+### Task 7: Spec correction and verification
 
 **Files:**
 - Modify: `docs/superpowers/specs/2026-12-10-console-aws-migration-design.md` (replace "Cognito machine client(s)" for product backends with "AWS IAM (see the access design)")
