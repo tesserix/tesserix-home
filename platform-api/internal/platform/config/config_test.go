@@ -18,7 +18,7 @@ func setEnv(t *testing.T, kv map[string]string) {
 		"TESSERIX_DB_PASSWORD", "TESSERIX_DB_NAME", "TESSERIX_DB_SSLMODE",
 		"TESSERIX_DB_MAX_CONNS",
 		"PLATFORM_API_AUTH_ENABLED", "ZITADEL_ISSUER", "ZITADEL_PROJECT_ID",
-		"ZITADEL_CONSOLE_CLIENT_ID",
+		"ZITADEL_CONSOLE_CLIENT_ID", "COGNITO_ISSUER", "COGNITO_CONSOLE_CLIENT_ID",
 		"PLATFORM_API_CLUSTER_READ_ENABLED", "PLATFORM_API_CLUSTER_API_SERVER",
 		"PLATFORM_API_CLUSTER_TOKEN_PATH", "PLATFORM_API_CLUSTER_CA_PATH",
 		"PLATFORM_API_CLUSTER_NAMESPACE_PATH",
@@ -350,5 +350,34 @@ func TestLoadNeedsNoConfigForRemovedModules(t *testing.T) {
 		if _, ok := reflect.TypeOf(cfg).FieldByName(f); ok {
 			t.Errorf("Config still has %s", f)
 		}
+	}
+}
+
+// On AWS only Cognito is configured: no ZITADEL_* variables may be required.
+func TestCognitoOnlyNeedsNoZitadelVariables(t *testing.T) {
+	e := validEnv()
+	delete(e, "ZITADEL_ISSUER")
+	delete(e, "ZITADEL_PROJECT_ID")
+	e["COGNITO_ISSUER"] = "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_abc"
+	e["COGNITO_CONSOLE_CLIENT_ID"] = "console-client"
+	setEnv(t, e)
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Auth.CognitoIssuer != e["COGNITO_ISSUER"] || cfg.Auth.CognitoClientID != "console-client" {
+		t.Errorf("cognito config not read: %+v", cfg.Auth)
+	}
+}
+
+func TestCognitoIssuerWithoutClientIDIsRefused(t *testing.T) {
+	e := validEnv()
+	e["COGNITO_ISSUER"] = "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_abc"
+	setEnv(t, e)
+
+	_, err := config.Load()
+	if err == nil || !strings.Contains(err.Error(), "COGNITO_CONSOLE_CLIENT_ID") {
+		t.Fatalf("err = %v, want it to name COGNITO_CONSOLE_CLIENT_ID", err)
 	}
 }

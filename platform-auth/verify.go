@@ -167,6 +167,9 @@ type Verifier struct {
 	// ZITADEL_CONSOLE_CLIENT_ID. Empty means "not configured", which makes
 	// every principal a service — see Principal.Kind.
 	consoleClientID string
+	// cognito, when set, verifies tokens whose unverified `iss` is its issuer.
+	// Every other issuer goes to parser, which may be nil (Cognito-only).
+	cognito *CognitoParser
 }
 
 // Option configures a Verifier at construction.
@@ -181,6 +184,11 @@ type Option func(*Verifier)
 // WithConsoleClientID names the client id whose tokens are operators.
 func WithConsoleClientID(clientID string) Option {
 	return func(v *Verifier) { v.consoleClientID = clientID }
+}
+
+// WithCognito adds the Cognito staff pool as a second issuer.
+func WithCognito(p *CognitoParser) Option {
+	return func(v *Verifier) { v.cognito = p }
 }
 
 func NewVerifier(parser TokenParser, projectID string, opts ...Option) *Verifier {
@@ -213,6 +221,13 @@ func (v *Verifier) Verify(ctx context.Context, raw string) (*Principal, error) {
 	// is an opaque string; a JWT is three dot-separated segments.
 	if strings.Count(raw, ".") != 2 {
 		return nil, ErrNotJWT
+	}
+
+	if v.cognito != nil && unverifiedIssuer(raw) == v.cognito.issuer {
+		return v.verifyCognito(ctx, raw)
+	}
+	if v.parser == nil {
+		return nil, fmt.Errorf("%w: issuer not accepted", ErrInvalid)
 	}
 
 	claims, err := v.parser.Parse(ctx, raw)
@@ -252,5 +267,25 @@ func (v *Verifier) Verify(ctx context.Context, raw string) (*Principal, error) {
 		Subject:      claims.Subject,
 		Capabilities: caps,
 		Kind:         kind,
+	}, nil
+}
+
+// verifyCognito is the Cognito path: expiry, then a Principal of the same shape
+// as Zitadel's. There is no audience or ErrNoRoles step — a signed-in staff
+// member with no capabilities is a valid principal that may do nothing.
+// The parser has already required client_id == the console client, so Kind is
+// always operator.
+func (v *Verifier) verifyCognito(ctx context.Context, raw string) (*Principal, error) {
+	claims, err := v.cognito.Parse(ctx, raw)
+	if err != nil {
+		return nil, err
+	}
+	if !claims.ExpiresAt.IsZero() && v.now().After(claims.ExpiresAt) {
+		return nil, ErrExpired
+	}
+	return &Principal{
+		Subject:      claims.Subject,
+		Capabilities: toCapabilities(claims.Roles),
+		Kind:         KindOperator,
 	}, nil
 }

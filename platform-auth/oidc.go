@@ -213,6 +213,11 @@ type Config struct {
 	// Log receives that warning. Startup only — nothing on the request path
 	// logs from this package. Optional; slog.Default() when nil.
 	Log *slog.Logger
+	// CognitoIssuer and CognitoClientID (COGNITO_ISSUER,
+	// COGNITO_CONSOLE_CLIENT_ID) add the Cognito staff pool. Both or neither.
+	// When Cognito is configured, the Zitadel fields become optional.
+	CognitoIssuer   string
+	CognitoClientID string
 	// Enabled is false when the service is running without authentication.
 	//
 	// It exists for the window in which the platform API serves only /health
@@ -227,6 +232,12 @@ func (c Config) Validate() error {
 		return nil
 	}
 	var missing []string
+	if (c.CognitoIssuer == "") != (c.CognitoClientID == "") {
+		return errors.New("COGNITO_ISSUER and COGNITO_CONSOLE_CLIENT_ID must be set together")
+	}
+	if c.CognitoIssuer != "" && c.Issuer == "" && c.ProjectID == "" {
+		return nil // Cognito-only
+	}
 	if c.Issuer == "" {
 		missing = append(missing, "ZITADEL_ISSUER")
 	}
@@ -257,6 +268,18 @@ func NewVerifierFromConfig(ctx context.Context, cfg Config) (*Verifier, error) {
 	ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
 	defer cancel()
 
+	var opts []Option
+	if cfg.CognitoIssuer != "" {
+		cp, err := NewCognitoParser(ctx, cfg.CognitoIssuer, cfg.CognitoClientID)
+		if err != nil {
+			return nil, err
+		}
+		opts = append(opts, WithCognito(cp))
+	}
+	if cfg.Issuer == "" && cfg.ProjectID == "" {
+		return NewVerifier(nil, "", opts...), nil
+	}
+
 	parser, err := NewOIDCParser(ctx, cfg.Issuer, cfg.ProjectID)
 	if err != nil {
 		return nil, err
@@ -277,7 +300,7 @@ func NewVerifierFromConfig(ctx context.Context, cfg Config) (*Verifier, error) {
 	}
 
 	return NewVerifier(parser, cfg.ProjectID,
-		WithConsoleClientID(cfg.ConsoleClientID),
+		append(opts, WithConsoleClientID(cfg.ConsoleClientID))...,
 	), nil
 }
 

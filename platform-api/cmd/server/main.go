@@ -89,6 +89,8 @@ func run(log *slog.Logger) error {
 		Issuer:          cfg.Auth.Issuer,
 		ProjectID:       cfg.Auth.ProjectID,
 		ConsoleClientID: cfg.Auth.ConsoleClientID,
+		CognitoIssuer:   cfg.Auth.CognitoIssuer,
+		CognitoClientID: cfg.Auth.CognitoClientID,
 		Log:             log,
 	})
 	if err != nil {
