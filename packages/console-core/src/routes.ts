@@ -209,8 +209,7 @@ export const ROUTES = {
   // `platform` rather than a narrower verb: reviewing a fast-path request is
   // an estate-operator read plus an action on someone else's product, and
   // CAPABILITIES has no `approve`. The action itself must assert its own
-  // capability when the page is built, exactly as `platform.leadTemplates`
-  // records for test-sends.
+  // capability when the page is built.
   "mark8ly.migrationFastPath": {
     console: "/mark8ly/migration-fast-path",
     pending: true,
@@ -279,8 +278,7 @@ export const ROUTES = {
   // mark8ly's `/admin/entities/tenants`. Deliberately a different id from
   // `platform.tenants`, which is the estate-wide directory on the platform
   // rail across every source. Same word, two surfaces; collapsing them would
-  // give one id two meanings, the failure `platform.crmTemplates` vs
-  // `platform.leadTemplates` already records.
+  // give one id two meanings.
   "mark8ly.tenants": {
     console: "/mark8ly/tenants",
     capability: "platform",
@@ -308,28 +306,14 @@ export const ROUTES = {
   // admin has. This surface reads the federated
   // `/admin/email-templates` contract, like every other product read here.
   //
-  // ══ THIS IS THE THIRD "TEMPLATES" ROUTE. HERE IS WHICH ONE IT IS ══
-  //
-  // The other two are on the PLATFORM rail and are both estate surfaces:
-  //   - `platform.leadTemplates` is the platform API's MARKETING email
-  //     registry (`GET /lead-templates`, with a `test-send`), estate-owned,
-  //     rendered by apps/mobile today.
-  //   - `platform.crmTemplates` is operator-authored CRM OUTREACH COPY with no
-  //     send path of any kind — an operator copies the rendered text and pastes
-  //     it into Instagram by hand.
-  //
-  // THIS id is neither. It is ONE PRODUCT'S transactional registry: rows in
-  // mark8ly's own tables, rendered by mark8ly's Go send path
-  // (`marketplace-api/internal/emailtemplates/loader.go`), which is a real send
-  // path that fires with no operator present. Two consequences a reader needs,
-  // and neither is true of the other two ids: a key exists here only because a
-  // Go call site renders it — which is why the surface has no "create" — and a
-  // template left in `draft` is invisible to that loader, so saving one
-  // silently reverts sending to the embedded default.
-  //
-  // Three surfaces, three ids, two rails. Collapsing any pair would give one id
-  // two meanings across renderers, the failure the twenty lines above
-  // `platform.crmTemplates` already record.
+  // Not to be confused with `platform.crmTemplates`, which is operator-authored
+  // CRM OUTREACH COPY with no send path of any kind. THIS id is ONE PRODUCT'S
+  // transactional registry: rows in mark8ly's own tables, rendered by mark8ly's
+  // Go send path (`marketplace-api/internal/emailtemplates/loader.go`), which
+  // fires with no operator present. Two consequences: a key exists here only
+  // because a Go call site renders it — which is why the surface has no
+  // "create" — and a template left in `draft` is invisible to that loader, so
+  // saving one silently reverts sending to the embedded default.
   //
   // `mark8ly.*` rather than `platform.*` for the same reason: the rows are the
   // product's, so the surface belongs on the product's rail.
@@ -348,10 +332,9 @@ export const ROUTES = {
   //
   // `platform`, matching every other `mark8ly.*` route: this is an
   // estate-operator read and write of one product's records. NOT `mass-send`,
-  // even though the surface carries a test-send — `platform.leadTemplates`
-  // records the same decision in the same words, and it applies verbatim here:
-  // authoring a template is not sending one, so the test-send ACTION must
-  // assert `mass-send` itself rather than the whole editor being gated on it.
+  // even though the surface carries a test-send: authoring a template is not
+  // sending one, so the test-send ACTION must assert `mass-send` itself rather
+  // than the whole editor being gated on it.
   //
   // NO LONGER PENDING. The id was declared ahead of the page for the security
   // reason the block above `mark8ly.overview` states — an undeclared
@@ -421,13 +404,6 @@ export const ROUTES = {
     capability: "read",
     shell: true,
   },
-  "platform.apps": {
-    web: "/admin/apps",
-    mobile: "/platform/apps",
-    exact: true,
-    pending: true,
-    capability: "platform",
-  },
   // First surface built in the console — hence no `pending`. Served at
   // /platform/tickets there; apps/web keeps /admin/platform-tickets until it
   // is deleted.
@@ -436,32 +412,6 @@ export const ROUTES = {
     mobile: "/platform/tickets",
     capability: "support",
   },
-  // Retired on web and in the console (#133): the eight KPIs and the three
-  // breakdowns are a tab on `platform.tickets` now, and `/admin/analytics/support`
-  // is a redirect to it. Not `pending` — nothing is coming.
-  //
-  // `mobile` is corrected here from "/platform/support-analytics", which no
-  // renderer ever served: expo-router puts the screen at
-  // apps/mobile/app/platform/analytics-support.tsx, i.e.
-  // "/platform/analytics-support", and (tabs)/platform.tsx links exactly that.
-  // Recording the wrong path is the drift this package exists to prevent, and
-  // it survived because nothing consumes this id's mobile path yet.
-  "platform.supportAnalytics": {
-    web: "/admin/analytics/support",
-    mobile: "/platform/analytics-support",
-    retired: true,
-    capability: "support",
-  },
-  // A live-chat console is not a reading surface: it is opened to reply, and
-  // `respond` is documented as "reply to tickets and chats". `platform.tickets`
-  // is deliberately NOT `respond` — the queue is genuinely readable, and
-  // replying from it asserts its own capability at the action.
-  "platform.liveChat": {
-    web: "/admin/support/live-chat",
-    mobile: "/platform/live-chat",
-    pending: true,
-    capability: "respond",
-  },
   // `mass-send` names announcements explicitly, and they are irrevocable once
   // sent. Offering the composer to someone who cannot send is a dead end.
   "platform.announcements": {
@@ -469,71 +419,6 @@ export const ROUTES = {
     mobile: "/platform/announcements",
     capability: "mass-send",
   },
-  // Cross-product identity lookup (#134): find one staff member or operator
-  // across the estate, from one box, with an audit row per use.
-  //
-  // The id is new because there was none — seventeen `platform.*` entries and
-  // not one of them named this, while `apps/web` has served `/admin/search`
-  // the whole time with no rail entry anywhere in `nav-config.ts`. That is the
-  // issue's complaint in one line: capability that exists and nobody can find.
-  // Naming it is the fix, whatever renders it later.
-  //
-  // `identityLookup`, not `identity`: "Platform · Identity" reads as identity
-  // PROVIDER configuration — Zitadel orgs, IdP settings — which is a different
-  // surface someone will eventually want. The id says what it does.
-  //
-  // `pending`, and this is not a formality. The console cannot look up staff
-  // at all today: `platform-auth` holds an OIDC *login* client (verifyIdToken,
-  // extractRoles, isInternal), which verifies whoever is signing in; there is
-  // no Zitadel Management API client anywhere in this repo, so nothing can
-  // ENUMERATE users. Verifying the person in front of you and listing people
-  // are different grants and the console holds only the first. The flag comes
-  // off when the credential and the surface exist, not before.
-  //
-  // `web` points at `apps/web`'s existing `/admin/search`, which is where the
-  // capability lives today. That is a record of where the surface currently
-  // is, NOT a link target: `pending` means renderers link nowhere, including
-  // there. `/admin/search` is scheduled for retirement, and its end-user
-  // sources — storefront customers and marketing leads, returned today with no
-  // opt-in and no audit row — are exactly what must not be carried over.
-  //
-  // CAPABILITY: left at the `read` default, deliberately.
-  //
-  // Not because lookup is trivial, but because none of the twelve
-  // capabilities describes it, and CAPABILITIES is a closed contract with
-  // Zitadel — adding a thirteenth is a role change on the `Platform Console`
-  // project, not an edit here. Of the seven risk verbs, every one names a
-  // MUTATION: respond, rotate-credentials, adjust-balance, execute-refund,
-  // mass-send, hard-delete, publish-catalog. Borrowing one to mean "may look
-  // people up" would be a lie twice over — it would hide the lookup from
-  // support operators who should have it, and it would imply the surface can
-  // do the thing the capability actually names.
-  //
-  // The tempting one is `hard-delete`, because it is the other people-shaped
-  // surface (`platform.gdprQueue`). It is wrong: erasure and lookup are not
-  // the same blast radius, and gating the estate's find-a-person box on the
-  // right to delete users would leave the people who need it most unable to
-  // see it.
-  //
-  // On "must be audited on every use": auditing is an OBLIGATION on the
-  // surface, not a capability held by an operator. This field gates
-  // DISCOVERABILITY — whether the palette and the rail offer the destination —
-  // and no capability value would cause an audit row to be written. The audit
-  // write is the surface's own job, tracked in #134 against audit-service, and
-  // deliberately not guessed at here. Read-only, offered to every internal
-  // operator, and accountable for every query is a coherent position; it is
-  // the same one a hospital takes on its own access logs.
-  //
-  // Revisit if the surface ever grows an action beyond reading, per the
-  // `capability` doc above: where a route's real capability is undecided
-  // because the surface is pending, take the default and say so.
-  "platform.identityLookup": {
-    web: "/admin/search",
-    mobile: "/platform/identity-lookup",
-    pending: true,
-    capability: "platform",
-  },
-
   // The estate's audit timeline (#139): every product's audit trail plus the
   // console's own operator log, in one surface, newest first.
   //
@@ -550,15 +435,10 @@ export const ROUTES = {
   // NOT `pending`: the console serves this page. It is the second surface built
   // here after tickets.
   //
-  // Governance, not Operate, and the placement is an argument rather than a
-  // filing decision. `platform.identityLookup` went to Operate deliberately —
-  // it is reached mid-ticket, as part of answering someone. An audit log is not
-  // reached mid-anything: it is opened to answer "who did this, and when",
-  // which is the same question the GDPR queue and break-glass exist to make
-  // answerable. It belongs beside them.
+  // Governance, not Operate: it is opened to answer "who did this, and when",
+  // not reached mid-ticket.
   //
-  // CAPABILITY: left at the `read` default, deliberately, and for the same
-  // reason as the identity lookup. Every capability above `read` names a
+  // CAPABILITY: left at the `read` default, deliberately. Every capability above `read` names a
   // mutation (respond, rotate-credentials, adjust-balance, execute-refund,
   // mass-send, hard-delete) and this surface performs none of them. The
   // temptation is to reach for one anyway on the grounds that an audit log is
@@ -571,25 +451,6 @@ export const ROUTES = {
     mobile: "/platform/audit-log",
     capability: "platform",
   },
-  // Everything waiting on a human, across every product implementing §3.2,
-  // from platform-api's inbox module (#352).
-  //
-  // On the PLATFORM rail, not any product's, and §8.5 is explicit about why:
-  // implementing /admin/inbox does not earn a product a rail entry, it makes
-  // that product a source in a surface that already exists. This is that
-  // surface — the same call #139 made for the audit trail, and the reason
-  // `kora.feedback` above is `retired` rather than `pending`.
-  //
-  // `platform`, not a verb capability. Reading a queue changes nothing:
-  // §8.3's action execution exists on no product yet, and when it does it will
-  // be its own route with its own decision — the authority to see that work is
-  // waiting is not the authority to do it.
-  //
-  // No `web` predecessor. apps/web never had an estate-wide queue; each
-  // product's items were only ever visible on that product's own pages, which
-  // is the fragmentation this surface exists to end.
-  "platform.inbox": { mobile: "/platform/inbox", capability: "platform" },
-
   // §8.2's two reads — recurring plans and expiring trials — from
   // platform-api's billing module (#358).
   //
@@ -650,14 +511,6 @@ export const ROUTES = {
   //
   // `platform`, not `billing`: knowing a tenant exists is an Operate concern.
   // Only what they pay is a Revenue one.
-  "platform.questionnaires": {
-    console: "/platform/questionnaires",
-    capability: "platform",
-  },
-  "platform.provisioning": {
-    console: "/platform/provisioning",
-    capability: "platform",
-  },
   "platform.tenants": { mobile: "/platform/tenants", capability: "platform" },
 
   // Where signups stall, read from the product that owns the funnel (#404).
@@ -712,15 +565,6 @@ export const ROUTES = {
     capability: "platform",
   },
 
-  // The AI path's spend, token usage and guardrail activity, sourced from the
-  // agentgateway data plane rather than from any one product. No `web`: apps/web
-  // never had this surface — the gateway postdates it.
-  //
-  // Capability `platform` rather than something narrower: this is a read-only
-  // ledger view, and the operators who answer "why did Kora's bill move" are the
-  // same ones who read the audit log.
-  "platform.aiUsage": { mobile: "/platform/ai-usage", capability: "platform" },
-
   "platform.uptime": {
     web: "/admin/uptime",
     mobile: "/platform/uptime",
@@ -732,40 +576,6 @@ export const ROUTES = {
   "platform.customDomains": {
     web: "/admin/custom-domains",
     mobile: "/platform/custom-domains",
-    pending: true,
-    capability: "platform",
-  },
-  "platform.notificationLog": {
-    web: "/admin/notifications/log",
-    mobile: "/platform/notifications",
-    pending: true,
-    capability: "platform",
-  },
-  // Left at `read`, though `mass-send` names "template test-sends": authoring a
-  // template is not sending one, and the test-send action must assert
-  // `mass-send` itself rather than the whole page being gated on it.
-  "platform.leadTemplates": {
-    web: "/admin/notifications/lead-templates",
-    mobile: "/platform/lead-templates",
-    pending: true,
-    capability: "crm",
-  },
-  // The erasure queue exists to execute irreversible deletions — `hard-delete`
-  // names leads, users and tenant archival.
-  "platform.gdprQueue": {
-    web: "/admin/erasure-requests",
-    mobile: "/platform/gdpr",
-    pending: true,
-    capability: "hard-delete",
-  },
-  // Left at `read` despite `rotate-credentials` naming "Stripe settings":
-  // platform settings is a container whose contents are not yet decided, and
-  // gating the whole page on credential rotation would hide benign settings
-  // from every operator who cannot rotate keys. Gate the Stripe section, not
-  // the route, once the surface exists.
-  "platform.settings": {
-    web: "/admin/settings",
-    mobile: "/platform/settings",
     pending: true,
     capability: "platform",
   },
@@ -809,23 +619,8 @@ export const ROUTES = {
   // lead in the composer, and archives. No `web` — nothing like it existed in
   // apps/web.
   //
-  // ══ NOT `platform.leadTemplates`, AND THE NAMES ARE CLOSE ENOUGH TO MATTER ══
-  //
-  // `platform.leadTemplates` (above) is a DIFFERENT SURFACE that already
-  // exists. It is the versioned MARKETING EMAIL registry the platform API
-  // serves at `GET /lead-templates` — `htmlBody`/`textBody`/`version`/`status`,
-  // plus a `POST /lead-templates/:key/test-send`, which is why its comment
-  // names `mass-send`. `apps/mobile/app/platform/lead-templates.tsx` renders it
-  // today.
-  //
-  // THIS id is CRM outreach copy: operator-authored, `crm_*`-scoped, and with
-  // NO send path of any kind — an operator copies the rendered text and pastes
-  // it into Instagram by hand. Reusing the other id would give one route id two
-  // meanings across two renderers, and each renderer would have to guess which
-  // it had been handed. Two surfaces, two ids.
-  //
-  // `mass-send` is therefore not asserted here and must not be added: nothing
-  // on this surface sends. `crm`, like every other CRM route.
+  // `mass-send` is not asserted here and must not be added: nothing on this
+  // surface sends. `crm`, like every other CRM route.
   //
   // NOT `pending`: this plan's Task 4 builds the surface this id points at.
   "platform.crmTemplates": {

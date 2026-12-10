@@ -1029,112 +1029,6 @@ export async function fetchProductKpis(
   return parseProductKpis(await platformRequest("kpis", `/v1/kpis?${query.toString()}`));
 }
 
-/** The bound this surface asks each product for. Sent rather than left to the
- *  API's default so the window is stated by the caller that renders it. */
-export const INBOX_LIMIT = 100;
-
-/**
- * The estate inbox — contract §3.2, federated by the platform API's `inbox`
- * module across every product declaring it.
- *
- * No apps/web fallback: that app never served an estate-wide queue. An unset
- * `PLATFORM_API_ORIGIN` is a misconfiguration, and `platformRequest` says so.
- *
- * A `501` here means no product declares §3.2 — which is NOT the same as an
- * empty queue, and the page must render the two differently. An empty queue is
- * a real and reassuring answer; instrumentation that was never wired must not
- * be able to produce that reassurance.
- */
-export async function fetchEstateInbox(
-  source?: string,
-): Promise<import("./inbox").EstateInbox> {
-  const { parseInbox } = await import("./inbox");
-
-  const query = new URLSearchParams({ limit: String(INBOX_LIMIT) });
-  // `all` is the absence of a filter, not a source. Sending `source=all` would
-  // ask the API for a product it has never heard of, and it refuses an unknown
-  // source with a 400 rather than returning nothing — the behaviour that makes
-  // a typo visible instead of silent.
-  if (source && source !== "all") query.set("source", source);
-
-  return parseInbox(await platformRequest("inbox", `/v1/inbox?${query.toString()}`));
-}
-
-/**
- * The AI cost and token usage ledger, from the platform API's `aiusage` module.
- *
- * Server-side only, and deliberately: the console holds the operator's Zitadel
- * token and the gateway's telemetry is not a browser-reachable surface. The
- * page's tabs each read one of these rather than one composite endpoint, so a
- * reader who never opens the events tail never pays for it.
- *
- * No apps/web fallback, unlike `fetchTickets`. This surface has no predecessor
- * there — the AI gateway postdates that app — so an unset `PLATFORM_API_ORIGIN`
- * is a misconfiguration, and `platformRequest` says so.
- */
-export interface AiUsageQuery {
-  readonly window?: string;
-  readonly product?: string;
-  readonly provider?: string;
-}
-
-function aiUsageParams(query: AiUsageQuery, extra: Record<string, string> = {}): string {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries({ ...query, ...extra })) {
-    // Blank means "no filter". Sent, it would filter on the empty string, and
-    // the platform API refuses parameters it does not read rather than
-    // ignoring them (#307) — so a stray key is a 400, not a wrong answer.
-    if (value) params.set(key, value);
-  }
-  const encoded = params.toString();
-  return encoded ? `?${encoded}` : "";
-}
-
-export async function fetchAiUsageSummary(
-  query: AiUsageQuery = {},
-): Promise<import("./ai-usage").AiUsageSummary> {
-  const { parseAiUsageSummary } = await import("./ai-usage");
-  return parseAiUsageSummary(
-    await platformRequest("ai usage summary", `/v1/ai/usage/summary${aiUsageParams(query)}`),
-  );
-}
-
-export async function fetchAiUsageBreakdown(
-  by: string,
-  query: AiUsageQuery = {},
-): Promise<import("./ai-usage").AiUsageBreakdown> {
-  const { parseAiUsageBreakdown } = await import("./ai-usage");
-  return parseAiUsageBreakdown(
-    await platformRequest(
-      "ai usage breakdown",
-      `/v1/ai/usage/breakdown${aiUsageParams(query, { by })}`,
-    ),
-  );
-}
-
-export async function fetchAiUsageGuardrails(
-  query: AiUsageQuery = {},
-): Promise<import("./ai-usage").AiUsageGuardrails> {
-  const { parseAiUsageGuardrails } = await import("./ai-usage");
-  return parseAiUsageGuardrails(
-    await platformRequest("ai guardrails", `/v1/ai/usage/guardrails${aiUsageParams(query)}`),
-  );
-}
-
-export const AI_EVENTS_LIMIT = 50;
-
-export async function fetchAiUsageEvents(
-  query: AiUsageQuery = {},
-  outcome?: string,
-): Promise<import("./ai-usage").AiUsageEvents> {
-  const { parseAiUsageEvents } = await import("./ai-usage");
-  const extra: Record<string, string> = { limit: String(AI_EVENTS_LIMIT) };
-  if (outcome) extra.outcome = outcome;
-  return parseAiUsageEvents(
-    await platformRequest("ai usage events", `/v1/ai/usage/events${aiUsageParams(query, extra)}`),
-  );
-}
-
 /**
  * One product's onboarding funnel — contract #404, federated by the platform
  * API's `onboardingfunnel` module.
@@ -1161,7 +1055,7 @@ export async function fetchAiUsageEvents(
  * plain error rather than "not federated here". That is deliberate: a console
  * that was never pointed at the platform API is misconfigured, and saying
  * "nothing is broken" about it would send an operator looking at the wrong
- * deployment's environment. Same call `fetchEstateInbox` makes.
+ * deployment's environment.
  */
 export async function fetchOnboardingFunnel(
   source: string,

@@ -20,6 +20,18 @@ describe("route identity", () => {
     "platform.helivantaFlags",
     "platform.observability",
     "platform.databases",
+    "platform.provisioning",
+    "platform.questionnaires",
+    "platform.aiUsage",
+    "platform.inbox",
+    "platform.apps",
+    "platform.liveChat",
+    "platform.identityLookup",
+    "platform.notificationLog",
+    "platform.gdprQueue",
+    "platform.settings",
+    "platform.leadTemplates",
+    "platform.supportAnalytics",
   ])("%s is gone", (id) => {
     expect(ROUTE_IDS).not.toContain(id);
   });
@@ -99,19 +111,6 @@ describe("route capability", () => {
     expect(onEntry).toEqual([]);
   });
 
-  it("gives the identity lookup a surface, now that one exists", () => {
-    // #134 recorded this staying at `read` because none of the seven
-    // capabilities described "may look people up" — every one above `read`
-    // named a MUTATION, and borrowing one would have implied the surface could
-    // do the thing that capability names.
-    //
-    // #261 answers it: `platform` is a SURFACE, not a verb, so it says where
-    // the lookup lives without claiming it deletes anything. The original
-    // reasoning is honoured rather than overridden — it was waiting for a
-    // capability of this shape to exist.
-    expect(routeCapability("platform.identityLookup")).toBe("platform");
-  });
-
   it("gives every route a capability", () => {
     for (const id of ROUTE_IDS) {
       expect(routeCapability(id)).toBeTypeOf("string");
@@ -120,9 +119,8 @@ describe("route capability", () => {
   });
 
   it("returns the declared capability where a route sets one", () => {
-    expect(routeCapability("platform.gdprQueue")).toBe("hard-delete");
     expect(routeCapability("platform.announcements")).toBe("mass-send");
-    expect(routeCapability("platform.liveChat")).toBe("respond");
+    expect(routeCapability("platform.crm")).toBe("crm");
   });
 
   it("keeps at least one route above the entry ticket", () => {

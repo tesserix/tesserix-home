@@ -40,7 +40,7 @@ import { ProductOverview } from "./overview-view";
  *   - `/platform` resolves to `/[product]` with `product: "platform"`. It has
  *     no `page.tsx` of its own, so adding this file gave a previously-404
  *     path a match.
- *   - `/platform/inbox` resolves to `/platform/inbox`. `/platform/nope`
+ *   - `/platform/tickets` resolves to `/platform/tickets`. `/platform/nope`
  *     resolved to nothing while `/[product]` was the only dynamic route,
  *     which was a segment-count fact rather than evidence about fall-through
  *     — and `[product]/[entity]` has since settled the question: it now

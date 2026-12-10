@@ -270,10 +270,10 @@ test.describe("console command palette", () => {
     const dialog = page.getByRole("dialog");
     const input = dialog.getByRole("combobox");
 
-    // "gdpr queue" matches exactly the pending platform.gdprQueue route.
-    await input.fill("gdpr queue");
+    // "migration fast path" matches exactly the pending mark8ly.migrationFastPath route.
+    await input.fill("migration fast path");
     const pendingOption = dialog.getByRole("option", {
-      name: /Platform · Gdpr Queue/i,
+      name: /Mark8ly · Migration Fast Path/i,
     });
     await expect(pendingOption).toHaveCount(1);
     await expect(pendingOption).toBeDisabled();
@@ -286,7 +286,7 @@ test.describe("console command palette", () => {
     // register with the primitive's `activeValue`, so pressing Enter here
     // should be a no-op — but `CommandInput`'s onChange sets `activeValue`
     // synchronously from the *previous* filter's visible items, before the
-    // new ("gdpr queue"-only, all-disabled) list has registered. That
+    // new ("migration fast path"-only, all-disabled) list has registered. That
     // stale pointer is a real, off-screen, non-disabled entry from before
     // typing (in this run, `platform.dashboard`), and it is still truthy —
     // so `CommandList`'s Enter handler fires `onValueChange` on it anyway.

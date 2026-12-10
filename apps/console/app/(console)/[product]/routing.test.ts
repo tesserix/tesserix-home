@@ -78,11 +78,11 @@ describe("the [product] segment against Next's own route precedence", () => {
   it("discovers the dynamic page and the static rails it must not swallow", () => {
     // If this fails, every other row below is measuring the wrong file set.
     expect(PAGES).toContain("/[product]");
-    expect(PAGES).toContain("/platform/inbox");
+    expect(PAGES).toContain("/platform/tickets");
   });
 
   it("keeps a static child of a static parent on its own page", () => {
-    expect(resolve("/platform/inbox")?.page).toBe("/platform/inbox");
+    expect(resolve("/platform/tickets")?.page).toBe("/platform/tickets");
   });
 
   it("resolves /mark8ly to the dynamic segment", () => {

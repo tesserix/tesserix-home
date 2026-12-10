@@ -60,34 +60,18 @@ describe("routeEntries", () => {
     expect(dashboard?.capability).toBe("platform");
   });
 
-  it("surfaces the identity lookup but refuses to navigate to it", () => {
-    // #134. Every ROUTE_ID becomes a palette entry automatically, so adding
-    // the route id put this in the command palette without anyone choosing to
-    // — which is right (an operator searching "identity" deserves "not yet"
-    // rather than "not found") but only if it lands DISABLED. There is no
-    // lookup surface in the console, and no way to build one until the console
-    // holds a Zitadel Management API credential.
-    const lookup = routeEntries().find(
-      (e) => e.id === "route:platform.identityLookup",
-    );
-    expect(lookup).toBeDefined();
-    expect(lookup?.disabled).toBe(true);
-    expect(lookup?.external).toBe(false);
-    // Never the /admin path: `pending` or not, the palette must not hand an
-    // operator a link into the app being retired.
-    expect(lookup?.href).not.toMatch(/^\/admin\//);
-  });
-
-  it("labels the identity lookup in words an operator would type", () => {
-    // `routeLabel` splits the camelCase segment, so the id reads as prose.
-    // "Platform · Identity" would have been ambiguous with IdP configuration;
-    // this is why the route id is `identityLookup` and not `identity`.
-    const lookup = routeEntries().find(
-      (e) => e.id === "route:platform.identityLookup",
-    );
-    expect(lookup?.label).toBe("Platform · Identity Lookup");
-    expect(lookup?.keywords).toContain("platform.identityLookup");
-  });
+  it.each(["identity", "break", "inbox"])(
+    "returns no route for a search of %s",
+    (term) => {
+      // Surfaces cut from the console must not linger as palette entries.
+      // The mark8ly migration queue is the only inbox-flavoured route left and
+      // its label does not say "inbox".
+      const hits = routeEntries().filter((e) =>
+        [e.label, ...e.keywords].some((text) => text.toLowerCase().includes(term)),
+      );
+      expect(hits.map((e) => e.id)).toEqual([]);
+    },
+  );
 
   it("still emits at most one entry per route id", () => {
     // The capability field must not add or duplicate palette entries. The
@@ -127,16 +111,13 @@ describe("routeEntries", () => {
   });
 
   it("keeps a pending route that a rail still advertises", () => {
-    // The rule is "pending AND unadvertised", not "pending". `platform.liveChat`
-    // is pending and sits in Operate — the rail promises it, so the palette may
-    // say the same thing.
-    //
-    // `platform.liveChat` is the durable example: no console-native
-    // live chat surface is planned.
+    // The rule is "pending AND unadvertised", not "pending".
+    // `mark8ly.migrationFastPath` is pending and sits on mark8ly's rail — the
+    // rail promises it, so the palette may say the same thing.
     const ids = routeEntries().map((e) => e.id);
-    expect(ids).toContain("route:platform.liveChat");
+    expect(ids).toContain("route:mark8ly.migrationFastPath");
     // and it is still marked disabled rather than linked
-    expect(routeEntries().find((e) => e.id === "route:platform.liveChat")?.disabled).toBe(true);
+    expect(routeEntries().find((e) => e.id === "route:mark8ly.migrationFastPath")?.disabled).toBe(true);
   });
 
   it("keeps Mark8ly's pending queue, now that a rail advertises it", () => {

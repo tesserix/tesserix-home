@@ -85,7 +85,7 @@ export const CAPABILITIES = [
    * A VERB, deliberately kept beside `support` rather than folded into it
    * (#261). The route table already behaves this way: `platform.tickets`
    * carries no `respond` because the queue is genuinely readable, while
-   * `platform.liveChat` does because it is opened to reply. Collapsing the two
+   * replying asserts `respond` at the action. Collapsing the two
    * would make "can see the ticket queue" and "can answer a merchant" the same
    * permission.
    */

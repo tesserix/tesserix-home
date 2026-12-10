@@ -82,21 +82,20 @@ describe("ConsoleSidebar", () => {
 
     expect(screen.getByText("Platform")).toBeInTheDocument();
     expect(screen.getByText("Operate")).toBeInTheDocument();
-    expect(screen.getByText("AI")).toBeInTheDocument();
     expect(screen.getByText("Governance")).toBeInTheDocument();
     expect(screen.getByText("Dashboard")).toBeInTheDocument();
-    expect(screen.getByText("GDPR queue")).toBeInTheDocument();
+    expect(screen.getByText("Audit log")).toBeInTheDocument();
   });
 
   it("does not link unbuilt surfaces anywhere — including to the old admin", () => {
     // apps/web is being retired. Linking there would make the console a shell
     // around the app it replaces, and linking in-app would 404. Pending
     // entries are therefore not anchors at all.
+    // The platform rail has no pending entry left, so the pending one is
+    // mark8ly's migration queue.
+    pathname.current = "/mark8ly";
     render(<ConsoleSidebar />);
-
-    // Dashboard is no longer pending — it is the console root, and is
-    // asserted as a real link below.
-    expect(screen.getByText("GDPR queue").closest("a")).toBeNull();
+    expect(screen.getByText("Migration fast-path review").closest("a")).toBeNull();
     expect(document.querySelectorAll('a[href*="localhost:3002"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href^="http"]')).toHaveLength(0);
   });
@@ -132,41 +131,42 @@ describe("ConsoleSidebar", () => {
     const user = userEvent.setup();
     render(<ConsoleSidebar />);
 
-    const ai = screen.getByRole("button", { name: "AI" });
-    expect(ai).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("AI usage")).toBeVisible();
+    const growth = screen.getByRole("button", { name: "Growth" });
+    expect(growth).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Billing")).toBeVisible();
 
-    await user.click(ai);
+    await user.click(growth);
 
-    expect(ai).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText("AI usage")).not.toBeVisible();
+    expect(growth).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Billing")).not.toBeVisible();
   });
 
   it("keeps pending entries visible-but-disabled inside an open group", () => {
     // Collapsing is not a way to hide unbuilt surfaces — that is a different
     // decision, and this is not it. An expanded group still shows every SOON
     // entry, still as a non-navigable span.
+    pathname.current = "/mark8ly";
     render(<ConsoleSidebar />);
 
-    const gdprQueue = screen.getByText("GDPR queue");
-    expect(gdprQueue).toBeVisible();
-    expect(gdprQueue.closest("a")).toBeNull();
-    expect(gdprQueue.closest("[aria-disabled='true']")).not.toBeNull();
+    const queue = screen.getByText("Migration fast-path review");
+    expect(queue).toBeVisible();
+    expect(queue.closest("a")).toBeNull();
+    expect(queue.closest("[aria-disabled='true']")).not.toBeNull();
   });
 
   it("remembers a collapsed group across a remount", async () => {
     const user = userEvent.setup();
     const first = render(<ConsoleSidebar />);
-    await user.click(screen.getByRole("button", { name: "AI" }));
+    await user.click(screen.getByRole("button", { name: "Growth" }));
     first.unmount();
 
     render(<ConsoleSidebar />);
 
-    expect(screen.getByRole("button", { name: "AI" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Growth" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
-    expect(screen.getByText("AI usage")).not.toBeVisible();
+    expect(screen.getByText("Billing")).not.toBeVisible();
   });
 
   it("opens the group holding the current route, whatever was stored", () => {
@@ -174,7 +174,7 @@ describe("ConsoleSidebar", () => {
     // the one landmark saying which part of the console this is.
     window.localStorage.setItem(
       COLLAPSED_GROUPS_KEY,
-      JSON.stringify(["Operate", "AI", "Governance", "Growth"]),
+      JSON.stringify(["Operate", "Governance", "Growth"]),
     );
     pathname.current = "/platform/audit-log";
 
@@ -187,7 +187,7 @@ describe("ConsoleSidebar", () => {
     expect(screen.getByText("Audit log")).toBeVisible();
     // Guards the guard: the other groups honour the stored preference, so the
     // assertion above is about the active group and not about ignoring storage.
-    expect(screen.getByRole("button", { name: "AI" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Growth" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
@@ -197,7 +197,7 @@ describe("ConsoleSidebar", () => {
     window.localStorage.setItem(COLLAPSED_GROUPS_KEY, "{not json");
     render(<ConsoleSidebar />);
 
-    expect(screen.getByRole("button", { name: "AI" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Growth" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );

@@ -81,7 +81,7 @@ describe("ConsoleCommandPalette", () => {
       await screen.findByPlaceholderText(/search routes and tickets/i),
       "tickets",
     );
-    // platform.tickets is built; platform.liveChat is pending and must render
+    // platform.tickets is built; mark8ly.migrationFastPath is pending and must render
     // disabled rather than navigable.
     const queue = await screen.findByRole("option", { name: /Platform · Tickets/i });
     expect(queue).not.toBeDisabled();
@@ -94,23 +94,22 @@ describe("ConsoleCommandPalette", () => {
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
       await screen.findByPlaceholderText(/search routes and tickets/i),
-      "identity lookup",
+      "migration fast path",
     );
-    // `platform.identityLookup` is pending, declares `platform` (which this
-    // fixture operator holds), and keeps its rail entry in Operate — so it is
-    // the right fixture for pending-ness alone. It replaces
-    // `platform.customDomains`, which is pending with NO rail entry any more
-    // and is therefore no longer offered at all: a different property, pinned
-    // in lib/search.test.ts.
-    const pending = await screen.findByRole("option", { name: /Identity Lookup/i });
+    // `mark8ly.migrationFastPath` is pending, declares `platform` (which this
+    // fixture operator holds), and keeps its rail entry on mark8ly's rail — so
+    // it is the right fixture for pending-ness alone. `platform.customDomains`
+    // is pending with NO rail entry and is therefore not offered at all: a
+    // different property, pinned in lib/search.test.ts.
+    const pending = await screen.findByRole("option", { name: /Migration Fast Path/i });
     expect(pending).toBeDisabled();
   });
 
   it("finds a camelCase route by the words its label displays", async () => {
     // Regression test for the labelling-rule fix: `value` is now built from
     // the same split-and-capitalize rule the label renders with, so typing
-    // the words an operator reads on screen ("identity lookup") must find
-    // `platform.identityLookup` even though nothing in the route id itself
+    // the words an operator reads on screen ("migration fast path") must find
+    // `mark8ly.migrationFastPath` even though nothing in the route id itself
     // contains a space.
     mockSearch([]);
     const user = userEvent.setup();
@@ -118,9 +117,9 @@ describe("ConsoleCommandPalette", () => {
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
       await screen.findByPlaceholderText(/search routes and tickets/i),
-      "identity lookup",
+      "migration fast path",
     );
-    expect(await screen.findByRole("option", { name: /Identity Lookup/i })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /Migration Fast Path/i })).toBeInTheDocument();
   });
 
   it("does not offer a route whose capability the operator lacks", async () => {
@@ -131,14 +130,19 @@ describe("ConsoleCommandPalette", () => {
     // advertised it.
     mockSearch([]);
     const user = userEvent.setup();
-    render(<ConsoleCommandPalette {...PROPS} />);
+    render(
+      <ConsoleCommandPalette
+        {...PROPS}
+        capabilities={["read", "support", "platform"]}
+      />,
+    );
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
       await screen.findByPlaceholderText(/search routes and tickets/i),
-      "gdpr queue",
+      "crm organisations",
     );
     await waitFor(() =>
-      expect(screen.queryByRole("option", { name: /Gdpr Queue/i })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("option", { name: /Crm Organisations/i })).not.toBeInTheDocument(),
     );
   });
 
@@ -194,14 +198,14 @@ describe("ConsoleCommandPalette", () => {
     mockSearch([]);
     const user = userEvent.setup();
     render(
-      <ConsoleCommandPalette {...PROPS} capabilities={["read", "hard-delete"]} />,
+      <ConsoleCommandPalette {...PROPS} capabilities={["read", "crm"]} />,
     );
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
       await screen.findByPlaceholderText(/search routes and tickets/i),
-      "gdpr queue",
+      "crm organisations",
     );
-    expect(await screen.findByRole("option", { name: /Gdpr Queue/i })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /Crm Organisations/i })).toBeInTheDocument();
   });
 
   it("does not claim nothing matches while a full list of routes is showing", async () => {
@@ -363,9 +367,9 @@ describe("ConsoleCommandPalette", () => {
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
       await screen.findByPlaceholderText(/search routes and tickets/i),
-      "identity lookup",
+      "migration fast path",
     );
-    const pending = await screen.findByRole("option", { name: /Identity Lookup/i });
+    const pending = await screen.findByRole("option", { name: /Migration Fast Path/i });
     await user.click(pending);
 
     expect(push).not.toHaveBeenCalled();

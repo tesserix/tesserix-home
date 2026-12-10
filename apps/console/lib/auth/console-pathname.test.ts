@@ -23,7 +23,7 @@ import { consoleGatePathname } from "./console-pathname";
  *
  * This is branch-introduced rather than latent: `[product]` is the console's
  * first top-level dynamic segment. Every route before it had a static first
- * segment, so an encoded path 404'd at the router — `/%70latform/inbox` still
+ * segment, so an encoded path 404'd at the router — `/%70latform/audit-log` still
  * does.
  *
  * The gate is asked here as the middleware asks it: `consoleGatePathname` and
@@ -81,7 +81,7 @@ describe("an encoded path is gated as its canonical form", () => {
   it.each([
     ["/%6Dark8ly", "/mark8ly"],
     ["/mark8ly/%74enants", "/mark8ly/tenants"],
-    ["/platform/%69nbox", "/platform/inbox"],
+    ["/platform/%61udit-log", "/platform/audit-log"],
   ])("%s demands what %s demands", (encoded, canonical) => {
     expect(consoleGatePathname(encoded)).toBe(canonical);
     expect(gate(encoded)).toBe("platform");

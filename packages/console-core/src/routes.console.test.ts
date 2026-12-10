@@ -61,8 +61,6 @@ describe("consolePath", () => {
         id === "mark8ly.tenants" ||
         id === "mark8ly.users" ||
         id === "mark8ly.emailTemplates" ||
-        id === "platform.questionnaires" ||
-        id === "platform.provisioning" ||
         id === "platform.onboarding" ||
         id === "platform.onboardingSessions" ||
         id === "platform.profile"
@@ -109,16 +107,11 @@ describe("console-native surfaces record no apps/web path", () => {
     // stop recording it. Every route that apps/web actually serves still says
     // where, and only a genuinely console-native surface may omit it.
     //
-    // Nine ids now, each for its own reason, not one blanket "the CRM has no
+    // Each id has its own reason, not one blanket "the CRM has no
     // predecessor". Listed here in the array's own order:
     //   - platform.auditLog: apps/web served three product-scoped audit pages
     //     and no estate-wide one — naming any single one would misrepresent
     //     it as the whole capability's home. See RouteEntry.web.
-    //   - platform.inbox: apps/web never had an estate-wide queue at all.
-    //     Each product's waiting work was only ever visible on that product's
-    //     own pages, which is the fragmentation this surface exists to end —
-    //     so there is no predecessor, not even a partial one like the audit
-    //     log's three product pages.
     //   - platform.billing: apps/web never had an estate billing surface.
     //     Each product's subscriptions were only ever visible inside that
     //     product, which is the fragmentation §8.2 exists to end — so there is
@@ -129,19 +122,13 @@ describe("console-native surfaces record no apps/web path", () => {
     //     (#210), which this replaces rather than succeeds. Recording it here
     //     would make "fall back to web" read as a rollback, when it is a
     //     return to the write path being removed.
-    //   - platform.aiUsage: the gateway's spend ledger did not exist before
-    //     the console, in apps/web or anywhere else.
     //   - platform.crmImport: the import flow has no distinct page in
     //     apps/web — it lives inside the leads page (`platform.crm`, which
     //     DOES record a `web` path). There is nothing separate to point at.
     //   - platform.crmSuppressions: a suppression list never existed in
     //     apps/web at all. This is genuinely console-native, not a migration.
-    //   - platform.crmTemplates: CRM outreach copy is console-native. The
-    //     surface apps/web DID serve — `/admin/notifications/lead-templates` —
-    //     is the marketing-email registry recorded on `platform.leadTemplates`,
-    //     a different route id for a different thing (see routes.ts). Recording
-    //     it here too would say this surface has a predecessor it does not,
-    //     and would make "fall back to web" land an operator on the wrong page.
+    //   - platform.crmTemplates: CRM outreach copy is console-native, with no
+    //     apps/web predecessor.
     //   - platform.crmOrganisations: same as suppressions — the old leads
     //     page was a flat list of lead rows with no concept of a business
     //     distinct from the person, so there is no predecessor to record.
@@ -177,15 +164,11 @@ describe("console-native surfaces record no apps/web path", () => {
       "mark8ly.users",
       "platform.profile",
       "platform.auditLog",
-      "platform.inbox",
       "platform.billing",
       "platform.billingCatalog",
-      "platform.questionnaires",
-      "platform.provisioning",
       "platform.tenants",
       "platform.onboarding",
       "platform.onboardingSessions",
-      "platform.aiUsage",
       "platform.crmImport",
       "platform.crmSuppressions",
       "platform.crmTemplates",
@@ -203,25 +186,6 @@ describe("the CRM serves its queue, its do-not-contact list, its templates, and 
     expect(isPending("platform.crmSuppressions")).toBe(false);
     // #LDQ Task 4 built the authoring surface this id points at.
     expect(isPending("platform.crmTemplates")).toBe(false);
-  });
-
-  it("keeps the CRM's templates and the marketing-email registry as two distinct ids", () => {
-    // The confusion this exists to catch: the names differ by one word and the
-    // paths differ by one segment, so a later change that "tidied up" one onto
-    // the other would look like a cleanup. It is not — `platform.leadTemplates`
-    // is the versioned marketing-email registry apps/mobile already renders
-    // against `GET /lead-templates`, with a test-send behind it;
-    // `platform.crmTemplates` is CRM outreach copy with no send path at all.
-    // Collapsing them would give one id two meanings across two renderers.
-    expect(consolePath("platform.crmTemplates")).toBe(
-      "/platform/crm/templates",
-    );
-    expect(consolePath("platform.leadTemplates")).toBe(
-      "/platform/lead-templates",
-    );
-    // And the marketing registry is still unbuilt in the console — this task
-    // did not quietly satisfy it by building something else.
-    expect(isPending("platform.leadTemplates")).toBe(true);
   });
 
   it("records apps/web's leads page as the CRM's predecessor", () => {
@@ -417,60 +381,11 @@ describe("pending reflects what the console actually serves", () => {
     expect(isPending("mark8ly.emailTemplates")).toBe(false);
   });
 
-  it("keeps live chat pending", () => {
-    // #197 owns it. apps/web still serves /admin/support/live-chat — it was
-    // deliberately excluded from #133's redirects and deletions — but the
-    // console has no chat inbox, and `pending` means "not here", not "not
-    // anywhere". Flip this when #197 lands, not before.
-    expect(isPending("platform.liveChat")).toBe(true);
-  });
-
-  it("keeps platform.apps pending, which the ticket detail depends on", () => {
-    // Not housekeeping — this one is load-bearing. The ticket detail's tenant
-    // deep link resolves through `platform.apps` (tenant-link.tsx) and renders
-    // as inert text *only because* this is pending. Un-pending it turns that
-    // into a live link to /platform/apps/{product}/tenants/{id}, a page the
-    // console does not have: a 404 reached from a working surface.
-    //
-    // tenant-link.render.test.tsx mocks `isPending`, so it asserts both
-    // branches render correctly and cannot notice which one is real. This is
-    // the assertion that notices. Un-pend `platform.apps` in the same change
-    // that builds the Apps rail, and delete this test then.
-    expect(isPending("platform.apps")).toBe(true);
-  });
-
-  it("keeps the identity lookup pending because nothing can serve it yet", () => {
-    // #134. This is a statement of intent, not housekeeping. The console holds
-    // an OIDC login client only — it can verify the operator signing in, and
-    // cannot enumerate users at all, because there is no Zitadel Management
-    // API client in this repo. Un-pending this would put a live rail link and
-    // an enabled palette entry onto a page that does not exist.
-    //
-    // Flip it in the change that lands both the credential and the surface.
-    expect(isPending("platform.identityLookup")).toBe(true);
-  });
-
-  it("records the identity lookup's web path without linking it", () => {
-    // `/admin/search` is where the capability lives TODAY. Recording it keeps
-    // the retirement honest — one place says what the console is replacing.
-    // `pending` is what stops any renderer treating it as a destination.
-    expect(webPath("platform.identityLookup")).toBe("/admin/search");
-    expect(consolePath("platform.identityLookup")).not.toMatch(/^\/admin\//);
-  });
-
-  it("reports support analytics as retired rather than pending", () => {
-    // #133 folded it into platform.tickets as a tab. `pending` would say "a
-    // Support analytics page is coming to the console" — it is not; there is
-    // no page to come. The rail drops it entirely (nav.test.ts).
-    expect(isRetired("platform.supportAnalytics")).toBe(true);
-    expect(isPending("platform.supportAnalytics")).toBe(false);
-  });
-
-  it("retires nothing else", () => {
-    // Guards the guard: `isRetired` returning true for everything would satisfy
-    // the assertions above while quietly emptying both rails. Listed rather
-    // than counted so adding one is a decision someone writes down here.
-    expect(ROUTE_IDS.filter(isRetired)).toEqual(["platform.supportAnalytics"]);
+  it("retires nothing", () => {
+    // Guards the guard: `isRetired` returning true for everything would quietly
+    // empty both rails. Listed rather than counted so adding one is a decision
+    // someone writes down here.
+    expect(ROUTE_IDS.filter(isRetired)).toEqual([]);
   });
 
   it("does not retire the product audit pages into route ids", () => {

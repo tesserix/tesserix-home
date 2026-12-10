@@ -124,52 +124,9 @@ describe("platformNav", () => {
     ).toEqual([]);
   });
 
-  it("no longer carries Support analytics", () => {
-    // #133 folded it into the Tickets surface as a tab. Naming it here rather
-    // than relying on the count means re-adding the item fails with the reason
-    // rather than with "expected 16 to be 15".
-    const names = collectItems(platformNav).map((item) => item.name);
-    expect(names).not.toContain("Support analytics");
-    expect(names).toContain("Tickets");
-  });
-
-  it("still carries Live chat", () => {
-    // #197 owns it, apps/web still serves it, and it is pending here. It was
-    // deliberately left out of the #133 sweep.
-    expect(collectItems(platformNav).map((item) => item.name)).toContain(
-      "Live chat",
-    );
-  });
-
-  it("carries the identity lookup in Operate, next to Tickets", () => {
-    // #134's whole complaint is that the lookup exists and is unreachable
-    // from any rail. Asserting the NAME and the GROUP, not just presence:
-    // moving it into Governance would satisfy a presence check while
-    // reproducing the original problem in a tidier location.
-    const operate: NavGroup | undefined = platformNav
-      .filter(isNavGroup)
-      .find((group) => group.name === "Operate");
-    expect(operate).toBeDefined();
-    const names = operate!.items.map((item) => item.name);
-    expect(names).toContain("Identity lookup");
-    expect(names.indexOf("Identity lookup")).toBe(names.indexOf("Tickets") + 1);
-  });
-
-  it("shows the identity lookup as pending rather than linking it", () => {
-    // The rail must describe the intended IA without claiming the page works.
-    // There is no lookup surface in the console and no way to build one yet —
-    // the console cannot enumerate users at all. In the rail, unnavigable; in
-    // the palette, disabled.
-    const lookup = collectItems(platformNav).find(
-      (item) => item.route === "platform.identityLookup",
-    );
-    expect(lookup).toBeDefined();
-    expect(isPending("platform.identityLookup")).toBe(true);
-  });
-
   it("carries the estate audit log in Governance, at the top", () => {
     // #139. Asserting the GROUP, not just presence: Operate was the other
-    // candidate and it is the wrong one. Identity lookup lives in Operate
+    // candidate and it is the wrong one. The ticket queue lives in Operate
     // because it is reached mid-ticket; the audit log is opened to answer "who
     // did this, and when", which is what Governance is for. Moving it into
     // Operate would satisfy a presence check while filing the accountability
@@ -218,7 +175,7 @@ describe("platformNav", () => {
 
   it("puts the CRM in Growth, not Operate", () => {
     // Growth exists because a sales queue does not belong beside service
-    // upkeep (Operate — the ticket queue, identity lookup, live chat) or
+    // upkeep (Operate — the ticket queue) or
     // policy/accountability (Governance) — it is revenue work, not platform
     // upkeep. Service health is in neither: it has no rail entry at all, and
     // is reached from the header indicator.

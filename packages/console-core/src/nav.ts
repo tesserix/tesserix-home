@@ -131,13 +131,9 @@ export const mark8lyNav: readonly NavEntry[] = [
   // registry order, then this, because that is the product's IA. The queue
   // below is still `pending` and still last.
   //
-  // `mail` rather than a new key. It is the icon `platform.leadTemplates` and
-  // `platform.crmTemplates` already carry for "email copy an operator edits",
-  // and this is that same KIND of surface. Those two sit on the PLATFORM rail
-  // and this one sits on mark8ly's, so nothing on this rail shares the glyph —
-  // the confusable-name problem routes.ts records for the three ids is a naming
-  // problem, and a differentiating icon here would not touch it while making
-  // the rail disagree with the console's own vocabulary for email copy. (A new
+  // `mail` rather than a new key. It is the icon `platform.crmTemplates` already carries for "email copy an operator
+  // edits", and this is that same KIND of surface. It sits on mark8ly's rail,
+  // so nothing on this rail shares the glyph. (A new
   // key costs one registry entry — see icons.ts — so this is a sense argument,
   // not a cost one.)
   //
@@ -186,69 +182,10 @@ export const platformNav: readonly NavEntry[] = [
         route: "platform.dashboard",
         icon: "layout-dashboard",
       },
-      // Directly after Dashboard: the dashboard says how the estate IS, the
-      // inbox says what needs doing. Placed here rather than beside Tickets
-      // (the other queue) because nav.test.ts pins Identity lookup as
-      // Tickets + 1 — #134's fix — and inserting between them would reopen a
-      // discoverability bug to satisfy a grouping preference.
-      //
-      // `inbox` is an existing IconKey and the right one: this entry IS the
-      // queue of things waiting on a human. NOT `/admin/inbox` — that is the
-      // per-product §3.2 contract, cited correctly by
-      // `mark8ly.migrationFastPath` on its own rail. routes.ts is explicit
-      // that implementing it makes a product a SOURCE in this surface rather
-      // than earning it a rail entry, and records that apps/web never had an
-      // estate-wide queue at all.
-      { name: "Inbox", route: "platform.inbox", icon: "inbox" },
-      { name: "Apps", route: "platform.apps", icon: "cloud" },
-      // Directly after Apps, and deliberately NOT between Tickets and
-      // Identity lookup: nav.test.ts pins those two as adjacent because #134
-      // is a discoverability ticket, and pushing the lookup one row further
-      // from the ticket queue is the beginning of the problem it fixed.
-      //
-      // Here reads correctly anyway — Apps says which products exist, Tenants
-      // says who is on them. The two directories belong together.
-      //
-      // `globe` rather than a new "building" key, on sense rather than cost:
-      // it is the estate-wide view of who is on the platform, not one
-      // product's. (A new key costs one registry entry — see icons.ts.)
+      // `globe`: the estate-wide view of who is on the platform, not one
+      // product's.
       { name: "Tenants", route: "platform.tenants", icon: "globe" },
-      {
-        name: "Questionnaires",
-        route: "platform.questionnaires",
-        icon: "users",
-      },
-      {
-        name: "Identity onboarding",
-        route: "platform.provisioning",
-        icon: "users",
-      },
       { name: "Tickets", route: "platform.tickets", icon: "life-buoy" },
-      // No "Support analytics" entry: it is a tab on Tickets now (#133), so a
-      // rail item would be a second door onto the same page. The route id is
-      // kept in routes.ts marked `retired` — mobile still serves that surface
-      // standalone, and the id is what records where.
-      // Placed here, directly after Tickets, because that is the workflow: a
-      // ticket arrives, and the first question is who this person is across
-      // the estate. Governance — beside the GDPR queue and break-glass — was
-      // the other candidate, and it is where the surface's obligations point,
-      // but it is the wrong answer to the issue's actual complaint. #134 is a
-      // DISCOVERABILITY ticket: the lookup already exists and nobody finds it.
-      // Filing it under Governance, which reads as policy and configuration
-      // rather than daily work, would move it from unfindable to
-      // findable-in-the-wrong-place. v1 returns staff and operators only,
-      // which makes it an operational surface on its own terms.
-      //
-      // `users` icon rather than a new "search"/"user-search" key: this
-      // surface returns people, which is what `users` says. A dedicated key
-      // would read better and is affordable — one registry entry, see
-      // icons.ts — but `users` is not saying anything false meanwhile.
-      {
-        name: "Identity lookup",
-        route: "platform.identityLookup",
-        icon: "users",
-      },
-      { name: "Live chat", route: "platform.liveChat", icon: "message-square" },
       {
         name: "Announcements",
         route: "platform.announcements",
@@ -260,49 +197,17 @@ export const platformNav: readonly NavEntry[] = [
   // led nowhere, and the GKE-hosted estate health page is gone. Removed
   // deliberately — do not re-add this group.
   {
-    // Its own group rather than an item in Operate or Governance. Operate is
-    // service upkeep; Governance is policy and queues. AI spend is neither: it
-    // is a bill and a guardrail record for one shared data plane that every
-    // product routes through, and it is read for a reason — a cost spike —
-    // that belongs to no other group's workflow. (The original argument here
-    // placed it against a "Health" group; that group has since been deleted as
-    // dead placeholders — see the marker above — so the comparison is gone but
-    // the conclusion is not.)
-    name: "AI",
-    icon: "bar-chart",
-    items: [{ name: "AI usage", route: "platform.aiUsage", icon: "bar-chart" }],
-  },
-  {
     name: "Governance",
     icon: "shield",
     items: [
-      // First in Governance, and above the queues rather than below them: this
-      // is the group's headline surface. The rest of Governance is work to be
-      // done (an erasure queue to clear); the audit log is
-      // the record of work already done, which is what makes the rest
-      // accountable. #139 merged three product-scoped audit pages into it.
-      //
-      // Not in Operate, unlike Identity lookup. That one is reached mid-ticket;
-      // this one is opened to answer "who did this, and when" — the same
-      // question the GDPR queue and break-glass exist to make answerable.
-      //
-      // `scroll-text` matches `kora.audit`'s icon on purpose: the same kind of
-      // surface should look the same in both rails, and Task 3 retires the Kora
-      // entry into this one.
+      // #139 merged three product-scoped audit pages into it. Opened to
+      // answer "who did this, and when", hence Governance rather than Operate.
       { name: "Audit log", route: "platform.auditLog", icon: "scroll-text" },
-      {
-        name: "Notification log",
-        route: "platform.notificationLog",
-        icon: "mail",
-      },
-      { name: "Lead templates", route: "platform.leadTemplates", icon: "mail" },
-      { name: "GDPR queue", route: "platform.gdprQueue", icon: "shield" },
-      { name: "Settings", route: "platform.settings", icon: "settings" },
     ],
   },
   {
     // Growth is a new group, not a fourth item bolted onto Operate. Operate
-    // is service upkeep — the ticket queue, identity lookup, live chat,
+    // is service upkeep — the ticket queue and
     // announcements — all things done TO keep the platform running. A sales
     // queue is not upkeep: it is revenue work, done to bring tenants in
     // rather than to keep existing ones served. Filing it in Operate would
@@ -329,8 +234,7 @@ export const platformNav: readonly NavEntry[] = [
       // splitting the two §8.2 reads across two groups would put two doors on
       // one capability, and #133 settled that argument the other way.
       // `bar-chart` rather than a new "credit-card" key: this surface is the
-      // business read of the estate, which is what `bar-chart` already says
-      // on `platform.aiUsage`. Not a cost argument — a new key is one
+      // business read of the estate. Not a cost argument — a new key is one
       // registry entry, see icons.ts.
       { name: "Billing", route: "platform.billing", icon: "bar-chart" },
       // Directly after Billing and ahead of the CRM cluster, because that is
@@ -398,11 +302,7 @@ export const platformNav: readonly NavEntry[] = [
         route: "platform.crmSuppressions",
         icon: "shield",
       },
-      // `mail` for the same reason `platform.leadTemplates` carries it: this is
-      // outreach copy. The two are different route ids for different surfaces
-      // (see routes.ts) but they are the same KIND of thing to an operator
-      // scanning the rail, so an icon that disagreed would be the confusing
-      // part.
+      // `mail`: this is outreach copy.
       { name: "Templates", route: "platform.crmTemplates", icon: "mail" },
       // `inbox` rather than a new "upload" key: leads arriving in bulk are
       // the same shape of thing `inbox` marks elsewhere on this rail. Not a

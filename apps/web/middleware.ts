@@ -1,4 +1,3 @@
-import { isPublicQuestionnairePath } from "@tesserix/questionnaires";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
@@ -124,7 +123,6 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     return NextResponse.next();
   }
 
-  if (isPublicQuestionnairePath(pathname)) return NextResponse.next();
   // CMS publish webhook: no cookie, no Origin; the route verifies x-cms-secret.
   if (pathname === "/api/revalidate") return NextResponse.next();
 
