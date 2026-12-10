@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Invite a Tesserix staff member to the Cognito staff pool.
-#   invite-staff.sh <dev|production> <email> [--super-admin] [--pool-id <id>]
+#   invite-staff.sh <production> <email> [--super-admin] [--pool-id <id>]
 # Cognito emails a temporary password; there is no password argument by design.
 set -euo pipefail
 
-usage() { echo "usage: $0 <dev|production> <email> [--super-admin] [--pool-id <id>]" >&2; exit 2; }
+usage() { echo "usage: $0 <production> <email> [--super-admin] [--pool-id <id>]" >&2; exit 2; }
 
 [ $# -ge 2 ] || usage
 stage=$1 email=$2
 shift 2
-case "$stage" in dev | production) ;; *) echo "unknown stage: $stage (use dev or production)" >&2; exit 2 ;; esac
+case "$stage" in production) ;; *) echo "unknown stage: $stage (only production exists)" >&2; exit 2 ;; esac
 case "$email" in -*) echo "not an email address: $email" >&2; exit 2 ;; esac
 case "$email" in *?@?*.?*) ;; *) echo "not an email address: $email" >&2; exit 2 ;; esac
 # Lowercase so the Google sign-in lookup (lowercased email) always finds the user.
