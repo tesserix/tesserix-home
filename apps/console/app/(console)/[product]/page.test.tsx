@@ -45,7 +45,7 @@ beforeEach(() => {
 /**
  * The page is a server component; its default export is an async function that
  * can be awaited and the result rendered — the same pattern
- * `kora/page.test.tsx` uses.
+ * other server-component tests use.
  */
 async function renderProduct(product: string) {
   render(await ProductOverviewPage({ params: Promise.resolve({ product }) }));

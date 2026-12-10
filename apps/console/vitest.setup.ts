@@ -16,7 +16,7 @@ afterEach(() => {
 
 // jsdom implements NONE of the Pointer Capture API and no `scrollIntoView`.
 // Radix UI's `Select` — the design system's `Select`, used on the CRM create
-// form and on `platform/secrets/new` — calls `hasPointerCapture` on
+// form — calls `hasPointerCapture` on
 // pointerdown and `scrollIntoView` when it opens its listbox, so without
 // these a test that clicks the trigger throws instead of opening the menu.
 // These four stubs are what make a Radix `Select` driveable under jsdom for

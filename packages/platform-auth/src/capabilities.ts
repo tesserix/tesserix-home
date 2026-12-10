@@ -49,7 +49,7 @@ export const CAPABILITIES = [
   /**
    * Billing surfaces: wallets, refunds, payouts, subscription state.
    *
-   * NO LONGER RESERVED. `platform.billing` gates on this — the estate's §8.2
+   * NO LONGER RESERVED. `mark8ly.billing` gates on this — the estate's §8.2
    * surface, its recurring plans and expiring trials — so a grant now confers
    * real access rather than nothing.
    *
@@ -85,7 +85,7 @@ export const CAPABILITIES = [
    * A VERB, deliberately kept beside `support` rather than folded into it
    * (#261). The route table already behaves this way: `platform.tickets`
    * carries no `respond` because the queue is genuinely readable, while
-   * `platform.liveChat` does because it is opened to reply. Collapsing the two
+   * replying asserts `respond` at the action. Collapsing the two
    * would make "can see the ticket queue" and "can answer a merchant" the same
    * permission.
    */

@@ -28,10 +28,12 @@ describe("resolveProductParam", () => {
     // HomeChef declares no contract endpoints, so every federated read for it
     // would answer 400 at the first hop.
     expect(resolveProductParam("homechef")).toBeNull();
+    // Kora's rail was removed; its path must not fall through to a product page.
+    expect(resolveProductParam("kora")).toBeNull();
   });
 
   it("refuses anything else a URL segment can carry", () => {
-    for (const param of ["", "..", "KORA", "kora/foods", "mark8ly ", "%2e%2e"]) {
+    for (const param of ["", "..", "MARK8LY", "mark8ly/users", "mark8ly ", "%2e%2e"]) {
       expect(resolveProductParam(param), JSON.stringify(param)).toBeNull();
     }
   });

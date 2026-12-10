@@ -3,17 +3,11 @@ import { ENTITIES_LIMIT } from "@/lib/platform-api";
 /**
  * Paging shared by every §3.4 index surface.
  *
- * Extracted rather than written twice: Kora's food index and user directory,
- * its AI metrics list and the generic `[product]/[entity]` index all page the
- * same endpoint with the same bound, and the one thing a pager must never get
+ * Extracted rather than written twice: the one thing a pager must never get
  * wrong — an off-by-one that offers a next page which is empty — should have a
  * single definition and a single set of tests.
  *
- * It lived under `kora/` while Kora's three pages were its only callers. It
- * moved here unchanged when the generic entity index became a fourth: a shared
- * util under one product's rail invites the next caller to copy it instead.
- *
- * The CRM organisations list is a fifth caller and NOT a §3.4 surface: it pages
+ * The CRM organisations list is a second caller and NOT a §3.4 surface: it pages
  * the console's own store rather than the platform API, and at its own page
  * size — which is why `limit` below is a parameter rather than the constant.
  */
@@ -86,8 +80,8 @@ export interface PagerLinks {
  * is the classic off-by-one: a result set that is an exact multiple of the
  * page size would offer one empty page past the end.
  *
- * `limit` defaults to `ENTITIES_LIMIT` because the four §3.4 index surfaces
- * that were this function's only callers all page the platform API at that
+ * `limit` defaults to `ENTITIES_LIMIT` because the §3.4 index surface
+ * that was this function's original caller pages the platform API at that
  * bound. It became a parameter for the CRM organisations list, which pages its
  * own store 100 rows at a time: with the constant assumed, its page 3 of 259
  * counts 100 rows ahead instead of 200 and offers a Next to an empty page.

@@ -37,7 +37,7 @@
  * job is to show the whole estate including what has not moved; this table's
  * job is the opposite.
  */
-import { koraNav, mark8lyNav, platformNav, type NavEntry } from "./nav";
+import { mark8lyNav, platformNav, type NavEntry } from "./nav";
 
 interface ProductEntry {
   /**
@@ -111,26 +111,13 @@ interface ProductEntry {
 // `Record<string, ProductEntry>` would widen the keys to `string` and collapse
 // `ProductId` into it.
 export const PRODUCTS = {
-  kora: {
-    source: "kora",
-    label: "Kora",
-    nav: koraNav,
-    // `users` and `foods`, in the order kora's declaration lists them.
-    // `foods` is Kora-specific and is the clearest illustration of why this
-    // list cannot be shared: no other product has it.
-    entities: ["users", "foods"],
-    // Declared in kora/admin-conformance.json. Answers 501 today — see
-    // `ProductEntry.kpis` for why that is not recorded as `false`.
-    kpis: true,
-  },
   mark8ly: {
     source: "mark8ly",
     label: "Mark8ly",
     nav: mark8lyNav,
-    // `tenants` here is mark8ly's §3.4 entity type — the federated read. It is
-    // NOT `platform.tenants`, which is the estate-wide directory on the
-    // platform rail. Same word, two surfaces; routes.ts records the same
-    // distinction on those two route ids.
+    // `tenants` here is mark8ly's §3.4 entity type. `/mark8ly/tenants` is now
+    // served by its own static page (the tenant directory), which wins over
+    // the generic `[product]/[entity]` read.
     entities: ["tenants", "users"],
     kpis: true,
   },

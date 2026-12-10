@@ -27,8 +27,7 @@ import { PRODUCT_IDS, productEntities, routeForPath } from "@tesserix/console-co
  * # What "reaches a check" means, and why one hop
  *
  * Several actions are thin shells over a seam that owns the gate —
- * `tools/actions.ts` delegates to `lib/tools-write.ts`, `tenants/actions.ts`
- * to `lib/tenant-lifecycle-write.ts`, the CRM actions to `withCrmWrite`. A
+ * `tenants/actions.ts` delegates to `lib/tenant-lifecycle-write.ts`, the CRM actions to `withCrmWrite`. A
  * same-file check would call all of those ungated, which is false and would
  * train everyone to add the file to an ignore list.
  *
@@ -57,15 +56,6 @@ const UNGATED_BY_DESIGN: Readonly<Record<string, string>> = {
   // requiring a capability would make signing in depend on already having one.
   "app/login/actions.ts":
     "the login form itself — runs before any session exists",
-  // Documented at length in the file: a read that asks whether a path is free,
-  // ahead of a write that secrets-api gates on the operator's own token. A
-  // console-side check would duplicate that gate rather than add one.
-  "app/(console)/platform/secrets/new/actions.ts":
-    "a read; secrets-api gates the write it precedes on the operator's own token",
-  // The other deliberate exception render-path-capabilities.test.ts asserts:
-  // secrets-api refuses the write on the operator's own token regardless.
-  "app/(console)/platform/secrets/[...path]/actions.ts":
-    "secrets-api refuses the write on the operator's own token",
 };
 
 function walk(dir: string, match: (file: string) => boolean, out: string[] = []): string[] {

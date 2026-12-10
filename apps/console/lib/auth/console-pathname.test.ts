@@ -23,7 +23,7 @@ import { consoleGatePathname } from "./console-pathname";
  *
  * This is branch-introduced rather than latent: `[product]` is the console's
  * first top-level dynamic segment. Every route before it had a static first
- * segment, so an encoded path 404'd at the router — `/%70latform/inbox` still
+ * segment, so an encoded path 404'd at the router — `/%70latform/audit-log` still
  * does.
  *
  * The gate is asked here as the middleware asks it: `consoleGatePathname` and
@@ -64,6 +64,9 @@ describe("the route-table premises normalisation depends on", () => {
         .filter(
           (inner) =>
             outer.path !== "/" &&
+            // An `exact` route (a product root) never matches a nested path,
+            // so nothing nested can resolve down to it.
+            routeForPath(`${outer.path}/x`) === outer.id &&
             inner.id !== outer.id &&
             inner.path.startsWith(`${outer.path}/`) &&
             (inner.shell || inner.capability !== outer.capability),
@@ -81,7 +84,7 @@ describe("an encoded path is gated as its canonical form", () => {
   it.each([
     ["/%6Dark8ly", "/mark8ly"],
     ["/mark8ly/%74enants", "/mark8ly/tenants"],
-    ["/%6Bora", "/kora"],
+    ["/platform/%61udit-log", "/platform/audit-log"],
   ])("%s demands what %s demands", (encoded, canonical) => {
     expect(consoleGatePathname(encoded)).toBe(canonical);
     expect(gate(encoded)).toBe("platform");
@@ -173,35 +176,19 @@ describe("what cannot be decoded is left raw, which is today's behaviour", () =>
 });
 
 /**
- * The four dynamic segments whose VALUES may legitimately be percent-encoded.
+ * The dynamic segments whose VALUES may legitimately be percent-encoded.
  * Normalising for the gate must not over-gate them, and must not under-gate
  * them either: each resolves through `routeForPath`'s prefix match to the
  * surface that owns it, exactly as its unencoded form does.
  */
 describe("the other dynamic routes keep working with encoded values", () => {
   it.each<[RouteId, string]>([
-    ["platform.secrets", "/platform/secrets/tesserix/db%2Dpassword"],
-    ["platform.secrets", "/platform/secrets/tesserix/nested/key%20with%20spaces"],
     ["platform.crm", "/platform/crm/acme%20holdings"],
     ["platform.tickets", "/platform/tickets/TCK%2D001"],
-    ["platform.secretsReviews", "/platform/secrets/reviews/%31%32"],
   ])("%s still owns %s", (id, path) => {
     const normalised = consoleGatePathname(path);
 
     expect(routeForPath(normalised)).toBe(id);
     expect(capabilityForPath(normalised)).toBe(routeCapability(id));
-  });
-
-  it("does not let an encoded value borrow a nested surface's gate", () => {
-    // `/platform/secrets/%72eviews` decodes onto `platform.secretsReviews`
-    // rather than staying on `platform.secrets`. That is the more-specific
-    // resolution normalisation is allowed to reach, and it is safe here only
-    // because the two declare the same capability — which is exactly what the
-    // nesting premise above asserts for the whole table.
-    expect(routeForPath(consoleGatePathname("/platform/secrets/%72eviews")))
-      .toBe("platform.secretsReviews");
-    expect(gate("/platform/secrets/%72eviews")).toBe(
-      capabilityForPath("/platform/secrets/reviews"),
-    );
   });
 });

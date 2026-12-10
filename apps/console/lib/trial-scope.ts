@@ -107,22 +107,6 @@ export function isTrialWindow(raw: string): boolean {
   return TRIAL_WINDOWS.some((window) => window.value === raw);
 }
 
-/**
- * The products that federate §8.2 today.
- *
- * Hardcoded, and that is the honest direction — the same call
- * `AUDIT_PRODUCT_SOURCES` makes. platform-api resolves this parameter against
- * `cfg.Federation.SlugsImplementing("billing")` and REFUSES a slug that list
- * does not hold with a 400, rather than answering an empty list, so a product
- * offered here that does not federate billing turns a filter choice into an
- * error page. That list is deployment configuration this build cannot read;
- * `cmd/server/main.go` records `FEDERATION_MARK8LY_ENDPOINTS` as
- * `outbox,onboarding,billing,inbox,conversions` in the cluster, and no other
- * product's endpoint list is named anywhere in the repository. Adding a
- * second product here is a change to that configuration first.
- */
-export const BILLING_PRODUCT_SOURCES = ["mark8ly"] as const;
-
 /** Which trials the view is asking for. `days` is always resolved — the
  *  default is a *selection*, not an absence.
  *

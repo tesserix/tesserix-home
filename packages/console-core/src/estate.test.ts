@@ -6,7 +6,7 @@ import {
   endUserLookupProducts,
   unmigrated,
 } from "./estate";
-import { koraNav, mark8lyNav } from "./nav";
+import { mark8lyNav } from "./nav";
 
 describe("estate", () => {
   it("covers every rail context apps/web defines", () => {
@@ -42,13 +42,6 @@ describe("estate", () => {
     expect(hms?.migrated).toBe(false);
   });
 
-  it("keeps Kora's entry count honest against the nav it actually ships", () => {
-    // Kora is the one migrated product, so its count is checkable rather than
-    // transcribed — this is the entry that would rot first if koraNav changed.
-    const kora = ESTATE.find((p) => p.context === "kora");
-    expect(kora?.entries).toBe(koraNav.length);
-  });
-
   it("keeps Mark8ly's entry count honest against the nav it actually ships", () => {
     // The same guard Kora has, and for the reason #405 found the hard way: the
     // literal `8` sat here for a fortnight beside a comment citing an issue
@@ -62,12 +55,12 @@ describe("estate", () => {
     const mark8ly = ESTATE.find((p) => p.context === "mark8ly");
     expect(mark8ly?.entries).toBe(mark8lyNav.length);
     // Guards the guard: an empty rail on both sides would satisfy the line
-    // above. Five since #588 — the three generic `[product]` surfaces, plus
+    // above. Seven since Announcements moved here — the three generic `[product]` surfaces, Billing, Announcements, plus
     // two rows that are still pending: the email template editor and the
     // migration fast-path queue.
     // Still not §2.3's three: see nav.ts for why arbitrage appeals and app
     // credentials are deferred rather than forgotten.
-    expect(mark8lyNav).toHaveLength(5);
+    expect(mark8lyNav).toHaveLength(7);
   });
 
   it("declares the contracts Mark8ly's rail renders from, and nothing for anyone else", () => {
@@ -80,12 +73,12 @@ describe("estate", () => {
     expect(declaring[0]?.contracts).toEqual(["inbox"]);
   });
 
-  it("reports exactly one product as migrated today", () => {
-    expect(ESTATE.filter((p) => p.migrated).map((p) => p.name)).toEqual(["Kora"]);
+  it("reports no product as migrated today", () => {
+    expect(ESTATE.filter((p) => p.migrated)).toEqual([]);
     // Derived from ESTATE rather than hardcoded: a count that has to be edited
     // every time a product is added is a count that gets edited without being
     // read, which is how the DevAI and Dwellm8 summaries went stale.
-    expect(unmigrated()).toHaveLength(ESTATE.length - 1);
+    expect(unmigrated()).toHaveLength(ESTATE.length);
   });
 
   it("defaults end-user lookup to false for every product without exception", () => {

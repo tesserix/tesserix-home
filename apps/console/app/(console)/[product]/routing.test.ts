@@ -11,7 +11,7 @@ import { getRouteMatcher } from "next/dist/shared/lib/router/utils/route-matcher
  * # Why this test exists at all
  *
  * `app/(console)/[product]/page.tsx` is the console's first top-level dynamic
- * segment. `/platform/*` and `/kora/*` are static and must keep winning over
+ * segment. `/platform/*` is static and must keep winning over
  * it, and I did not want a comment claiming Next's precedence rules from
  * memory — this repo has a documented habit of comments that state a
  * mechanism nobody checked.
@@ -46,7 +46,7 @@ const APP_ROOT = path.resolve(__dirname, "../../../app");
  * Every routable page path under `app/`, in Next's own notation.
  *
  * Route groups — `(console)` — contribute no URL segment, which is the whole
- * reason `/kora` and `/[product]` are siblings at the URL root despite sitting
+ * reason `/platform` and `/[product]` are siblings at the URL root despite sitting
  * inside one.
  */
 function discoverPages(dir: string, segments: readonly string[] = []): string[] {
@@ -78,16 +78,11 @@ describe("the [product] segment against Next's own route precedence", () => {
   it("discovers the dynamic page and the static rails it must not swallow", () => {
     // If this fails, every other row below is measuring the wrong file set.
     expect(PAGES).toContain("/[product]");
-    expect(PAGES).toContain("/kora");
-    expect(PAGES).toContain("/platform/inbox");
-  });
-
-  it("keeps /kora on Kora's bespoke page, not the generic one", () => {
-    expect(resolve("/kora")?.page).toBe("/kora");
+    expect(PAGES).toContain("/platform/tickets");
   });
 
   it("keeps a static child of a static parent on its own page", () => {
-    expect(resolve("/platform/inbox")?.page).toBe("/platform/inbox");
+    expect(resolve("/platform/tickets")?.page).toBe("/platform/tickets");
   });
 
   it("resolves /mark8ly to the dynamic segment", () => {
@@ -122,30 +117,18 @@ describe("the [product]/[entity] segment against Next's own route precedence", (
   it("discovers the two-segment dynamic page and the static children it must not swallow", () => {
     // If this fails, every other row below is measuring the wrong file set.
     expect(PAGES).toContain("/[product]/[entity]");
-    expect(PAGES).toContain("/kora/foods");
-    expect(PAGES).toContain("/kora/users");
-    expect(PAGES).toContain("/platform/tenants");
+    expect(PAGES).toContain("/mark8ly/tenants");
   });
 
-  it("keeps Kora's own index pages on their bespoke files", () => {
-    // Kora's food index renders an expandable detail row the generic page has
-    // no equivalent for, so these winning is load-bearing, not cosmetic.
-    expect(resolve("/kora/foods")?.page).toBe("/kora/foods");
-    expect(resolve("/kora/users")?.page).toBe("/kora/users");
+  it("serves /mark8ly/tenants and /mark8ly/billing from their own static pages", () => {
+    // Static segments beat the dynamic `[entity]`, so the moved directory
+    // replaces the federated read at /mark8ly/tenants.
+    expect(resolve("/mark8ly/tenants")?.page).toBe("/mark8ly/tenants");
+    expect(resolve("/mark8ly/billing")?.page).toBe("/mark8ly/billing");
+    expect(resolve("/mark8ly/billing/catalog")?.page).toBe("/mark8ly/billing/catalog");
   });
 
-  it("keeps /platform/tenants on the platform rail's own page", () => {
-    // Same word as `mark8ly.tenants`, different surface — the estate-wide
-    // directory. A dynamic route swallowing it would show one product's rows
-    // under the estate's heading.
-    expect(resolve("/platform/tenants")?.page).toBe("/platform/tenants");
-  });
-
-  it("resolves /mark8ly/tenants and /mark8ly/users to the generic entity page", () => {
-    expect(resolve("/mark8ly/tenants")).toEqual({
-      page: "/[product]/[entity]",
-      params: { product: "mark8ly", entity: "tenants" },
-    });
+  it("still resolves /mark8ly/users to the generic entity page", () => {
     expect(resolve("/mark8ly/users")).toEqual({
       page: "/[product]/[entity]",
       params: { product: "mark8ly", entity: "users" },
@@ -157,15 +140,15 @@ describe("the [product]/[entity] segment against Next's own route precedence", (
   // and produce the console's `not-found.tsx` instead. Recorded here because
   // it is a change to previously-404ing URLs, and because it is exactly why
   // `resolveEntitySurface` refuses both — `platform` is not a product, and
-  // `nope` is not one of Kora's declared types.
+  // `nope` is not one of mark8ly's declared types.
   it("gives a previously-unmatched two-segment path a match, which the param checks then refuse", () => {
     expect(resolve("/platform/nope")).toEqual({
       page: "/[product]/[entity]",
       params: { product: "platform", entity: "nope" },
     });
-    expect(resolve("/kora/nope")).toEqual({
+    expect(resolve("/mark8ly/nope")).toEqual({
       page: "/[product]/[entity]",
-      params: { product: "kora", entity: "nope" },
+      params: { product: "mark8ly", entity: "nope" },
     });
   });
 
@@ -177,18 +160,17 @@ describe("the [product]/[entity] segment against Next's own route precedence", (
   });
 
   // #588 put the first STATIC child under a dynamic product segment:
-  // `/mark8ly/email-templates` is a real page while `/mark8ly/tenants` is the
-  // generic entity index. That is the one arrangement neither block above had
-  // measured — `/kora/foods` is a static child of a STATIC parent — so it is
-  // measured here rather than assumed from Next's precedence rules.
+  // `/mark8ly/email-templates` is a real page while `/mark8ly/users` is the
+  // generic entity index. That is the arrangement of a static child beside a
+  // dynamic sibling, measured here rather than assumed from Next's precedence
+  // rules.
   it("keeps the email template list on its own page, not on the generic entity index", () => {
     expect(resolve("/mark8ly/email-templates")?.page).toBe("/mark8ly/email-templates");
   });
 
   it("still sends the other mark8ly entity paths to the generic page", () => {
     // The control for the row above: adding a static sibling must not have
-    // pulled `tenants` and `users` off the generic index.
-    expect(resolve("/mark8ly/tenants")?.page).toBe("/[product]/[entity]");
+    // pulled `users` off the generic index.
     expect(resolve("/mark8ly/users")?.page).toBe("/[product]/[entity]");
   });
 

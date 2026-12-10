@@ -7,21 +7,6 @@ const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 import { ConsoleCommandPalette } from "./command-palette";
-import type { DirectoryTool } from "@/lib/tools-directory";
-
-// Stands in for what the console layout now fetches from the database via
-// `readToolsDirectory()`. This palette no longer reads `INTERNAL_TOOLS`
-// itself, so any tool the tests below expect to find (Grafana, Kubecost,
-// Cost estimator) has to be supplied here rather than assumed from the
-// code literal in `@tesserix/console-core`.
-const TOOL_ROWS: DirectoryTool[] = [
-  { id: "1", name: "Zitadel", subdomain: "auth", purpose: "Identity platform.", note: null, groupKey: "identity", sortOrder: 10 },
-  { id: "2", name: "Grafana", subdomain: "grafana", purpose: "Dashboards and charts over the metrics pipeline.", note: null, groupKey: "observability", sortOrder: 10 },
-  { id: "3", name: "Kargo", subdomain: "kargo", purpose: "Promotes images between stages.", note: null, groupKey: "delivery", sortOrder: 10 },
-  { id: "4", name: "Kubecost", subdomain: "kubecost", purpose: "Cluster spend by namespace and workload.", note: null, groupKey: "cost", sortOrder: 10 },
-  { id: "5", name: "Cost estimator", subdomain: "costestimator", purpose: "Models the cost of a change before making it.", note: null, groupKey: "cost", sortOrder: 20 },
-  { id: "6", name: "Docs", subdomain: "docs", purpose: "Engineering documentation.", note: null, groupKey: "reference", sortOrder: 10 },
-];
 
 const PROPS = {
   // A full-access operator, so these tests exercise the palette rather than the
@@ -31,8 +16,6 @@ const PROPS = {
   // `visibleTo`'s own behaviour is covered in lib/search.test.ts.
   capabilities: ["read", "crm", "support", "platform"],
   enforceCapabilities: true,
-  toolsBaseDomain: "tesserix.app",
-  tools: TOOL_ROWS,
 };
 
 // `/api/search` returns entries already built by `ticketEntry` server-side —
@@ -95,10 +78,10 @@ describe("ConsoleCommandPalette", () => {
     render(<ConsoleCommandPalette {...PROPS} />);
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
+      await screen.findByPlaceholderText(/search routes and tickets/i),
       "tickets",
     );
-    // platform.tickets is built; platform.liveChat is pending and must render
+    // platform.tickets is built; mark8ly.migrationFastPath is pending and must render
     // disabled rather than navigable.
     const queue = await screen.findByRole("option", { name: /Platform · Tickets/i });
     expect(queue).not.toBeDisabled();
@@ -110,52 +93,56 @@ describe("ConsoleCommandPalette", () => {
     render(<ConsoleCommandPalette {...PROPS} />);
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
-      "identity lookup",
+      await screen.findByPlaceholderText(/search routes and tickets/i),
+      "migration fast path",
     );
-    // `platform.identityLookup` is pending, declares `platform` (which this
-    // fixture operator holds), and keeps its rail entry in Operate — so it is
-    // the right fixture for pending-ness alone. It replaces
-    // `platform.customDomains`, which is pending with NO rail entry any more
-    // and is therefore no longer offered at all: a different property, pinned
-    // in lib/search.test.ts.
-    const pending = await screen.findByRole("option", { name: /Identity Lookup/i });
+    // `mark8ly.migrationFastPath` is pending, declares `platform` (which this
+    // fixture operator holds), and keeps its rail entry on mark8ly's rail — so
+    // it is the right fixture for pending-ness alone. `platform.customDomains`
+    // is pending with NO rail entry and is therefore not offered at all: a
+    // different property, pinned in lib/search.test.ts.
+    const pending = await screen.findByRole("option", { name: /Migration Fast Path/i });
     expect(pending).toBeDisabled();
   });
 
   it("finds a camelCase route by the words its label displays", async () => {
     // Regression test for the labelling-rule fix: `value` is now built from
     // the same split-and-capitalize rule the label renders with, so typing
-    // the words an operator reads on screen ("identity lookup") must find
-    // `platform.identityLookup` even though nothing in the route id itself
+    // the words an operator reads on screen ("migration fast path") must find
+    // `mark8ly.migrationFastPath` even though nothing in the route id itself
     // contains a space.
     mockSearch([]);
     const user = userEvent.setup();
     render(<ConsoleCommandPalette {...PROPS} />);
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
-      "identity lookup",
+      await screen.findByPlaceholderText(/search routes and tickets/i),
+      "migration fast path",
     );
-    expect(await screen.findByRole("option", { name: /Identity Lookup/i })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /Migration Fast Path/i })).toBeInTheDocument();
   });
 
   it("does not offer a route whose capability the operator lacks", async () => {
     // The gap this closed: every entry used to declare "read", the console
     // entry ticket every internal operator holds, so an operator with no
-    // rotation rights still saw break-glass in their results and could
+    // rotation rights still saw a gated surface in their results and could
     // navigate there. The surface refuses, but the palette should not have
     // advertised it.
     mockSearch([]);
     const user = userEvent.setup();
-    render(<ConsoleCommandPalette {...PROPS} />);
+    render(
+      <ConsoleCommandPalette
+        {...PROPS}
+        capabilities={["read", "support", "platform"]}
+      />,
+    );
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
-      "break glass",
+      await screen.findByPlaceholderText(/search routes and tickets/i),
+      "crm organisations",
     );
     await waitFor(() =>
-      expect(screen.queryByRole("option", { name: /Break Glass/i })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("option", { name: /Crm Organisations/i })).not.toBeInTheDocument(),
     );
   });
 
@@ -171,7 +158,7 @@ describe("ConsoleCommandPalette", () => {
     render(<ConsoleCommandPalette {...PROPS} />);
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
+      await screen.findByPlaceholderText(/search routes and tickets/i),
       "payout",
     );
     expect(
@@ -182,7 +169,7 @@ describe("ConsoleCommandPalette", () => {
   it("hides ticket rows too when the claims list is empty", async () => {
     // `visibleTo` fails closed on purpose: a bug that drops the claims list
     // must not turn into full access. That posture used to be uneven — routes
-    // and tools went through it, ticket rows did not — so dropped claims would
+    // went through it, ticket rows did not — so dropped claims would
     // have emptied the palette of route labels while still rendering customer
     // data. Ticket rows are the only entries carrying any: subject, submitter
     // name, submitter email.
@@ -194,7 +181,7 @@ describe("ConsoleCommandPalette", () => {
     render(<ConsoleCommandPalette {...PROPS} capabilities={[]} />);
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
+      await screen.findByPlaceholderText(/search routes and tickets/i),
       "payout",
     );
     // Wait for the debounced fetch to have actually happened, so absence below
@@ -211,50 +198,14 @@ describe("ConsoleCommandPalette", () => {
     mockSearch([]);
     const user = userEvent.setup();
     render(
-      <ConsoleCommandPalette {...PROPS} capabilities={["read", "rotate-credentials"]} />,
+      <ConsoleCommandPalette {...PROPS} capabilities={["read", "crm"]} />,
     );
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
-      "break glass",
+      await screen.findByPlaceholderText(/search routes and tickets/i),
+      "crm organisations",
     );
-    expect(await screen.findByRole("option", { name: /Break Glass/i })).toBeInTheDocument();
-  });
-
-  it("does not match every tool when the query is the literal word 'tool'", async () => {
-    // Pinning test for a mistake in the previous fix: `CommandItem`'s value
-    // was set to `entry.id` (`tool:${subdomain}`), and the primitive matches
-    // queries against `value`, so typing the bare word "tool" matched every
-    // tool entry regardless of its actual name or purpose. None of the tool
-    // names, subdomains or groups in the fixture contain the substring
-    // "tool", so a correctly-scoped `value` returns zero tool DIRECTORY
-    // options here.
-    //
-    // "Platform · Tools" (`platform.tools`, the directory management route
-    // itself) is the one legitimate hit: its route id genuinely contains
-    // "tool", so it is not the collision this test guards against — it is
-    // typing "tool" and finding the page about tools, which is correct.
-    mockSearch([]);
-    const user = userEvent.setup();
-    render(<ConsoleCommandPalette {...PROPS} />);
-    await user.click(screen.getByRole("button", { name: /search/i }));
-    await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
-      "tool",
-    );
-    // Wait past the debounced ticket search's "Searching tickets…"
-    // placeholder — that row is itself a disabled `option`, and asserting
-    // the option count while it is still showing would count it, not a
-    // false-positive tool match.
-    // The debounced ticket search's "Searching tickets…" placeholder is
-    // itself a disabled `option`, unconditionally rendered while in flight
-    // — wait for it to clear before counting options, or it is what the
-    // count would see, not a false-positive tool match.
-    await waitFor(() =>
-      expect(screen.queryByText(/searching tickets/i)).not.toBeInTheDocument(),
-    );
-    expect(await screen.findByRole("option", { name: /Platform · Tools/i })).toBeInTheDocument();
-    expect(screen.queryAllByRole("option")).toHaveLength(1);
+    expect(await screen.findByRole("option", { name: /Crm Organisations/i })).toBeInTheDocument();
   });
 
   it("does not claim nothing matches while a full list of routes is showing", async () => {
@@ -289,21 +240,21 @@ describe("ConsoleCommandPalette", () => {
     render(<ConsoleCommandPalette {...PROPS} />);
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
+      await screen.findByPlaceholderText(/search routes and tickets/i),
       "p",
     );
     await new Promise((r) => setTimeout(r, 350));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("still shows routes and tools when the ticket search fails", async () => {
+  it("still shows routes when the ticket search fails", async () => {
     // The palette must not become unusable because the database is unreachable.
     mockSearch([], 500);
     const user = userEvent.setup();
     render(<ConsoleCommandPalette {...PROPS} />);
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
+      await screen.findByPlaceholderText(/search routes and tickets/i),
       "tickets",
     );
     expect(
@@ -323,7 +274,7 @@ describe("ConsoleCommandPalette", () => {
     render(<ConsoleCommandPalette {...PROPS} />);
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
+      await screen.findByPlaceholderText(/search routes and tickets/i),
       "tickets",
     );
     await screen.findByRole("option", { name: /Platform · Tickets/i });
@@ -339,13 +290,12 @@ describe("ConsoleCommandPalette", () => {
     mockSearch([]);
     await user.click(screen.getByRole("button", { name: /search/i }));
     expect(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
+      await screen.findByPlaceholderText(/search routes and tickets/i),
     ).toHaveValue("");
   });
 
   it("highlights nothing until the operator navigates, then moves down the list", async () => {
-    // "cost" matches exactly two tools — Kubecost and Cost estimator — which
-    // is what makes the highlight's movement observable at all.
+    // a query matching several routes is what makes the highlight's movement observable at all.
     // `data-active` is the primitive's own attribute for "this is the
     // highlighted item" (read from the compiled `@tesserix/web` source,
     // `CommandItem`'s `"data-active": isActive ? "true" : "false"` — not
@@ -366,28 +316,27 @@ describe("ConsoleCommandPalette", () => {
     render(<ConsoleCommandPalette {...PROPS} />);
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
-      "cost",
+      await screen.findByPlaceholderText(/search routes and tickets/i),
+      "crm",
     );
-    const kubecost = await screen.findByRole("option", { name: /Kubecost/i });
-    const estimator = await screen.findByRole("option", { name: /Cost estimator/i });
+    const [first, second] = await screen.findAllByRole("option", { name: /Platform · Crm/i });
 
     // Typing alone arms nothing.
-    expect(kubecost).toHaveAttribute("data-active", "false");
-    expect(estimator).toHaveAttribute("data-active", "false");
+    expect(first).toHaveAttribute("data-active", "false");
+    expect(second).toHaveAttribute("data-active", "false");
 
     await user.keyboard("{ArrowDown}");
 
-    expect(kubecost).toHaveAttribute("data-active", "true");
-    expect(estimator).toHaveAttribute("data-active", "false");
+    expect(first).toHaveAttribute("data-active", "true");
+    expect(second).toHaveAttribute("data-active", "false");
 
     // GUARDS THE GUARD: one ArrowDown landing on the first item passes just as
     // happily if the highlight is stuck there. This is the assertion that
     // fails if it stops moving.
     await user.keyboard("{ArrowDown}");
 
-    expect(kubecost).toHaveAttribute("data-active", "false");
-    expect(estimator).toHaveAttribute("data-active", "true");
+    expect(first).toHaveAttribute("data-active", "false");
+    expect(second).toHaveAttribute("data-active", "true");
   });
 
   it("does nothing on Enter while nothing is highlighted", async () => {
@@ -400,7 +349,7 @@ describe("ConsoleCommandPalette", () => {
     render(<ConsoleCommandPalette {...PROPS} />);
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
+      await screen.findByPlaceholderText(/search routes and tickets/i),
       "tickets",
     );
     await screen.findByRole("option", { name: /Platform · Tickets/i });
@@ -410,27 +359,6 @@ describe("ConsoleCommandPalette", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  it("opens a tool externally instead of pushing a route", async () => {
-    mockSearch([]);
-    vi.stubGlobal("open", vi.fn());
-    const user = userEvent.setup();
-    render(<ConsoleCommandPalette {...PROPS} />);
-    await user.click(screen.getByRole("button", { name: /search/i }));
-    await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
-      "grafana",
-    );
-    const tool = await screen.findByRole("option", { name: /Grafana/i });
-    await user.click(tool);
-
-    expect(window.open).toHaveBeenCalledWith(
-      "https://grafana.tesserix.app",
-      "_blank",
-      "noopener,noreferrer",
-    );
-    expect(push).not.toHaveBeenCalled();
-  });
-
   it("does not navigate when a pending route is selected", async () => {
     mockSearch([]);
     vi.stubGlobal("open", vi.fn());
@@ -438,10 +366,10 @@ describe("ConsoleCommandPalette", () => {
     render(<ConsoleCommandPalette {...PROPS} />);
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
-      await screen.findByPlaceholderText(/search routes, tools and tickets/i),
-      "identity lookup",
+      await screen.findByPlaceholderText(/search routes and tickets/i),
+      "migration fast path",
     );
-    const pending = await screen.findByRole("option", { name: /Identity Lookup/i });
+    const pending = await screen.findByRole("option", { name: /Migration Fast Path/i });
     await user.click(pending);
 
     expect(push).not.toHaveBeenCalled();
@@ -460,28 +388,7 @@ describe("ConsoleCommandPalette", () => {
     const user = userEvent.setup();
     render(<ConsoleCommandPalette {...PROPS} />);
     await user.click(screen.getByRole("button", { name: /search/i }));
-    const input = await screen.findByPlaceholderText(/search routes, tools and tickets/i);
+    const input = await screen.findByPlaceholderText(/search routes and tickets/i);
     expect(input.className).toContain("focus-visible:outline-offset-[-2px]");
-  });
-
-  it("offers a tool that exists only in the database", async () => {
-    mockSearch([]);
-    const user = userEvent.setup();
-    render(
-      <ConsoleCommandPalette
-        {...PROPS}
-        tools={[
-          {
-            id: "9", name: "Tempo", subdomain: "tempo", purpose: "Traces.",
-            note: null, groupKey: "observability", sortOrder: 10,
-          },
-        ]}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: /search/i }));
-
-    // Tempo is in no literal anywhere. If this passes, the palette is reading
-    // the database rather than console-core.
-    expect(await screen.findByText("Tempo")).toBeInTheDocument();
   });
 });

@@ -34,7 +34,7 @@ const SERVER_ONLY_ALIAS = { "server-only": join(import.meta.dirname, "test/serve
  * When it bites, it does not look like a stale build. There is no compile
  * error — the bundle loads fine, it is simply missing whatever was added since
  * it was written, so the symptom is an absent export or an absent map entry:
- * `ROUTES["platform.newSecret"]` came back `undefined` and `consolePath` threw
+ * `ROUTES["platform.auditLog"]` came back `undefined` and `consolePath` threw
  * a `TypeError` reading a property of it. And because tsup emits source maps,
  * the stack frame is mapped back onto `packages/console-core/src/routes.ts`,
  * which reads exactly like a module-initialisation bug in source you can see is

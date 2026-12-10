@@ -4,29 +4,29 @@
 //
 // This file has one because `metricLabel` and `metricValueText` are called
 // from inside the `.map()` below, and this is where the product's own metric
-// keys are turned into copy — the same split `kora/overview-view.tsx` makes
-// for `formatFirstTryRate`. Keeping the pure functions beside the markup they
+// keys are turned into copy — the split between copy and markup.
+// Keeping the pure functions beside the markup they
 // serve, in a client module, keeps the page a server component with no
 // rendering logic in it.
 "use client";
 
+import type { ProductId } from "@tesserix/console-core";
 import { StatTile } from "@/components/kit/stat-tile";
 import { SurfaceStateView } from "@/components/kit/states";
 // `import type` only — never a value import. `surface-state.ts` and `kpis.ts`
 // are both reachable from server-only modules (`lib/platform-api.ts` ->
 // `lib/auth/platform-token` -> `pg`), and a client component importing a VALUE
 // from either would drag that chain into the browser bundle. tsc and vitest
-// cannot see this; only `next build` fails — see `kora/overview-view.tsx`'s
-// identical note.
+// cannot see this; only `next build` fails.
 import type { SurfaceState } from "@/components/kit/surface-state";
 import type { MetricValue, ProductKpis } from "@/lib/kpis";
+import { ProductOverviewTabs } from "./overview-tabs";
 
 /**
  * The client half of the generic product overview: one `StatTile` per metric
  * the product reported, and the surface's own state above them.
  *
- * ONE read, so ONE state — unlike `kora/overview-view.tsx`, whose four tiles
- * each carry their own. §3.1 answers a product's whole metrics map in a single
+ * ONE read, so ONE state — so there is no per-tile state. §3.1 answers a product's whole metrics map in a single
  * response, so there is no per-tile failure to render: either the map arrived
  * or nothing did.
  */
@@ -74,6 +74,7 @@ export function metricValueText(value: MetricValue): string | number {
 }
 
 export interface ProductOverviewProps {
+  product: ProductId;
   /** Display name, for the section's accessible label. */
   productLabel: string;
   /** The metrics map, or `null` when the read did not produce one. */
@@ -84,6 +85,7 @@ export interface ProductOverviewProps {
 }
 
 export function ProductOverview({
+  product,
   productLabel,
   metrics,
   state,
@@ -91,6 +93,7 @@ export function ProductOverview({
 }: ProductOverviewProps) {
   return (
     <div className="flex flex-col gap-8">
+      <ProductOverviewTabs product={product} active="overview" />
       {/* Renders `null` for `ready`, so it sits above the tiles
           unconditionally — the 501 callout in particular is this surface's
           whole answer, and its copy is carried on the state by

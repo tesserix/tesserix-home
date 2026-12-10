@@ -80,7 +80,7 @@ import { readCatalogAmounts, readRevisionAmounts } from "@/lib/db/plan-catalog-r
  * Promotion is not built here and never will be — this module's whole
  * contract is "execute the plan", and a promotion is a claim about which
  * revision the catalog now names. `publishAction`
- * (`app/(console)/platform/billing/catalog/actions.ts`) is the caller that
+ * (`app/(console)/mark8ly/billing/catalog/actions.ts`) is the caller that
  * makes it: it calls `promotePublication` on a `"succeeded"` outcome and
  * nothing else, and its own header spells out why a partial success must not
  * promote. So a reader arriving from step 6 should follow that action, not
@@ -603,7 +603,7 @@ async function runOperation(
  * EXPORTED (2026-08-28, the task that gave this module its first caller):
  * `startPublishAttempt` needs a plan's `fingerprint` BEFORE `executePublish`
  * can be called with the attempt it opens, so the action in
- * `app/(console)/platform/billing/catalog/actions.ts` builds a plan of its
+ * `app/(console)/mark8ly/billing/catalog/actions.ts` builds a plan of its
  * own — and a plan built from a DIFFERENTLY scoped observation has a
  * different fingerprint, which this function's own caller below would then
  * read as "the world moved" and abort on, every single time. There is

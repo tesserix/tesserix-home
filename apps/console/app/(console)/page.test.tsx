@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import ConsoleHome from "./page";
 import { PlatformApiError } from "@/lib/platform-api";
 import { DashboardView, dashboardState } from "@/components/mark8ly-stats";
 
@@ -74,5 +75,13 @@ describe("DashboardView", () => {
     expect(failures.length).toBeGreaterThan(0);
     expect(failures[0]).toBeInTheDocument();
     expect(screen.queryByText(/not measured/i)).not.toBeInTheDocument();
+  });
+});
+
+describe("ConsoleHome", () => {
+  it("renders the estate map without the internal tools section", () => {
+    render(<ConsoleHome />);
+    expect(screen.getByRole("heading", { level: 1, name: "Platform" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Internal tools" })).toBeNull();
   });
 });

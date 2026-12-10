@@ -171,9 +171,12 @@ test.describe("console command palette", () => {
     const input = dialog.getByRole("combobox");
     await expect(input).toBeFocused();
 
-    // 2. Typing narrows the list. "cost" matches exactly two tools —
-    // Kubecost and Cost estimator (packages/console-core/src/tools.ts) — so
-    // the highlight transition below is actually observable. A query with a
+    // 2. Typing narrows the list. "signup" matches exactly two routes —
+    // Mark8ly · Signups and Mark8ly · Signup Sessions (the palette does a
+    // case-insensitive substring match over each route's id, segments and
+    // label, see `routeEntries` in lib/search.ts; no other route id or label
+    // contains "signup") — so the highlight transition below is actually
+    // observable. A query with a
     // single match is already active before any key press and proves
     // nothing.
     //
@@ -186,7 +189,7 @@ test.describe("console command palette", () => {
     // exercises exactly the case where it bites (Enter fired before any
     // arrow key touches it). Here we press ArrowDown first specifically to
     // land on a known, correct row before asserting the transition.
-    await input.fill("cost");
+    await input.fill("signup");
     const options = dialog.getByRole("option");
     await expect(options).toHaveCount(2);
     const firstOption = options.nth(0);
@@ -270,10 +273,10 @@ test.describe("console command palette", () => {
     const dialog = page.getByRole("dialog");
     const input = dialog.getByRole("combobox");
 
-    // "break glass" matches exactly the pending platform.breakGlass route.
-    await input.fill("break glass");
+    // "migration fast path" matches exactly the pending mark8ly.migrationFastPath route.
+    await input.fill("migration fast path");
     const pendingOption = dialog.getByRole("option", {
-      name: /Platform · Break Glass/i,
+      name: /Mark8ly · Migration Fast Path/i,
     });
     await expect(pendingOption).toHaveCount(1);
     await expect(pendingOption).toBeDisabled();
@@ -286,7 +289,7 @@ test.describe("console command palette", () => {
     // register with the primitive's `activeValue`, so pressing Enter here
     // should be a no-op — but `CommandInput`'s onChange sets `activeValue`
     // synchronously from the *previous* filter's visible items, before the
-    // new ("break glass"-only, all-disabled) list has registered. That
+    // new ("migration fast path"-only, all-disabled) list has registered. That
     // stale pointer is a real, off-screen, non-disabled entry from before
     // typing (in this run, `platform.dashboard`), and it is still truthy —
     // so `CommandList`'s Enter handler fires `onValueChange` on it anyway.
@@ -312,9 +315,7 @@ test.describe("console home route", () => {
     // entry rendered as an inert, unlinked "soon" row.
     await page.goto("/");
 
-    // Exact match: the internal-tools directory on this page also links out
-    // to "Grafana Dashboards and charts", which a loose /dashboard/i match
-    // would ambiguously catch too.
+    // Exact match, so a loose /dashboard/i cannot catch other links.
     const dashboardLink = page.getByRole("link", { name: "Dashboard", exact: true });
     await expect(dashboardLink).toBeVisible();
     await expect(dashboardLink).toHaveAttribute("href", "/");

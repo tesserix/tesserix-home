@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  BILLING_PRODUCT_SOURCES,
   DEFAULT_TRIAL_WINDOW_DAYS,
   MAX_TRIAL_WINDOW_DAYS,
   TRIAL_STATUSES,
@@ -195,15 +194,5 @@ describe("trialsEmptyMessage", () => {
     const message = trialsEmptyMessage({ days: 7, status: TRIAL_STATUS_BOTH });
     expect(message).toContain("No trials expiring in the next 7 days");
     expect(message).toMatch(/wider/i);
-  });
-});
-
-describe("the product options", () => {
-  // Hardcoded rather than derived from ESTATE, and the direction is the
-  // honest one: platform-api refuses an unknown source with a 400, so
-  // offering a product that does not federate billing would turn a filter
-  // choice into an error page.
-  it("offers only products that federate billing today", () => {
-    expect([...BILLING_PRODUCT_SOURCES]).toEqual(["mark8ly"]);
   });
 });

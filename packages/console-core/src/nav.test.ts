@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   isNavGroup,
-  koraNav,
   mark8lyNav,
   navItems,
   platformNav,
   type NavEntry,
-  type NavGroup,
 } from "./nav";
 import { productEntities } from "./products";
 import { isPending, isRetired, webPath } from "./routes";
@@ -20,60 +18,9 @@ function collectItems(
   return navItems(entries);
 }
 
-describe("koraNav", () => {
-  it("resolves every item's route through webPath without throwing", () => {
-    // Catches a nav entry pointing at a route id that doesn't exist in
-    // routes.ts — the exact drift (delivery-failures, missing chef-rewards
-    // and tax-rates) that this package exists to prevent.
-    for (const item of collectItems(koraNav)) {
-      expect(() => webPath(item.route)).not.toThrow();
-    }
-  });
-
-  it("offers no retired surface", () => {
-    // `RouteEntry.retired` says renderers must leave retired ids out of
-    // navigation entirely, and until #139 only platformNav was checked — which
-    // held because only a platform route had ever been retired. `kora.audit` is
-    // the first product one, so the rule needed enforcing where it now applies.
-    const retired = collectItems(koraNav)
-      .filter((item) => isRetired(item.route))
-      .map((item) => `${item.name} (${item.route})`);
-    expect(
-      retired,
-      `Retired routes must be dropped from the rail, not left in it: ` +
-        `${retired.join(", ")}`,
-    ).toEqual([]);
-  });
-
-  it("no longer carries Feedback", () => {
-    // Kora's `/admin/inbox` already merges feedback into the estate queue
-    // (tesserix/kora#474), so a rail entry would be a second door onto rows the
-    // platform rail serves — §8.5, and the same call #139 made for the audit
-    // trail. Named rather than counted so re-adding it fails with the reason.
-    const names = collectItems(koraNav).map((item) => item.name);
-    expect(names).not.toContain("Feedback");
-    // Guards the guard: an empty rail would satisfy the line above.
-    expect(names).toContain("Users");
-  });
-
-  it("no longer carries the Audit trail", () => {
-    // #139 folded Kora's trail into the estate-wide Audit log. Naming it rather
-    // than relying on the count means re-adding it fails with the reason.
-    const names = collectItems(koraNav).map((item) => item.name);
-    expect(names).not.toContain("Audit trail");
-    // Guards the guard: an empty rail would satisfy the line above.
-    expect(names).toContain("Food index");
-  });
-
-  it("carries AI metrics — the full surface behind the overview's tiles", () => {
-    const names = collectItems(koraNav).map((item) => item.name);
-    expect(names).toContain("AI metrics");
-  });
-});
-
 describe("mark8lyNav", () => {
   it("resolves its route through webPath without throwing", () => {
-    // Same guard koraNav gets: a rail entry pointing at an id absent from
+    // A rail entry pointing at an id absent from
     // routes.ts is the drift this package exists to prevent. `webPath` may
     // legitimately return undefined — this rail is console-native and apps/web
     // never served it — what it must not do is throw.
@@ -95,8 +42,19 @@ describe("mark8lyNav", () => {
       "Overview",
       "Tenants",
       "Users",
+      "Billing",
+      "Announcements",
       "Email templates",
       "Migration fast-path review",
+    ]);
+    expect(navItems(mark8lyNav).map((item) => item.route)).toEqual([
+      "mark8ly.overview",
+      "mark8ly.tenants",
+      "mark8ly.users",
+      "mark8ly.billing",
+      "mark8ly.announcements",
+      "mark8ly.emailTemplates",
+      "mark8ly.migrationFastPath",
     ]);
   });
 
@@ -155,7 +113,7 @@ describe("mark8lyNav", () => {
     // `[product]/[entity]/page.tsx` serve all three. `pending` would render a
     // built surface inert behind a SOON badge, the same failure the platform
     // rail's audit-log assertion guards.
-    for (const id of ["mark8ly.overview", "mark8ly.tenants", "mark8ly.users"] as const) {
+    for (const id of ["mark8ly.overview", "mark8ly.tenants", "mark8ly.users", "mark8ly.billing"] as const) {
       expect(isPending(id), `${id} should be linkable`).toBe(false);
     }
   });
@@ -174,72 +132,6 @@ describe("platformNav", () => {
       `Retired routes must be dropped from the rail, not left in it: ` +
         `${retired.join(", ")}`,
     ).toEqual([]);
-  });
-
-  it("no longer carries Support analytics", () => {
-    // #133 folded it into the Tickets surface as a tab. Naming it here rather
-    // than relying on the count means re-adding the item fails with the reason
-    // rather than with "expected 16 to be 15".
-    const names = collectItems(platformNav).map((item) => item.name);
-    expect(names).not.toContain("Support analytics");
-    expect(names).toContain("Tickets");
-  });
-
-  it("still carries Live chat", () => {
-    // #197 owns it, apps/web still serves it, and it is pending here. It was
-    // deliberately left out of the #133 sweep.
-    expect(collectItems(platformNav).map((item) => item.name)).toContain(
-      "Live chat",
-    );
-  });
-
-  it("carries the identity lookup in Operate, next to Tickets", () => {
-    // #134's whole complaint is that the lookup exists and is unreachable
-    // from any rail. Asserting the NAME and the GROUP, not just presence:
-    // moving it into Governance would satisfy a presence check while
-    // reproducing the original problem in a tidier location.
-    const operate: NavGroup | undefined = platformNav
-      .filter(isNavGroup)
-      .find((group) => group.name === "Operate");
-    expect(operate).toBeDefined();
-    const names = operate!.items.map((item) => item.name);
-    expect(names).toContain("Identity lookup");
-    expect(names.indexOf("Identity lookup")).toBe(names.indexOf("Tickets") + 1);
-  });
-
-  it("shows the identity lookup as pending rather than linking it", () => {
-    // The rail must describe the intended IA without claiming the page works.
-    // There is no lookup surface in the console and no way to build one yet —
-    // the console cannot enumerate users at all. In the rail, unnavigable; in
-    // the palette, disabled.
-    const lookup = collectItems(platformNav).find(
-      (item) => item.route === "platform.identityLookup",
-    );
-    expect(lookup).toBeDefined();
-    expect(isPending("platform.identityLookup")).toBe(true);
-  });
-
-  it("carries the estate audit log in Governance, at the top", () => {
-    // #139. Asserting the GROUP, not just presence: Operate was the other
-    // candidate and it is the wrong one. Identity lookup lives in Operate
-    // because it is reached mid-ticket; the audit log is opened to answer "who
-    // did this, and when", which is what Governance is for. Moving it into
-    // Operate would satisfy a presence check while filing the accountability
-    // surface under daily work.
-    const governance: NavGroup | undefined = platformNav
-      .filter(isNavGroup)
-      .find((group) => group.name === "Governance");
-    expect(governance).toBeDefined();
-    const names = governance!.items.map((item) => item.name);
-    expect(names).toContain("Audit log");
-    expect(names[0]).toBe("Audit log");
-
-    // And explicitly NOT in Operate, so a move is a failure rather than a
-    // silently-passing duplicate.
-    const operate: NavGroup | undefined = platformNav
-      .filter(isNavGroup)
-      .find((group) => group.name === "Operate");
-    expect(operate!.items.map((item) => item.name)).not.toContain("Audit log");
   });
 
   it("links the audit log rather than showing it as pending", () => {
@@ -262,77 +154,34 @@ describe("platformNav", () => {
     // (see RouteEntry.web); what it must never do is throw, which is what an
     // id absent from ROUTES does.
     const items = collectItems(platformNav);
-    expect(items.length).toBeGreaterThan(10);
+    expect(items.length).toBeGreaterThan(6);
     for (const item of items) {
       expect(() => webPath(item.route)).not.toThrow();
     }
   });
 
-  it("puts the CRM in Growth, not Operate", () => {
-    // Growth exists because a sales queue does not belong beside service
-    // upkeep (Operate — the ticket queue, identity lookup, live chat) or
-    // policy/accountability (Governance) — it is revenue work, not platform
-    // upkeep. Service health is in neither: it has no rail entry at all, and
-    // is reached from the header indicator.
-    const growth: NavGroup | undefined = platformNav
-      .filter(isNavGroup)
-      .find((group) => group.name === "Growth");
-    expect(growth).toBeDefined();
-    const names = growth!.items.map((item) => item.route);
-    expect(names).toContain("platform.crm");
-
-    const operate: NavGroup | undefined = platformNav
-      .filter(isNavGroup)
-      .find((group) => group.name === "Operate");
-    expect(operate!.items.map((item) => item.route)).not.toContain("platform.crm");
+  it("carries signups and announcements on mark8ly's rail, not the platform rail", () => {
+    // Signups is mark8ly's funnel and is reached through the Overview tab row,
+    // so it has no rail entry of its own; announcements is a rail entry.
+    const platform = collectItems(platformNav).map((item) => item.route);
+    const mark8ly = navItems(mark8lyNav).map((item) => item.route);
+    expect(platform).not.toContain("mark8ly.signups");
+    expect(platform).not.toContain("mark8ly.announcements");
+    expect(mark8ly).toContain("mark8ly.announcements");
+    expect(mark8ly).not.toContain("mark8ly.signups");
   });
 
-  it("keeps the estate health page out of every nav group, deliberately", () => {
-    // nav.test.ts otherwise encodes the #134 rule that a BUILT surface
-    // unreachable from the rail is a failure — and `platform.serviceHealth` is
-    // now exactly that, on purpose. It is reached from the header's health
-    // indicator, which renders on every console page; the rail group it used
-    // to belong to (Health: Uptime, Service health, Observability, Databases,
-    // Custom domains) was five unbuilt placeholders leading nowhere and was
-    // deleted with it.
-    //
-    // The marker in nav.ts says "do not re-add this group", which does not
-    // cover the likelier regression: someone adding a single "Service health"
-    // item to Operate, citing the very rule above. This is what fails then.
-    const railed = [...collectItems(platformNav), ...collectItems(koraNav)].map(
-      (item) => item.route,
-    );
-    expect(railed).not.toContain("platform.serviceHealth");
-    // Guards the guard: an empty walk would satisfy the line above.
-    expect(railed).toContain("platform.auditLog");
+  it("links the signups funnel rather than showing it as pending", () => {
+    // The console serves this page; `pending` would render it inert.
+    expect(isPending("mark8ly.signups")).toBe(false);
+    expect(isPending("mark8ly.announcements")).toBe(false);
   });
 
-  it("carries the onboarding funnel on the platform rail, not on mark8ly's", () => {
-    // §2's rule decides the rail: a surface belongs on the platform rail when
-    // the operator's question spans products, and "where do signups stall" is
-    // a question every product with onboarding has. mark8ly is the first
-    // implementer, not the only conceivable one — so this entry must not
-    // migrate onto the product rail the way the migration fast-path queue did.
-    expect(collectItems(platformNav).map((item) => item.route)).toContain(
-      "platform.onboarding",
-    );
-    expect(navItems(mark8lyNav).map((item) => item.route)).not.toContain(
-      "platform.onboarding",
-    );
-  });
-
-  it("links the onboarding funnel rather than showing it as pending", () => {
-    // The console serves this page. `pending` means "the console has not
-    // built it", and leaving it set would render a built surface inert behind
-    // a SOON badge — the same failure the audit log's assertion above guards.
-    expect(isPending("platform.onboarding")).toBe(false);
-  });
-
-  it("puts Organisations in Growth, ahead of import", () => {
+  it("puts Organisations in Sales, ahead of import", () => {
     // Browse is how an operator reaches a row that is on neither queue for
     // its first fourteen days; it belongs beside the queue, not after the
     // import flow that produced the unreachable rows.
-    const growth = platformNav.filter(isNavGroup).find((group) => group.name === "Growth");
+    const growth = platformNav.filter(isNavGroup).find((group) => group.name === "Sales");
     const names = growth?.items.map((item) => item.name) ?? [];
     expect(names).toContain("Organisations");
     expect(names.indexOf("Organisations")).toBeLessThan(names.indexOf("Import leads"));
@@ -381,41 +230,26 @@ describe("platformNav", () => {
     expect(isPending("platform.crmTemplates")).toBe(false);
   });
 
-  it("puts Templates in Growth, after Do-not-contact", () => {
-    // Position, not just presence. Do-not-contact is the constraint that binds
-    // every outreach path; templates are the copy those paths carry. Naming
-    // the constraint before the thing it constrains is the order the CRM's
-    // rail already tells its story in, and it is the same reason Organisations
-    // sits ahead of Import above.
-    const growth = platformNav.filter(isNavGroup).find((group) => group.name === "Growth");
-    const names = growth?.items.map((item) => item.name) ?? [];
-    expect(names).toContain("Templates");
-    expect(names.indexOf("Do-not-contact")).toBeLessThan(names.indexOf("Templates"));
-  });
-
-  it("lists Secrets and Secrets reviews in Governance, beside Break-glass", () => {
-    // The chart cutover (tesserix-k8s#808/#809) redeployed `secrets-api`
-    // against Zitadel and it is verified live, so the condition that kept
-    // these two off the rail no longer holds. Asserting position, not just
-    // presence: both are credential surfaces like Break-glass, and that is
-    // the reason they sit beside it rather than anywhere else in the group.
-    const governance = platformNav
-      .filter(isNavGroup)
-      .find((group) => group.name === "Governance");
-    expect(governance).toBeDefined();
-    const names = governance!.items.map((item) => item.name);
-    expect(names).toContain("Secrets");
-    expect(names).toContain("Secrets reviews");
-    expect(names.indexOf("Secrets")).toBe(names.indexOf("Break-glass") + 1);
-    expect(names.indexOf("Secrets reviews")).toBe(names.indexOf("Secrets") + 1);
-  });
-
-  it("links Secrets and Secrets reviews rather than showing them as pending", () => {
-    // Both routes are already built and unpending in routes.ts — only the
-    // rail entry was withheld. `pending` here would render a built surface
-    // inert behind a SOON badge, the same failure the audit log's assertion
-    // above guards.
-    expect(isPending("platform.secrets")).toBe(false);
-    expect(isPending("platform.secretsReviews")).toBe(false);
+  it("has exactly the target groups, items and route ids, in order", () => {
+    const shape = platformNav.filter(isNavGroup).map((group) => [
+      group.name,
+      group.items.map((item) => [item.name, item.route]),
+    ]);
+    expect(platformNav.every(isNavGroup)).toBe(true);
+    expect(shape).toEqual([
+      ["Home", [["Dashboard", "platform.dashboard"]]],
+      ["Support", [["Tickets", "platform.tickets"]]],
+      [
+        "Sales",
+        [
+          ["Follow-ups", "platform.crm"],
+          ["Organisations", "platform.crmOrganisations"],
+          ["Templates", "platform.crmTemplates"],
+          ["Import leads", "platform.crmImport"],
+          ["Do-not-contact", "platform.crmSuppressions"],
+        ],
+      ],
+      ["Admin", [["Audit log", "platform.auditLog"]]],
+    ]);
   });
 });

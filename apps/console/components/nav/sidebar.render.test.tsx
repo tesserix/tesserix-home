@@ -27,18 +27,20 @@ describe("railFor", () => {
   it("defaults to the platform rail", () => {
     // The console's own home page is the platform dashboard. Showing a product
     // rail there was the original bug: the header said Platform, the nav said
-    // Kora.
+    // a product.
     expect(railFor("/")).toBe("platform");
     expect(railFor("/admin/dashboard")).toBe("platform");
   });
 
   it("switches to the product rail inside that product's routes", () => {
-    // CONSOLE paths, not apps/web's /admin/apps/kora — the console serves its
-    // own path shape (see consolePath in console-core).
-    expect(railFor("/kora")).toBe("kora");
-    expect(railFor("/kora/foods")).toBe("kora");
-    // A bare prefix must not match: /korax is not Kora's rail.
-    expect(railFor("/korax")).toBe("platform");
+    // CONSOLE paths, not apps/web's /admin/apps/mark8ly — the console serves
+    // its own path shape (see consolePath in console-core).
+    expect(railFor("/mark8ly")).toBe("mark8ly");
+    expect(railFor("/mark8ly/tenants")).toBe("mark8ly");
+    expect(railFor("/mark8ly/billing")).toBe("mark8ly");
+    expect(railFor("/mark8ly/billing/catalog")).toBe("mark8ly");
+    // A bare prefix must not match: /mark8lyx is not Mark8ly's rail.
+    expect(railFor("/mark8lyx")).toBe("platform");
   });
 
   it("switches to Mark8ly's rail inside its routes", () => {
@@ -70,8 +72,8 @@ describe("railPresentation", () => {
 
   it("still prefers a mapped rail's own artwork", () => {
     // Guards the guard: a fallback that fired for everything would satisfy
-    // the test above while throwing away both logos.
-    expect(railPresentation("kora", "Kora").logo).toBe("/kora-mark.png");
+    // the test above while throwing away the logo.
+    expect(railPresentation("platform", "Platform").logo).toBe("/tesserix-mark.png");
     expect(railPresentation("platform", "Platform").section).toBe("Operate");
   });
 });
@@ -81,30 +83,28 @@ describe("ConsoleSidebar", () => {
     render(<ConsoleSidebar />);
 
     expect(screen.getByText("Platform")).toBeInTheDocument();
-    expect(screen.getByText("Operate")).toBeInTheDocument();
-    expect(screen.getByText("AI")).toBeInTheDocument();
-    expect(screen.getByText("Governance")).toBeInTheDocument();
+    expect(screen.getByText("Home")).toBeInTheDocument();
+    expect(screen.getByText("Admin")).toBeInTheDocument();
     expect(screen.getByText("Dashboard")).toBeInTheDocument();
-    expect(screen.getByText("Break-glass")).toBeInTheDocument();
+    expect(screen.getByText("Audit log")).toBeInTheDocument();
   });
 
   it("does not link unbuilt surfaces anywhere — including to the old admin", () => {
     // apps/web is being retired. Linking there would make the console a shell
     // around the app it replaces, and linking in-app would 404. Pending
     // entries are therefore not anchors at all.
+    // The platform rail has no pending entry left, so the pending one is
+    // mark8ly's migration queue.
+    pathname.current = "/mark8ly";
     render(<ConsoleSidebar />);
-
-    // Dashboard is no longer pending — it is the console root, and is
-    // asserted as a real link below.
-    expect(screen.getByText("Break-glass").closest("a")).toBeNull();
+    expect(screen.getByText("Migration fast-path review").closest("a")).toBeNull();
     expect(document.querySelectorAll('a[href*="localhost:3002"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href^="http"]')).toHaveLength(0);
   });
 
   it("links Dashboard to the console root — the surface actually lives there", () => {
-    // platform.dashboard is built: the console root ("/") is the estate map
-    // plus the internal tools directory. Un-pending it without linking it
-    // would still leave no way back to the console home.
+    // platform.dashboard is built: the console root ("/") is the estate map.
+    // Un-pending it without linking it would still leave no way back to the console home.
     render(<ConsoleSidebar />);
 
     expect(screen.getByText("Dashboard").closest("a")).toHaveAttribute("href", "/");
@@ -117,39 +117,13 @@ describe("ConsoleSidebar", () => {
     const user = userEvent.setup();
     render(<ConsoleSidebar />);
 
-    expect(screen.getByText("Operate")).toBeInTheDocument();
+    expect(screen.getByText("Home")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /platform/i }));
-    await user.click(screen.getByRole("menuitem", { name: /kora/i }));
+    await user.click(screen.getByRole("menuitem", { name: /mark8ly/i }));
 
-    expect(screen.getByText("Food index")).toBeInTheDocument();
-    expect(screen.queryByText("Operate")).toBeNull();
-  });
-
-  it("links every one of Kora's built pages", () => {
-    // This used to assert that EVERY Kora surface was pending — true when
-    // Kora's IA was migrated and none of its pages were, and linking them
-    // would have been 404s the previously-inert switcher was hiding.
-    //
-    // All three entries are now built: Food index and Users first, and
-    // Overview (this task) last — the promise `pending: true` made in
-    // `routes.ts` is now kept for the whole rail, not just two of its three
-    // entries. Named individually rather than counted, so the next entry to
-    // land fails here and gets a decision rather than a silent pass.
-    pathname.current = "/kora/foods";
-    render(<ConsoleSidebar />);
-
-    const overview = screen.getByText("Overview").closest("a");
-    expect(overview).not.toBeNull();
-    expect(overview).toHaveAttribute("href", "/kora");
-
-    const foodIndex = screen.getByText("Food index").closest("a");
-    expect(foodIndex).not.toBeNull();
-    expect(foodIndex).toHaveAttribute("href", "/kora/foods");
-
-    const users = screen.getByText("Users").closest("a");
-    expect(users).not.toBeNull();
-    expect(users).toHaveAttribute("href", "/kora/users");
+    expect(screen.getByText("Tenants")).toBeInTheDocument();
+    expect(screen.queryByText("Home")).toBeNull();
   });
 
   it("collapses a group from a real button, and says so", async () => {
@@ -159,41 +133,42 @@ describe("ConsoleSidebar", () => {
     const user = userEvent.setup();
     render(<ConsoleSidebar />);
 
-    const ai = screen.getByRole("button", { name: "AI" });
-    expect(ai).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("AI usage")).toBeVisible();
+    const growth = screen.getByRole("button", { name: "Sales" });
+    expect(growth).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Follow-ups")).toBeVisible();
 
-    await user.click(ai);
+    await user.click(growth);
 
-    expect(ai).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText("AI usage")).not.toBeVisible();
+    expect(growth).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Follow-ups")).not.toBeVisible();
   });
 
   it("keeps pending entries visible-but-disabled inside an open group", () => {
     // Collapsing is not a way to hide unbuilt surfaces — that is a different
     // decision, and this is not it. An expanded group still shows every SOON
     // entry, still as a non-navigable span.
+    pathname.current = "/mark8ly";
     render(<ConsoleSidebar />);
 
-    const breakGlass = screen.getByText("Break-glass");
-    expect(breakGlass).toBeVisible();
-    expect(breakGlass.closest("a")).toBeNull();
-    expect(breakGlass.closest("[aria-disabled='true']")).not.toBeNull();
+    const queue = screen.getByText("Migration fast-path review");
+    expect(queue).toBeVisible();
+    expect(queue.closest("a")).toBeNull();
+    expect(queue.closest("[aria-disabled='true']")).not.toBeNull();
   });
 
   it("remembers a collapsed group across a remount", async () => {
     const user = userEvent.setup();
     const first = render(<ConsoleSidebar />);
-    await user.click(screen.getByRole("button", { name: "AI" }));
+    await user.click(screen.getByRole("button", { name: "Sales" }));
     first.unmount();
 
     render(<ConsoleSidebar />);
 
-    expect(screen.getByRole("button", { name: "AI" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Sales" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
-    expect(screen.getByText("AI usage")).not.toBeVisible();
+    expect(screen.getByText("Follow-ups")).not.toBeVisible();
   });
 
   it("opens the group holding the current route, whatever was stored", () => {
@@ -201,20 +176,20 @@ describe("ConsoleSidebar", () => {
     // the one landmark saying which part of the console this is.
     window.localStorage.setItem(
       COLLAPSED_GROUPS_KEY,
-      JSON.stringify(["Operate", "AI", "Governance", "Growth"]),
+      JSON.stringify(["Home", "Admin", "Sales"]),
     );
     pathname.current = "/platform/audit-log";
 
     render(<ConsoleSidebar />);
 
-    expect(screen.getByRole("button", { name: "Governance" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Admin" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
     expect(screen.getByText("Audit log")).toBeVisible();
     // Guards the guard: the other groups honour the stored preference, so the
     // assertion above is about the active group and not about ignoring storage.
-    expect(screen.getByRole("button", { name: "AI" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Sales" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
@@ -224,48 +199,10 @@ describe("ConsoleSidebar", () => {
     window.localStorage.setItem(COLLAPSED_GROUPS_KEY, "{not json");
     render(<ConsoleSidebar />);
 
-    expect(screen.getByRole("button", { name: "AI" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Sales" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
-  });
-
-  // Two rail entries rendered `aria-current="page"` at once on the reviews
-  // queue, because `/platform/secrets` is a segment-boundary prefix of
-  // `/platform/secrets/reviews`. Every row asserts the dark entry as well as
-  // the lit one: only the pairing catches an over-eager narrowing, which
-  // would put Secrets out on its own pages too.
-  describe.each([
-    { path: "/platform/secrets", lit: "Secrets", dark: "Secrets reviews" },
-    { path: "/platform/secrets/new", lit: "Secrets", dark: "Secrets reviews" },
-    {
-      path: "/platform/secrets/openbao/marketplace-api/stripe-key",
-      lit: "Secrets",
-      dark: "Secrets reviews",
-    },
-    {
-      path: "/platform/secrets/reviews",
-      lit: "Secrets reviews",
-      dark: "Secrets",
-    },
-    {
-      path: "/platform/secrets/reviews/42",
-      lit: "Secrets reviews",
-      dark: "Secrets",
-    },
-  ])("on $path", ({ path, lit, dark }) => {
-    it(`marks only ${lit} as the current page`, () => {
-      pathname.current = path;
-      render(<ConsoleSidebar />);
-
-      expect(screen.getByRole("link", { name: lit })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-      expect(
-        screen.getByRole("link", { name: dark }),
-      ).not.toHaveAttribute("aria-current");
-    });
   });
 
   it("offers every rail the registry declares, in registry order", async () => {
@@ -346,6 +283,23 @@ describe("ConsoleSidebar", () => {
     );
   });
 
+  it.each(["/mark8ly/signups", "/mark8ly/signups/sessions"])(
+    "lights Overview alone on %s, since Signups is a tab of Overview",
+    (path) => {
+      pathname.current = path;
+      render(<ConsoleSidebar />);
+
+      expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      const lit = screen
+        .getAllByRole("link")
+        .filter((a) => a.getAttribute("aria-current") === "page");
+      expect(lit).toHaveLength(1);
+    },
+  );
+
   it("draws a letter mark for a rail with no logo asset", () => {
     // `apps/console/public/` has no mark8ly artwork, so the rail falls back to
     // `mark: "M"`. Asserted because the alternative failure is silent: a
@@ -358,15 +312,13 @@ describe("ConsoleSidebar", () => {
     expect(switcher.querySelector("img")).toBeNull();
   });
 
-  it("switches to Kora's rail inside Kora routes", () => {
-    pathname.current = "/kora/foods";
+  it("switches to Mark8ly's rail inside Mark8ly routes", () => {
+    pathname.current = "/mark8ly/tenants";
     render(<ConsoleSidebar />);
 
-    expect(screen.getByText("Kora")).toBeInTheDocument();
-    expect(screen.getByText("Food index")).toBeInTheDocument();
+    expect(screen.getByText("Mark8ly")).toBeInTheDocument();
+    expect(screen.getByText("Tenants")).toBeInTheDocument();
     expect(screen.getByText("Product")).toBeInTheDocument();
-    // Kora's surfaces are not migrated either, so they leave for web too —
-    // but the rail itself is served from the shared package.
-    expect(screen.queryByText("Governance")).toBeNull();
+    expect(screen.queryByText("Admin")).toBeNull();
   });
 });

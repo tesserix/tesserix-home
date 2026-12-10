@@ -40,9 +40,9 @@ interface RouteEntry {
   web?: string;
   /**
    * Path in the mobile app. Optional for the same reason `web` is: a route
-   * that exists only in the console (`platform.tools`) has no mobile
+   * that exists only in the console (`mark8ly.signupSessions`) has no mobile
    * counterpart to record, and a placeholder path here would claim one that
-   * was never built. Every route before `platform.tools` happens to set this,
+   * was never built. Most routes happen to set this,
    * which is why it looked required — it never was one.
    */
   mobile?: string;
@@ -107,7 +107,7 @@ interface RouteEntry {
    * usually the surface the route belongs to (`crm`, `support`, `platform`);
    * where the route exists only to perform one high-blast-radius act, name the
    * verb instead, because offering a page whose only purpose the operator
-   * cannot carry out is a dead end — `platform.announcements` is `mass-send`
+   * cannot carry out is a dead end — `mark8ly.announcements` is `mass-send`
    * for exactly that reason.
    *
    * Lives here beside `pending`/`retired` because it is a property of route
@@ -165,104 +165,11 @@ interface RouteEntry {
 }
 
 // `as const satisfies Record<string, RouteEntry>` keeps the literal keys (so
-// `RouteId` is a real union, e.g. "kora.foods") while still checking every
+// `RouteId` is a real union, e.g. "mark8ly.users") while still checking every
 // entry against the RouteEntry shape. Annotating the table itself as
 // `Record<string, RouteEntry>` would widen every key to `string` and collapse
 // `RouteId` to `string`, making the exported type meaningless.
 export const ROUTES = {
-  // NOT pending: the console serves this page — a Foods/Users/Needs
-  // attention/AI resolution snapshot assembled entirely from routes that
-  // already existed (`kora.foods`, `kora.users`, `platform.inbox`, and the
-  // `/v1/kora/ai-metrics` federation). This route was already one of
-  // `koraNav`'s entries when it was pending, just linking nowhere — so
-  // un-pending it did not itself change the rail's entry count. The next
-  // route below (`kora.aiMetrics`) is the one that takes `koraNav` from 3 to
-  // 4; `estate.ts`'s Kora `entries` count is derived from `koraNav.length`,
-  // so it tracks the rail automatically either way.
-  "kora.overview": {
-    web: "/admin/apps/kora",
-    mobile: "/kora",
-    exact: true,
-    capability: "platform",
-    product: "kora",
-  },
-  // NOT pending: the console serves this page — the full surface behind the
-  // overview's three AI-resolution tiles (§B of the kora-overview part 2
-  // plan). No `web` path: apps/web never served this, `/v1/kora/ai-metrics`
-  // postdates it. `koraNav` gains a fourth entry for this route; `estate.ts`'s
-  // Kora `entries` count is derived from `koraNav.length`, so it updates with
-  // the rail rather than needing a second hand-maintained number.
-  "kora.aiMetrics": {
-    mobile: "/kora/ai-metrics",
-    capability: "platform",
-    product: "kora",
-  },
-  // NOT pending: the console serves this page. The FIRST product-rail surface
-  // the console owns — every route it served before this was on the platform
-  // rail.
-  //
-  // No `console` path: `consolePath` falls back to `mobile`, and the two agree
-  // at /kora/foods. `web` stays recorded because apps/web still serves its own
-  // version until that app is retired.
-  "kora.foods": {
-    web: "/admin/apps/kora/foods",
-    mobile: "/kora/foods",
-    capability: "platform",
-    product: "kora",
-  },
-  // RETIRED, not pending (#139). Kora's audit trail is one source in the
-  // console's estate-wide `platform.auditLog`, and there is no Kora-scoped audit
-  // page coming to the console — `pending` would promise one. `/admin/apps/kora/audit`
-  // is a redirect to /platform/audit-log?source=kora now; the `web` path stays
-  // recorded because it is the one place that says where the capability used to
-  // live, exactly as `platform.supportAnalytics` does after #133.
-  //
-  // `mobile` also stays: retirement is per-renderer, and expo-router still
-  // serves that screen standalone.
-  "kora.audit": {
-    web: "/admin/apps/kora/audit",
-    mobile: "/kora/audit",
-    retired: true,
-    capability: "platform",
-    product: "kora",
-  },
-  // RETIRED, not pending — the same call #139 made for `kora.audit`, for the
-  // same reason and with more evidence behind it. §8.5: implementing
-  // `/admin/inbox` does not earn a product rail entry, it makes the product a
-  // source in a surface that already exists.
-  //
-  // This is not a plan, it is already true on Kora's side: its `/admin/inbox`
-  // MERGES feedback with unresolved-food items into one queue (verified in
-  // tesserix/kora#474). So a Kora "Feedback" page would be a second door onto
-  // rows Kora already serves through the estate queue — and an operator would
-  // have to know which door records the answer.
-  //
-  // `pending` would promise a Kora-scoped feedback page in the console. None is
-  // coming; the estate Inbox (#356) is where these land. `web` and `mobile`
-  // stay recorded for the same reasons they do on `kora.audit`.
-  "kora.feedback": {
-    web: "/admin/apps/kora/feedback",
-    mobile: "/kora/feedback",
-    retired: true,
-    capability: "platform",
-    product: "kora",
-  },
-  // Left at the `read` default deliberately: the list is readable, and whether
-  // the surface also carries user deletion (`hard-delete`) is undecided until
-  // it is built — staff scoping is blocked on #134.
-  // NOT pending: the console serves this page. Read-only — Kora's DELETE
-  // exists but the console does not offer it, pending the verb-capability
-  // decision that mark8ly#288 (tenant purge) also waits on. See the page.
-  //
-  // Left at the `read` default deliberately, as the previous comment said:
-  // the list is readable, and whether this surface ever carries deletion
-  // (`hard-delete`) is that same open decision.
-  "kora.users": {
-    web: "/admin/apps/kora/users",
-    mobile: "/kora/users",
-    capability: "platform",
-    product: "kora",
-  },
 
   // Mark8ly's product rail — one route, the CSM migration fast-path review
   // queue. `migrationFastPath` renders mark8ly's own vocabulary: it is the
@@ -302,8 +209,7 @@ export const ROUTES = {
   // `platform` rather than a narrower verb: reviewing a fast-path request is
   // an estate-operator read plus an action on someone else's product, and
   // CAPABILITIES has no `approve`. The action itself must assert its own
-  // capability when the page is built, exactly as `platform.leadTemplates`
-  // records for test-sends.
+  // capability when the page is built.
   "mark8ly.migrationFastPath": {
     console: "/mark8ly/migration-fast-path",
     pending: true,
@@ -368,12 +274,10 @@ export const ROUTES = {
     capability: "platform",
     product: "mark8ly",
   },
-  // `mark8ly.tenants` is the product's OWN tenant records, read through
-  // mark8ly's `/admin/entities/tenants`. Deliberately a different id from
-  // `platform.tenants`, which is the estate-wide directory on the platform
-  // rail across every source. Same word, two surfaces; collapsing them would
-  // give one id two meanings, the failure `platform.crmTemplates` vs
-  // `platform.leadTemplates` already records.
+  // `mark8ly.tenants` is the tenant directory, pinned to mark8ly's tenants,
+  // served by its own static page (not the generic `[product]/[entity]` read).
+  // Capability `platform`: knowing a tenant exists is an Operate concern; only
+  // what they pay is a Revenue one.
   "mark8ly.tenants": {
     console: "/mark8ly/tenants",
     capability: "platform",
@@ -401,28 +305,14 @@ export const ROUTES = {
   // admin has. This surface reads the federated
   // `/admin/email-templates` contract, like every other product read here.
   //
-  // ══ THIS IS THE THIRD "TEMPLATES" ROUTE. HERE IS WHICH ONE IT IS ══
-  //
-  // The other two are on the PLATFORM rail and are both estate surfaces:
-  //   - `platform.leadTemplates` is the platform API's MARKETING email
-  //     registry (`GET /lead-templates`, with a `test-send`), estate-owned,
-  //     rendered by apps/mobile today.
-  //   - `platform.crmTemplates` is operator-authored CRM OUTREACH COPY with no
-  //     send path of any kind — an operator copies the rendered text and pastes
-  //     it into Instagram by hand.
-  //
-  // THIS id is neither. It is ONE PRODUCT'S transactional registry: rows in
-  // mark8ly's own tables, rendered by mark8ly's Go send path
-  // (`marketplace-api/internal/emailtemplates/loader.go`), which is a real send
-  // path that fires with no operator present. Two consequences a reader needs,
-  // and neither is true of the other two ids: a key exists here only because a
-  // Go call site renders it — which is why the surface has no "create" — and a
-  // template left in `draft` is invisible to that loader, so saving one
-  // silently reverts sending to the embedded default.
-  //
-  // Three surfaces, three ids, two rails. Collapsing any pair would give one id
-  // two meanings across renderers, the failure the twenty lines above
-  // `platform.crmTemplates` already record.
+  // Not to be confused with `platform.crmTemplates`, which is operator-authored
+  // CRM OUTREACH COPY with no send path of any kind. THIS id is ONE PRODUCT'S
+  // transactional registry: rows in mark8ly's own tables, rendered by mark8ly's
+  // Go send path (`marketplace-api/internal/emailtemplates/loader.go`), which
+  // fires with no operator present. Two consequences: a key exists here only
+  // because a Go call site renders it — which is why the surface has no
+  // "create" — and a template left in `draft` is invisible to that loader, so
+  // saving one silently reverts sending to the embedded default.
   //
   // `mark8ly.*` rather than `platform.*` for the same reason: the rows are the
   // product's, so the surface belongs on the product's rail.
@@ -441,10 +331,9 @@ export const ROUTES = {
   //
   // `platform`, matching every other `mark8ly.*` route: this is an
   // estate-operator read and write of one product's records. NOT `mass-send`,
-  // even though the surface carries a test-send — `platform.leadTemplates`
-  // records the same decision in the same words, and it applies verbatim here:
-  // authoring a template is not sending one, so the test-send ACTION must
-  // assert `mass-send` itself rather than the whole editor being gated on it.
+  // even though the surface carries a test-send: authoring a template is not
+  // sending one, so the test-send ACTION must assert `mass-send` itself rather
+  // than the whole editor being gated on it.
   //
   // NO LONGER PENDING. The id was declared ahead of the page for the security
   // reason the block above `mark8ly.overview` states — an undeclared
@@ -482,8 +371,7 @@ export const ROUTES = {
 
   // Platform rail. The console owns their identity so the rail can be built
   // from one source; none of the surfaces is built here yet.
-  // Served at the console root: the estate map plus the internal tools
-  // directory already live there, and it is the only way back to the
+  // Served at the console root: the estate map already lives there, and it is the only way back to the
   // console home once a rail link has navigated away from it.
   // `shell: true` — its CONSOLE path is `/`, the landing page every sign-in
   // arrives at. `capability` stays `platform` for the web and mobile
@@ -494,20 +382,6 @@ export const ROUTES = {
     console: "/",
     capability: "platform",
     shell: true,
-  },
-  // Managing the internal tools directory (#318 follow-up). `platform`
-  // because every write on /v1/platform/tools requires it — the two READS
-  // moved to `read` so the home page's directory renders for everyone, and
-  // this surface is the other half of that split: one place where the write
-  // affordances live, so the UI's gate and the API's cannot drift.
-  "platform.tools": { console: "/platform/tools", capability: "platform" },
-  "platform.featureFlags": {
-    console: "/platform/feature-flags",
-    capability: "platform",
-  },
-  "platform.helivantaFlags": {
-    console: "/platform/feature-flags/helivanta",
-    capability: "platform",
   },
   /**
    * The operator's own record: what they hold, and when it was last checked
@@ -529,13 +403,6 @@ export const ROUTES = {
     capability: "read",
     shell: true,
   },
-  "platform.apps": {
-    web: "/admin/apps",
-    mobile: "/platform/apps",
-    exact: true,
-    pending: true,
-    capability: "platform",
-  },
   // First surface built in the console — hence no `pending`. Served at
   // /platform/tickets there; apps/web keeps /admin/platform-tickets until it
   // is deleted.
@@ -544,104 +411,6 @@ export const ROUTES = {
     mobile: "/platform/tickets",
     capability: "support",
   },
-  // Retired on web and in the console (#133): the eight KPIs and the three
-  // breakdowns are a tab on `platform.tickets` now, and `/admin/analytics/support`
-  // is a redirect to it. Not `pending` — nothing is coming.
-  //
-  // `mobile` is corrected here from "/platform/support-analytics", which no
-  // renderer ever served: expo-router puts the screen at
-  // apps/mobile/app/platform/analytics-support.tsx, i.e.
-  // "/platform/analytics-support", and (tabs)/platform.tsx links exactly that.
-  // Recording the wrong path is the drift this package exists to prevent, and
-  // it survived because nothing consumes this id's mobile path yet.
-  "platform.supportAnalytics": {
-    web: "/admin/analytics/support",
-    mobile: "/platform/analytics-support",
-    retired: true,
-    capability: "support",
-  },
-  // A live-chat console is not a reading surface: it is opened to reply, and
-  // `respond` is documented as "reply to tickets and chats". `platform.tickets`
-  // is deliberately NOT `respond` — the queue is genuinely readable, and
-  // replying from it asserts its own capability at the action.
-  "platform.liveChat": {
-    web: "/admin/support/live-chat",
-    mobile: "/platform/live-chat",
-    pending: true,
-    capability: "respond",
-  },
-  // `mass-send` names announcements explicitly, and they are irrevocable once
-  // sent. Offering the composer to someone who cannot send is a dead end.
-  "platform.announcements": {
-    web: "/admin/platform-announcements",
-    mobile: "/platform/announcements",
-    capability: "mass-send",
-  },
-  // Cross-product identity lookup (#134): find one staff member or operator
-  // across the estate, from one box, with an audit row per use.
-  //
-  // The id is new because there was none — seventeen `platform.*` entries and
-  // not one of them named this, while `apps/web` has served `/admin/search`
-  // the whole time with no rail entry anywhere in `nav-config.ts`. That is the
-  // issue's complaint in one line: capability that exists and nobody can find.
-  // Naming it is the fix, whatever renders it later.
-  //
-  // `identityLookup`, not `identity`: "Platform · Identity" reads as identity
-  // PROVIDER configuration — Zitadel orgs, IdP settings — which is a different
-  // surface someone will eventually want. The id says what it does.
-  //
-  // `pending`, and this is not a formality. The console cannot look up staff
-  // at all today: `platform-auth` holds an OIDC *login* client (verifyIdToken,
-  // extractRoles, isInternal), which verifies whoever is signing in; there is
-  // no Zitadel Management API client anywhere in this repo, so nothing can
-  // ENUMERATE users. Verifying the person in front of you and listing people
-  // are different grants and the console holds only the first. The flag comes
-  // off when the credential and the surface exist, not before.
-  //
-  // `web` points at `apps/web`'s existing `/admin/search`, which is where the
-  // capability lives today. That is a record of where the surface currently
-  // is, NOT a link target: `pending` means renderers link nowhere, including
-  // there. `/admin/search` is scheduled for retirement, and its end-user
-  // sources — storefront customers and marketing leads, returned today with no
-  // opt-in and no audit row — are exactly what must not be carried over.
-  //
-  // CAPABILITY: left at the `read` default, deliberately.
-  //
-  // Not because lookup is trivial, but because none of the twelve
-  // capabilities describes it, and CAPABILITIES is a closed contract with
-  // Zitadel — adding a thirteenth is a role change on the `Platform Console`
-  // project, not an edit here. Of the seven risk verbs, every one names a
-  // MUTATION: respond, rotate-credentials, adjust-balance, execute-refund,
-  // mass-send, hard-delete, publish-catalog. Borrowing one to mean "may look
-  // people up" would be a lie twice over — it would hide the lookup from
-  // support operators who should have it, and it would imply the surface can
-  // do the thing the capability actually names.
-  //
-  // The tempting one is `hard-delete`, because it is the other people-shaped
-  // surface (`platform.gdprQueue`). It is wrong: erasure and lookup are not
-  // the same blast radius, and gating the estate's find-a-person box on the
-  // right to delete users would leave the people who need it most unable to
-  // see it.
-  //
-  // On "must be audited on every use": auditing is an OBLIGATION on the
-  // surface, not a capability held by an operator. This field gates
-  // DISCOVERABILITY — whether the palette and the rail offer the destination —
-  // and no capability value would cause an audit row to be written. The audit
-  // write is the surface's own job, tracked in #134 against audit-service, and
-  // deliberately not guessed at here. Read-only, offered to every internal
-  // operator, and accountable for every query is a coherent position; it is
-  // the same one a hospital takes on its own access logs.
-  //
-  // Revisit if the surface ever grows an action beyond reading, per the
-  // `capability` doc above: where a route's real capability is undecided
-  // because the surface is pending, take the default and say so.
-  "platform.identityLookup": {
-    web: "/admin/search",
-    mobile: "/platform/identity-lookup",
-    pending: true,
-    capability: "platform",
-  },
-
   // The estate's audit timeline (#139): every product's audit trail plus the
   // console's own operator log, in one surface, newest first.
   //
@@ -658,15 +427,10 @@ export const ROUTES = {
   // NOT `pending`: the console serves this page. It is the second surface built
   // here after tickets.
   //
-  // Governance, not Operate, and the placement is an argument rather than a
-  // filing decision. `platform.identityLookup` went to Operate deliberately —
-  // it is reached mid-ticket, as part of answering someone. An audit log is not
-  // reached mid-anything: it is opened to answer "who did this, and when",
-  // which is the same question the GDPR queue and break-glass exist to make
-  // answerable. It belongs beside them.
+  // Governance, not Operate: it is opened to answer "who did this, and when",
+  // not reached mid-ticket.
   //
-  // CAPABILITY: left at the `read` default, deliberately, and for the same
-  // reason as the identity lookup. Every capability above `read` names a
+  // CAPABILITY: left at the `read` default, deliberately. Every capability above `read` names a
   // mutation (respond, rotate-credentials, adjust-balance, execute-refund,
   // mass-send, hard-delete) and this surface performs none of them. The
   // temptation is to reach for one anyway on the grounds that an audit log is
@@ -679,120 +443,6 @@ export const ROUTES = {
     mobile: "/platform/audit-log",
     capability: "platform",
   },
-
-  // The secrets inventory. `platform` because reading the estate's secret
-  // NAMES and their reader state is a governance read, not a mutation — the
-  // credential verb gates writing a value, not seeing that one exists.
-  //
-  // No `web` path: apps/web never served this. Its predecessor is
-  // secret-service's own UI, a separate application being retired, which is
-  // not what this field records.
-  //
-  // NOT pending: the console serves this page, and the backend it talks to
-  // is real. The chart cutover (tesserix-k8s#808/#809) redeployed
-  // `secrets-api` against Zitadel; verified live in production, the
-  // inventory lists 602 real secrets across OpenBao and GSM and detail pages
-  // render live version history. It now has a sidebar entry in `nav.ts`,
-  // beside Break-glass — a window that used to justify leaving it unlisted
-  // (the backend was pinned pre-cutover) has closed, and there is no longer
-  // a reason to route operators through ⌘K instead of the rail.
-  "platform.secrets": { mobile: "/platform/secrets", capability: "platform" },
-
-  // The review queue for access-change proposals raised against
-  // `tesserix-k8s` — `secrets-api`'s `GET /api/reviews`.
-  //
-  // `platform`, not `rotate-credentials` — see `platform.secrets`'s comment
-  // above for what this field actually gates: DISCOVERY, not access. This
-  // `capability` only drives ⌘K palette visibility and nav filtering
-  // (`lib/search.ts`'s `routeEntries`) — this console has no per-route view
-  // enforcement on the render path (`middleware.ts` checks only session
-  // validity and `isInternal(...)`). The real read gate lives entirely in
-  // `secrets-api`: `GET /api/reviews` and `GET /api/reviews/:number` sit
-  // behind the operator's own `RequireCapability(CapPlatform)` token check
-  // (`secrets-api/internal/api/server.go`'s `authed` group), independent of
-  // whatever this field says.
-  //
-  // Given that, the reason this ID is offered under `platform` rather than
-  // `rotate-credentials` is still a two-tier design choice, just one about
-  // what gets DISCOVERED, not what gets ALLOWED: if the palette only
-  // surfaced this route to operators holding `rotate-credentials`, an
-  // operator who could see a proposal (per the real, server-side gate) but
-  // not act on it would have no way to find the queue at all. Discovery has
-  // to be at least as wide as the real gate, or the palette misleads by
-  // omission.
-  //
-  // Listed, like `platform.secrets`, now that the chart cutover
-  // (tesserix-k8s#808/#809) has redeployed `secrets-api` against Zitadel and
-  // it is verified live — the reviews queue returns a genuine empty state
-  // from GitHub, not a "not configured" error. It also carries its own
-  // rail-placement reasoning in `nav.ts` beyond just "the backend works
-  // now": an approver needs to find someone else's proposal proactively,
-  // which reaching the queue only from the secret you just changed does not
-  // offer.
-  //
-  // No `web` predecessor, matching `platform.secrets`.
-  //
-  // The detail route (`/platform/secrets/reviews/[number]`) gets no id of its
-  // own — detail routes are not registered in this console, matching
-  // `secrets/[...path]` above.
-  "platform.secretsReviews": {
-    mobile: "/platform/secrets/reviews",
-    capability: "platform",
-  },
-
-  // Creating a secret — the route the write form's create mode never had.
-  // `[...path]/page.tsx` turns a 404 into `notFound()`, so a path holding
-  // nothing has no detail page to offer a create from; this is the way in,
-  // and the inventory's header action is the way to it.
-  //
-  // `platform`, not `rotate-credentials`, and NOT because the page is
-  // harmless — the page itself gates on `platform` AND `rotate-credentials`
-  // together and refuses to draw the form without both, because secrets-api
-  // refuses the write without both. This field is DISCOVERY, and discovery
-  // has to be at least as wide as the real gate or the palette misleads by
-  // omission: an operator who can reach the surface but not complete the
-  // write should find it and read why, not fail to find it and conclude the
-  // console cannot create secrets. Same reasoning as `platform.secrets` and
-  // `platform.secretsReviews` above, where it is written out in full.
-  //
-  // NO nav entry, deliberately, and here that is a statement rather than a
-  // leftover: the rail lists SURFACES, and a create action is not one.
-  // Operators arrive from the inventory's header, which is where this
-  // console puts page actions.
-  //
-  // No `web` predecessor, matching the two secrets routes above.
-  "platform.newSecret": {
-    mobile: "/platform/secrets/new",
-    capability: "platform",
-  },
-  // The org's GitHub repositories: visibility, archive state and security
-  // signals. Console-only, like `platform.tools` — no `mobile`, because
-  // expo-router has no screen for it, and no `web`, because apps/web never had
-  // one. `platform` to read; the two writes ALSO need `repo-admin`, asserted by
-  // the action and by platform-api (`modules/repos`), not here: this field
-  // gates the page, and an operator who may not flip a repo may still read
-  // which ones carry critical alerts.
-  "platform.repos": { console: "/platform/repos", capability: "platform" },
-
-  // Everything waiting on a human, across every product implementing §3.2,
-  // from platform-api's inbox module (#352).
-  //
-  // On the PLATFORM rail, not any product's, and §8.5 is explicit about why:
-  // implementing /admin/inbox does not earn a product a rail entry, it makes
-  // that product a source in a surface that already exists. This is that
-  // surface — the same call #139 made for the audit trail, and the reason
-  // `kora.feedback` above is `retired` rather than `pending`.
-  //
-  // `platform`, not a verb capability. Reading a queue changes nothing:
-  // §8.3's action execution exists on no product yet, and when it does it will
-  // be its own route with its own decision — the authority to see that work is
-  // waiting is not the authority to do it.
-  //
-  // No `web` predecessor. apps/web never had an estate-wide queue; each
-  // product's items were only ever visible on that product's own pages, which
-  // is the fragmentation this surface exists to end.
-  "platform.inbox": { mobile: "/platform/inbox", capability: "platform" },
-
   // §8.2's two reads — recurring plans and expiring trials — from
   // platform-api's billing module (#358).
   //
@@ -813,14 +463,18 @@ export const ROUTES = {
   //
   // No `web` predecessor. apps/web never had an estate billing surface — each
   // product's subscriptions were only ever visible inside that product.
-  "platform.billing": { mobile: "/platform/billing", capability: "billing" },
+  "mark8ly.billing": {
+    console: "/mark8ly/billing",
+    capability: "billing",
+    product: "mark8ly",
+  },
 
   // The plan catalog's read-only console surface, from
   // tesserix-home#326/#380/#385/#386 — 42 lookup keys, 78 amounts, 3 plans,
   // published per Stripe mode, plus the nightly parity check that gates
   // #327's Stripe write-key revocation.
   //
-  // A CHILD of `platform.billing`, not a sibling on the rail — same reasoning
+  // A CHILD of `mark8ly.billing`, not a sibling on the rail — same reasoning
   // `platform.crmImport` recorded for `platform.crm`: this is a second door
   // onto data the Billing page already introduces, reached from a link on
   // that page rather than from its own rail entry. NOT added to `nav.ts` for
@@ -835,33 +489,11 @@ export const ROUTES = {
   // console-native, versioned in tesserix-home's own Postgres since #380.
   //
   // NOT `pending`: this id's page is what this task builds.
-  "platform.billingCatalog": {
-    mobile: "/platform/billing/catalog",
+  "mark8ly.billingCatalog": {
+    console: "/mark8ly/billing/catalog",
     capability: "billing",
+    product: "mark8ly",
   },
-
-  // Every product's tenants in one shape, from platform-api's tenants module
-  // (#342), which federates §3.4's /admin/entities/tenants.
-  //
-  // No `web` predecessor is recorded, and that is not an omission. apps/web's
-  // /admin/tenants is a DIFFERENT surface — it reads and WRITES mark8ly's
-  // tenants table directly over the cross-database grant (#210), which is the
-  // thing this replaces rather than the thing it succeeds. Recording it as a
-  // predecessor would suggest the two are the same page under two transports,
-  // and would make "fall back to web" look like a rollback rather than a
-  // return to the write path being removed.
-  //
-  // `platform`, not `billing`: knowing a tenant exists is an Operate concern.
-  // Only what they pay is a Revenue one.
-  "platform.questionnaires": {
-    console: "/platform/questionnaires",
-    capability: "platform",
-  },
-  "platform.provisioning": {
-    console: "/platform/provisioning",
-    capability: "platform",
-  },
-  "platform.tenants": { mobile: "/platform/tenants", capability: "platform" },
 
   // Where signups stall, read from the product that owns the funnel (#404).
   //
@@ -876,20 +508,21 @@ export const ROUTES = {
   // presupposes mark8ly's migration model and could not share a table with
   // another product's rows.
   //
-  // Console-only, like `platform.tools`: apps/web's mark8ly rail has tenant
+  // Console-only: apps/web's mark8ly rail has tenant
   // and onboarding surfaces but no estate funnel, and mobile never served
   // one. There is no predecessor to record and nothing being retired.
   //
   // NOT `pending`: the console serves this page. `platform`, not `billing`,
   // matching the gate platform-api puts on the route — a funnel that ends in
   // a paid conversion is still an operational question, not a revenue surface.
-  "platform.onboarding": {
-    console: "/platform/onboarding",
+  "mark8ly.signups": {
+    console: "/mark8ly/signups",
     capability: "platform",
+    product: "mark8ly",
   },
 
   // The rows behind the funnel's counts (#448). A SEPARATE route rather than a
-  // section of `platform.onboarding`, and the split is by question: the funnel
+  // section of `mark8ly.signups`, and the split is by question: the funnel
   // answers "where do merchants stall", this answers "which merchant do I
   // call". Different audiences, and different working shapes — one is a
   // glance, the other is a queue with filters and paging.
@@ -903,116 +536,33 @@ export const ROUTES = {
   // that is reached only from another page. A rail item would advertise the
   // list as a peer of the funnel, when it is the funnel's detail — and would
   // put the estate's one PII queue one click from every operator's landing
-  // page. `platform.onboarding` is not `exact`, so this path still highlights
-  // the Onboarding rail entry while an operator is here.
+  // page. It is reached from the Signups tab.
   //
   // Same capability as the funnel: platform-api gates both routes on
   // `platform`. That the rows carry PII is not a second capability — the
   // console has no verb capability for reading it, and inventing one here
   // would gate a surface on something no operator holds.
-  "platform.onboardingSessions": {
-    console: "/platform/onboarding/sessions",
+  "mark8ly.signupSessions": {
+    console: "/mark8ly/signups/sessions",
     capability: "platform",
+    product: "mark8ly",
   },
 
-  // The AI path's spend, token usage and guardrail activity, sourced from the
-  // agentgateway data plane rather than from any one product. No `web`: apps/web
-  // never had this surface — the gateway postdates it.
-  //
-  // Capability `platform` rather than something narrower: this is a read-only
-  // ledger view, and the operators who answer "why did Kora's bill move" are the
-  // same ones who read the audit log.
-  "platform.aiUsage": { mobile: "/platform/ai-usage", capability: "platform" },
+  // `mass-send` names announcements explicitly, and they are irrevocable once
+  // sent. Offering the composer to someone who cannot send is a dead end.
+  "mark8ly.announcements": {
+    web: "/admin/platform-announcements",
+    mobile: "/platform/announcements",
+    console: "/mark8ly/announcements",
+    capability: "mass-send",
+    product: "mark8ly",
+  },
 
-  "platform.uptime": {
-    web: "/admin/uptime",
-    mobile: "/platform/uptime",
-    pending: true,
-    capability: "platform",
-  },
-  // The estate health page. NOT `pending`: the console serves this surface at
-  // /platform/health. It is reached from the header health indicator rather
-  // than from the rail — the rail's Health group was deleted as dead
-  // placeholders (see nav.ts) — and the `web` path stays recorded because
-  // apps/web still serves its own.
-  "platform.serviceHealth": {
-    web: "/admin/health",
-    mobile: "/platform/health",
-    console: "/platform/health",
-    capability: "platform",
-  },
-  "platform.observability": {
-    web: "/admin/observability",
-    mobile: "/platform/observability",
-    pending: true,
-    capability: "platform",
-  },
-  "platform.databases": {
-    web: "/admin/databases",
-    mobile: "/platform/databases",
-    pending: true,
-    capability: "platform",
-  },
   // Left at `read`: none of CAPABILITIES covers DNS mutation, and inventing a
   // mapping onto one that nearly fits would be worse than the default.
   "platform.customDomains": {
     web: "/admin/custom-domains",
     mobile: "/platform/custom-domains",
-    pending: true,
-    capability: "platform",
-  },
-  // Left at `read`: the outbox is a log. Whether it also offers a re-send
-  // (which would be `mass-send`) is undecided until the surface is built.
-  //
-  // NOT `pending`: the console serves this page at /platform/outbox, reading
-  // the platform API's federated `GET /v1/outbox` (task 3 of the v1 outbox
-  // federation plan). `pending` meant "the console has not kept this
-  // promise" — it now has.
-  "platform.outbox": {
-    web: "/admin/outbox",
-    mobile: "/platform/outbox",
-    console: "/platform/outbox",
-    capability: "platform",
-  },
-  "platform.notificationLog": {
-    web: "/admin/notifications/log",
-    mobile: "/platform/notifications",
-    pending: true,
-    capability: "platform",
-  },
-  // Left at `read`, though `mass-send` names "template test-sends": authoring a
-  // template is not sending one, and the test-send action must assert
-  // `mass-send` itself rather than the whole page being gated on it.
-  "platform.leadTemplates": {
-    web: "/admin/notifications/lead-templates",
-    mobile: "/platform/lead-templates",
-    pending: true,
-    capability: "crm",
-  },
-  // The erasure queue exists to execute irreversible deletions — `hard-delete`
-  // names leads, users and tenant archival.
-  "platform.gdprQueue": {
-    web: "/admin/erasure-requests",
-    mobile: "/platform/gdpr",
-    pending: true,
-    capability: "hard-delete",
-  },
-  // The unambiguous one: `rotate-credentials` names break-glass rotation
-  // outright, and this is the highest-blast-radius surface in the estate.
-  "platform.breakGlass": {
-    web: "/admin/break-glass",
-    mobile: "/platform/break-glass",
-    pending: true,
-    capability: "rotate-credentials",
-  },
-  // Left at `read` despite `rotate-credentials` naming "Stripe settings":
-  // platform settings is a container whose contents are not yet decided, and
-  // gating the whole page on credential rotation would hide benign settings
-  // from every operator who cannot rotate keys. Gate the Stripe section, not
-  // the route, once the surface exists.
-  "platform.settings": {
-    web: "/admin/settings",
-    mobile: "/platform/settings",
     pending: true,
     capability: "platform",
   },
@@ -1056,23 +606,8 @@ export const ROUTES = {
   // lead in the composer, and archives. No `web` — nothing like it existed in
   // apps/web.
   //
-  // ══ NOT `platform.leadTemplates`, AND THE NAMES ARE CLOSE ENOUGH TO MATTER ══
-  //
-  // `platform.leadTemplates` (above) is a DIFFERENT SURFACE that already
-  // exists. It is the versioned MARKETING EMAIL registry the platform API
-  // serves at `GET /lead-templates` — `htmlBody`/`textBody`/`version`/`status`,
-  // plus a `POST /lead-templates/:key/test-send`, which is why its comment
-  // names `mass-send`. `apps/mobile/app/platform/lead-templates.tsx` renders it
-  // today.
-  //
-  // THIS id is CRM outreach copy: operator-authored, `crm_*`-scoped, and with
-  // NO send path of any kind — an operator copies the rendered text and pastes
-  // it into Instagram by hand. Reusing the other id would give one route id two
-  // meanings across two renderers, and each renderer would have to guess which
-  // it had been handed. Two surfaces, two ids.
-  //
-  // `mass-send` is therefore not asserted here and must not be added: nothing
-  // on this surface sends. `crm`, like every other CRM route.
+  // `mass-send` is not asserted here and must not be added: nothing on this
+  // surface sends. `crm`, like every other CRM route.
   //
   // NOT `pending`: this plan's Task 4 builds the surface this id points at.
   "platform.crmTemplates": {
@@ -1237,7 +772,7 @@ export function isRouteActive(
   const target = resolveTarget(id, prefix);
   // `web` and `mobile` are both optional (see RouteEntry), so a route can
   // have no path at all for a given renderer — a console-only surface like
-  // `platform.tools` has no `mobile`, and a console-native one has no `web`.
+  // `mark8ly.signupSessions` has no `mobile`, and a console-native one has no `web`.
   // Without this guard, `target` is `undefined` and the checks below fall
   // through to comparing against the literal string "undefined/" rather than
   // reporting "not active", which is the honest answer when there is no path
@@ -1248,9 +783,9 @@ export function isRouteActive(
   if (entry.exact)
     return currentPath === target || currentPath === `${target}/`;
   // Match on segment boundaries, not bare string prefix: `startsWith(target)`
-  // would also mark "/admin/apps/kora/foodsXYZ" active for "kora.foods",
+  // would also mark "/admin/apps/mark8ly/usersXYZ" active for "mark8ly.users",
   // since it merely shares a string prefix with the real nested route
-  // "/admin/apps/kora/foods/...".
+  // "/admin/apps/mark8ly/users/...".
   return currentPath === target || currentPath.startsWith(`${target}/`);
 }
 
@@ -1261,25 +796,20 @@ export function isRouteActive(
  * Why this exists: `isRouteActive` matches on segment boundaries, so a route
  * whose target is a prefix of a sibling's is active on the sibling's pages
  * too. With both in one rail, two entries render as the current page at once
- * — `platform.secrets` (`/platform/secrets`) and `platform.secretsReviews`
- * (`/platform/secrets/reviews`) did exactly that on the reviews queue.
+ * — `platform.crm` (`/platform/crm`) and `platform.crmImport`
+ * (`/platform/crm/import`) do exactly that.
  *
- * WHY NOT `exact: true` on the parent, which fixes that one pair in a line:
- * `exact` would ALSO stop the parent highlighting on the pages that really
- * are its own — `/platform/secrets/new` and a secret's detail page
- * `/platform/secrets/<ns>/<app>/<name>` — where the rail should stay lit
- * because there is no other entry those pages belong to. `exact` is for a
- * product root whose children are owned by OTHER rail entries
- * (`kora.overview`); it is not a way to say "prefer my sibling", which is the
- * actual rule here. Hence a narrowing that asks what else is in the rail,
- * rather than a flag on the route.
+ * WHY NOT `exact: true` on the parent: it would also stop the parent
+ * highlighting on pages that really are its own. `exact` is for a product
+ * root whose children are owned by OTHER rail entries (`mark8ly.overview`);
+ * it is not a way to say "prefer my sibling", which is the actual rule here.
  *
  * This narrows `isRouteActive`, it does not replace it: `exact` still applies
  * first, inside the delegated call.
  *
  * `candidates` is caller-supplied rather than read from `ROUTES`, because the
  * rule is about what a RAIL renders side by side. A route nested under
- * another that is not in the same rail (`platform.onboardingSessions`, which
+ * another that is not in the same rail (`mark8ly.signupSessions`, which
  * is reached only from the funnel page) must not suppress the entry the
  * operator can actually see.
  */

@@ -44,16 +44,13 @@ import { formatCreated } from "@/components/kit/entity-format";
  *
  * A client component because `FilterBar` takes callbacks a server component
  * cannot supply. The page stays a server component so the read happens on the
- * server and the search stays server-side — the same split Kora's two index
- * surfaces make.
+ * server and the search stays server-side — the usual server/client split.
  *
  * `formatCreated` is imported from `components/kit` rather than copied: every
  * §3.4 index renders the same §4.3 timestamp from the same endpoint, and a
  * second copy is a second place for the "render an unparseable date verbatim"
  * rule to drift out of. It is a five-line pure module of its own — this page
- * deliberately does not reach into Kora's food index for it, which would put
- * `FoodIndex` in this surface's client graph and leave dropping it to
- * tree-shaking.
+ * does not copy it.
  *
  * # No per-product or per-type columns
  *

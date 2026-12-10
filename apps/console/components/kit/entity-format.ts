@@ -2,13 +2,10 @@
  * Rendering a §3.4 entity record's fields.
  *
  * One rule so far, and it is the one worth having in a single place: how an
- * unparseable timestamp is shown. It lived in `kora/foods/food-index.tsx`
- * while Kora's two index pages were its only callers; it moved here unchanged
- * when the generic `[product]/[entity]` index became a third, so that page's
- * client bundle references a five-line module rather than Kora's whole food
- * index.
+ * unparseable timestamp is shown. The generic
+ * `[product]/[entity]` index's client bundle references this five-line module.
  *
- * Deliberately NOT `platform/tenants/tenant-directory.tsx`'s `formatCreated`,
+ * Deliberately NOT `mark8ly/tenants/tenant-directory.tsx`'s `formatCreated`,
  * which shares the name and does something different — it renders "04 Mar
  * 2026" for the estate tenant directory. Two surfaces, two formats; merging
  * them would change one of them.

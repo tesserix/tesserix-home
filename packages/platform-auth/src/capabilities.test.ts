@@ -195,7 +195,7 @@ describe("the surface/verb split (#261)", () => {
   it("keeps `support` and `respond` separate", () => {
     // Collapsing them would make "can see the ticket queue" and "can answer a
     // merchant" the same permission. routes.ts already relies on the split:
-    // platform.tickets carries no `respond`, platform.liveChat does.
+    // platform.tickets carries no `respond`; replying is a verb asserted at the action.
     expect(SURFACE_CAPABILITIES).toContain("support");
     expect(RISK_CAPABILITIES).toContain("respond");
   });

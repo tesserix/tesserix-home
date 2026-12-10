@@ -24,15 +24,6 @@ const PROPS: ConsoleHeaderProps = {
   email: "mahesh.sangawar@tesserix.app",
   capabilities: ["read", "crm", "support", "platform"],
   showCapabilities: true,
-  tools: [],
-  health: {
-    state: "healthy",
-    stale: false,
-    checkedAt: "2026-08-23T12:00:00Z",
-    reason: null,
-    workloads: { total: 8, ready: 8 },
-    databases: { total: 1, ready: 1 },
-  },
 };
 
 function renderHeader(overrides: Partial<ConsoleHeaderProps> = {}) {
@@ -95,33 +86,9 @@ describe("ConsoleHeader", () => {
     expect(operatorPanel.className).not.toContain("bottom-full");
   });
 
-  it("renders the health indicator", () => {
-    // Threaded from the layout. If this stops rendering, every operator loses
-    // the signal silently — nothing else on the page would look different.
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 501 })));
-    renderHeader({
-      health: {
-        state: "degraded",
-        stale: false,
-        checkedAt: null,
-        reason: null,
-        workloads: { total: 1, ready: 0 },
-        databases: { total: 1, ready: 1 },
-      },
-    });
-    expect(screen.getByRole("status")).toHaveTextContent(/degraded/i);
-  });
-
-  it("places the health indicator after the search control, not before it", () => {
-    // A test that only checked both exist would pass whether the indicator
-    // sits to the left or right of Search and prove nothing about the move.
-    // DOCUMENT_POSITION_FOLLOWING pins the actual DOM order.
+  it("renders no health indicator", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 501 })));
     renderHeader();
-    const search = screen.getByRole("button", { name: /search/i });
-    const health = screen.getByRole("status");
-    expect(
-      search.compareDocumentPosition(health) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

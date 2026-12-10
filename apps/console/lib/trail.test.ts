@@ -27,7 +27,11 @@ describe("ancestorTrail", () => {
   it("omits an ancestor that is not a built route", () => {
     // A crumb pointing at a pending surface would 404. Better absent than
     // broken — the same rule the palette applies to its results.
-    expect(ancestorTrail("/platform/break-glass/some-id")).toEqual([]);
+    // The mark8ly overview above it is built and stays; the pending queue
+    // itself must not get a crumb.
+    expect(
+      ancestorTrail("/mark8ly/migration-fast-path/some-id").map((crumb) => crumb.href),
+    ).toEqual(["/mark8ly"]);
   });
 
   it("returns nothing for a path that matches no known route", () => {

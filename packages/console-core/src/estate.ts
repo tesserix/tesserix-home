@@ -151,9 +151,9 @@ export const ESTATE: readonly EstateProduct[] = [
   {
     name: "Platform",
     context: "platform",
-    entries: 17,
+    entries: 4,
     migrated: false,
-    summary: "Estate-wide operations: tickets, health, domains, governance.",
+    summary: "Estate-wide operations: dashboard, tickets, sales/CRM and the audit log.",
   },
   {
     name: "Mark8ly",
@@ -223,6 +223,9 @@ export const ESTATE: readonly EstateProduct[] = [
     // that is a separate change to apps/console — out of scope here, and
     // named so the next reader finds a known wart rather than a fresh bug.
     //
+    // WHAT CHANGED LAST. Billing joined the rail (6 to 7) when it moved from the
+    // platform rail, pinned to mark8ly. Checked against the rail as before.
+    //
     // WHAT CHANGED FOURTH (tesserix-home#588). The rail grew from 4 to 5 —
     // Email templates, mark8ly's transactional email copy. The literal follows
     // the rail again, which is the mechanism working: the number is CHECKED
@@ -231,7 +234,7 @@ export const ESTATE: readonly EstateProduct[] = [
     // It counts a PENDING entry, exactly as the 1 before #137 did: `entries`
     // is the size of the rail the console renders, and a SOON badge is a row
     // on it. Everything the collision note above says still holds, one higher.
-    entries: 5,
+    entries: 7,
     migrated: false,
     // Counted from `mark8lyNav`, not from apps/web's eight — see
     // `entriesFrom`'s own doc for why this had to become explicit rather than
@@ -302,21 +305,10 @@ export const ESTATE: readonly EstateProduct[] = [
   {
     name: "Kora",
     context: "kora",
-    // 4, up from 3, down from 5 before that. The two retirements are the
-    // same rule applied twice: #139 retired the audit trail into the
-    // estate-wide audit log, and Kora's feedback is now one half of what its
-    // own `/admin/inbox` already merges, so it belongs in the estate Inbox
-    // (§8.5, tesserix/kora#474). Neither capability LEFT the console — both
-    // moved to a platform surface, which is not counted in any product's
-    // rail.
-    //
-    // The rise back to 4 is Kora's own: `kora.aiMetrics` is a real fourth
-    // page, the full surface behind the overview's AI-resolution tiles.
-    // Checked against koraNav.length in estate.test.ts, so this literal
-    // tracks the rail rather than needing to be remembered by hand.
-    entries: 4,
-    migrated: true,
-    summary: "Food index, users and AI metrics; its audit trail and feedback are in the estate-wide audit log and inbox.",
+    // Zero: Kora is switched off and its rail was removed from the console.
+    entries: 0,
+    migrated: false,
+    summary: "Switched off; not in the console.",
   },
   {
     name: "HMS",

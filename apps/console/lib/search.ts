@@ -6,22 +6,20 @@ import {
   railNav,
   ROUTE_IDS,
   type RouteId,
-  toolUrl,
   routeCapability,
 } from "@tesserix/console-core";
 import type { Capability } from "@tesserix/platform-auth";
-import type { DirectoryTool } from "@/lib/tools-directory";
 
 /**
  * The command palette's search domain.
  *
- * One `SearchEntry` shape covers three unrelated sources — the route table,
- * the internal tools directory and server-matched ticket rows — so the
+ * One `SearchEntry` shape covers two unrelated sources — the route table
+ * and server-matched ticket rows — so the
  * palette (Task 2/3) can render and filter a single flat list instead of
  * branching on source everywhere it touches an item.
  */
 
-export type SearchKind = "route" | "tool" | "ticket";
+export type SearchKind = "route" | "ticket";
 
 export interface SearchEntry {
   readonly id: string;
@@ -138,9 +136,7 @@ const RAILED_ROUTES: ReadonlySet<string> = new Set(
  * and a disabled palette row says the same thing in the same words. A pending
  * route with NO rail entry is different — nothing advertises it anywhere, so a
  * greyed, unclickable row with no explanation says LESS than the deleted rail
- * group did. Uptime, Observability, Databases and Custom domains are exactly
- * those four; `/platform/health` now names three of them in prose, as things
- * nothing measures yet, which is more than the palette row ever said.
+ * group did. Custom domains is the one such route.
  *
  * A rule, not a hardcoded id list: the next surface whose rail entry is
  * deleted, or added, is handled without editing this file.
@@ -164,50 +160,6 @@ export function routeEntries(): SearchEntry[] {
       capability: routeCapability(id),
     };
   });
-}
-
-function toolKeywords(tool: DirectoryTool): readonly string[] {
-  return [tool.name, tool.subdomain, tool.groupKey];
-}
-
-function toolHint(tool: DirectoryTool): string {
-  return tool.note ? `${tool.purpose} ${tool.note}` : tool.purpose;
-}
-
-/**
- * Every internal tool as a search entry, linking out to `baseDomain`.
- *
- * Always external and always enabled: these are plain links to hosts the
- * console does not own, so there is no "pending" state to represent.
- *
- * `read` here is deliberate, not the oversight the routes carried. These are
- * outbound links to Grafana, Zitadel and the like; the console grants nothing
- * by naming them, and each tool enforces its own authorization on arrival.
- * Hiding a link the operator may well be able to open would be a worse guess
- * than showing it.
- *
- * The rows are a PARAMETER rather than an import, and that is structural
- * rather than stylistic: this module is imported by command-palette.tsx,
- * which is `"use client"`. Importing lib/tools-directory here would pull a
- * `server-only` module into the browser bundle — the #299 failure — so the
- * directory is fetched in the console layout and travels down as a prop,
- * the same path toolsBaseDomain already takes.
- */
-export function toolEntries(
-  baseDomain: string,
-  tools: readonly DirectoryTool[],
-): SearchEntry[] {
-  return tools.map((tool) => ({
-    id: `tool:${tool.subdomain}`,
-    kind: "tool",
-    label: tool.name,
-    hint: toolHint(tool),
-    href: toolUrl(tool, baseDomain),
-    external: true,
-    disabled: false,
-    keywords: toolKeywords(tool),
-    capability: "read", // deliberate — see the doc comment above
-  }));
 }
 
 /**

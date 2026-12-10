@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ROUTE_IDS } from "@tesserix/console-core";
-import type { DirectoryTool } from "@/lib/tools-directory";
 import {
   MIN_TICKET_QUERY,
   routeEntries,
   ticketEntry,
-  toolEntries,
   visibleTo,
   type SearchEntry,
 } from "./search";
@@ -39,13 +37,13 @@ describe("routeEntries", () => {
     // the split to a render-time-only helper in command-palette.tsx. That
     // meant `value` (built from the unsplit label) never matched what an
     // operator reads on screen and types back in.
-    const breakGlass = routeEntries().find((e) => e.id === "route:platform.breakGlass");
-    expect(breakGlass?.label).toBe("Platform · Break Glass");
+    const auditLog = routeEntries().find((e) => e.id === "route:platform.auditLog");
+    expect(auditLog?.label).toBe("Platform · Audit Log");
   });
 
   it("keeps the raw dotted route id in keywords alongside the split label", () => {
-    const breakGlass = routeEntries().find((e) => e.id === "route:platform.breakGlass");
-    expect(breakGlass?.keywords).toContain("platform.breakGlass");
+    const auditLog = routeEntries().find((e) => e.id === "route:platform.auditLog");
+    expect(auditLog?.keywords).toContain("platform.auditLog");
   });
 
   it("carries each route's declared capability rather than a constant", () => {
@@ -53,43 +51,27 @@ describe("routeEntries", () => {
     // ticket every internal operator holds, so `visibleTo` filtered against a
     // constant and could only hide everything or nothing.
     const entries = routeEntries();
-    const breakGlass = entries.find((e) => e.id === "route:platform.breakGlass");
+    const auditLog = entries.find((e) => e.id === "route:platform.auditLog");
     const dashboard = entries.find((e) => e.id === "route:platform.dashboard");
-    expect(breakGlass?.capability).toBe("rotate-credentials");
+    expect(auditLog?.capability).toBe("platform");
     // `platform`, not `read`. Under #261 an ordinary route carries its SURFACE;
     // if this ever reads `read` again the constant-filter bug is back, because
     // `read` is the ticket every operator holds.
     expect(dashboard?.capability).toBe("platform");
   });
 
-  it("surfaces the identity lookup but refuses to navigate to it", () => {
-    // #134. Every ROUTE_ID becomes a palette entry automatically, so adding
-    // the route id put this in the command palette without anyone choosing to
-    // — which is right (an operator searching "identity" deserves "not yet"
-    // rather than "not found") but only if it lands DISABLED. There is no
-    // lookup surface in the console, and no way to build one until the console
-    // holds a Zitadel Management API credential.
-    const lookup = routeEntries().find(
-      (e) => e.id === "route:platform.identityLookup",
-    );
-    expect(lookup).toBeDefined();
-    expect(lookup?.disabled).toBe(true);
-    expect(lookup?.external).toBe(false);
-    // Never the /admin path: `pending` or not, the palette must not hand an
-    // operator a link into the app being retired.
-    expect(lookup?.href).not.toMatch(/^\/admin\//);
-  });
-
-  it("labels the identity lookup in words an operator would type", () => {
-    // `routeLabel` splits the camelCase segment, so the id reads as prose.
-    // "Platform · Identity" would have been ambiguous with IdP configuration;
-    // this is why the route id is `identityLookup` and not `identity`.
-    const lookup = routeEntries().find(
-      (e) => e.id === "route:platform.identityLookup",
-    );
-    expect(lookup?.label).toBe("Platform · Identity Lookup");
-    expect(lookup?.keywords).toContain("platform.identityLookup");
-  });
+  it.each(["identity", "break", "inbox"])(
+    "returns no route for a search of %s",
+    (term) => {
+      // Surfaces cut from the console must not linger as palette entries.
+      // The mark8ly migration queue is the only inbox-flavoured route left and
+      // its label does not say "inbox".
+      const hits = routeEntries().filter((e) =>
+        [e.label, ...e.keywords].some((text) => text.toLowerCase().includes(term)),
+      );
+      expect(hits.map((e) => e.id)).toEqual([]);
+    },
+  );
 
   it("still emits at most one entry per route id", () => {
     // The capability field must not add or duplicate palette entries. The
@@ -102,29 +84,25 @@ describe("routeEntries", () => {
   });
 
   it("finds the plan catalog even though no rail links to it", () => {
-    // `platform.billingCatalog` is deliberately NOT added to `nav.ts` — it is
+    // `mark8ly.billingCatalog` is deliberately NOT added to `nav.ts` — it is
     // reached from a link on the Billing page, the same way `platform.crmImport`
     // is reached from the CRM queue. `offeredInPalette` only hides a PENDING
     // route with no rail entry (see the test above); this route is not
     // pending, so it must still surface here even without one.
-    const entry = routeEntries().find((e) => e.id === "route:platform.billingCatalog");
+    const entry = routeEntries().find((e) => e.id === "route:mark8ly.billingCatalog");
     expect(entry).toBeDefined();
     expect(entry?.disabled).toBe(false);
     expect(entry?.capability).toBe("billing");
-    expect(entry?.href).toBe("/platform/billing/catalog");
+    expect(entry?.href).toBe("/mark8ly/billing/catalog");
   });
 
   it("drops a pending route no rail advertises any more", () => {
-    // The rail's Health group (Uptime, Service health, Observability,
-    // Databases, Custom domains) was deleted as unbuilt placeholders. These
-    // four are still pending and now have no rail entry, so a greyed,
-    // unclickable palette row with no explanation says LESS than the rail
-    // did. `/platform/health` names three of them in prose instead.
+    // The rail's Health group (Uptime, Custom domains, ...) was deleted as
+    // unbuilt placeholders. These are still pending and have no rail entry, so
+    // a greyed, unclickable palette row with no explanation says LESS than the
+    // rail did.
     const ids = routeEntries().map((e) => e.id);
     for (const id of [
-      "platform.uptime",
-      "platform.observability",
-      "platform.databases",
       "platform.customDomains",
     ]) {
       expect(ids).not.toContain(`route:${id}`);
@@ -132,35 +110,13 @@ describe("routeEntries", () => {
   });
 
   it("keeps a pending route that a rail still advertises", () => {
-    // The rule is "pending AND unadvertised", not "pending". `platform.liveChat`
-    // is pending and sits in Operate — the rail promises it, so the palette may
-    // say the same thing.
-    //
-    // `kora.foods`, then `kora.users`, then `kora.overview` were the examples
-    // here in turn, until each was built — see "offers Kora's built pages"
-    // below. `platform.liveChat` is the durable one left: no console-native
-    // live chat surface is planned.
+    // The rule is "pending AND unadvertised", not "pending".
+    // `mark8ly.migrationFastPath` is pending and sits on mark8ly's rail — the
+    // rail promises it, so the palette may say the same thing.
     const ids = routeEntries().map((e) => e.id);
-    expect(ids).toContain("route:platform.liveChat");
+    expect(ids).toContain("route:mark8ly.migrationFastPath");
     // and it is still marked disabled rather than linked
-    expect(routeEntries().find((e) => e.id === "route:platform.liveChat")?.disabled).toBe(true);
-  });
-
-  it("offers Kora's built pages as real destinations", () => {
-    // The console's product-rail pages, and now Overview and AI metrics too —
-    // the whole of koraNav is built. The palette must link these rather than
-    // showing them disabled — the disabled state means "not here", and they
-    // are here now.
-    for (const id of [
-      "route:kora.overview",
-      "route:kora.foods",
-      "route:kora.users",
-      "route:kora.aiMetrics",
-    ]) {
-      const entry = routeEntries().find((e) => e.id === id);
-      expect(entry, `${id} missing from the palette`).toBeDefined();
-      expect(entry?.disabled, `${id} should be linkable`).toBeFalsy();
-    }
+    expect(routeEntries().find((e) => e.id === "route:mark8ly.migrationFastPath")?.disabled).toBe(true);
   });
 
   it("keeps Mark8ly's pending queue, now that a rail advertises it", () => {
@@ -187,20 +143,13 @@ describe("routeEntries", () => {
       expect(entry?.disabled, `${id} should be linkable`).toBeFalsy();
     }
   });
-
-  it("keeps the estate health page, which is built and has no rail entry", () => {
-    // Not pending, so the "unadvertised" half of the rule never applies. This
-    // is the one surface reached only from the header indicator, and the
-    // palette is the other way to find it.
-    expect(routeEntries().map((e) => e.id)).toContain("route:platform.serviceHealth");
-  });
 });
 
 describe("routeEntries under capability enforcement", () => {
   it("hides a route whose capability the operator does not hold", () => {
-    // A support operator: holds the surface, not the destructive verb.
+    // A support operator: holds the support surface, not `platform`.
     const support = visibleTo(routeEntries(), ["read", "support"], true);
-    expect(support.some((e) => e.id === "route:platform.breakGlass")).toBe(false);
+    expect(support.some((e) => e.id === "route:platform.auditLog")).toBe(false);
     // and their own surface is still there — this is not "hide everything"
     expect(support.some((e) => e.id === "route:platform.tickets")).toBe(true);
   });
@@ -229,50 +178,8 @@ describe("routeEntries under capability enforcement", () => {
   });
 
   it("shows it to an operator who holds that capability", () => {
-    const rotator = visibleTo(routeEntries(), ["read", "platform", "rotate-credentials"], true);
-    expect(rotator.some((e) => e.id === "route:platform.breakGlass")).toBe(true);
-  });
-});
-
-describe("toolEntries", () => {
-  const rows: DirectoryTool[] = [
-    { id: "1", name: "Zitadel", subdomain: "auth", purpose: "Identity platform.", note: null, groupKey: "identity", sortOrder: 10 },
-    { id: "2", name: "Kargo", subdomain: "kargo", purpose: "Promotes images.", note: null, groupKey: "delivery", sortOrder: 10 },
-  ];
-
-  it("builds an entry per supplied row rather than from the code literal", () => {
-    const entries = toolEntries("tesserix.app", rows);
-
-    // The whole point of the cutover: a tool added through CRUD is findable in
-    // the palette the same minute. Reading INTERNAL_TOOLS here would have
-    // meant the cards showed reality and the palette showed 2026.
-    expect(entries).toHaveLength(2);
-    expect(entries.map((e) => e.label)).toEqual(["Zitadel", "Kargo"]);
-  });
-
-  it("derives the href from the base domain", () => {
-    const entries = toolEntries("dev.tesserix.app", rows);
-
-    expect(entries[0].href).toBe("https://auth.dev.tesserix.app");
-  });
-
-  it("returns nothing when the directory is empty", () => {
-    expect(toolEntries("tesserix.app", [])).toEqual([]);
-  });
-
-  it("builds an absolute external URL from the base domain", () => {
-    const entries = toolEntries("tesserix.app", rows);
-    expect(entries.length).toBeGreaterThan(0);
-    for (const entry of entries) {
-      expect(entry.external).toBe(true);
-      expect(entry.href.startsWith("https://")).toBe(true);
-      expect(entry.disabled).toBe(false);
-    }
-  });
-
-  it("carries the tool's purpose as the hint, so a name nobody knows is explained", () => {
-    const entries = toolEntries("tesserix.app", rows);
-    expect(entries.every((e) => e.hint.length > 0)).toBe(true);
+    const operator = visibleTo(routeEntries(), ["read", "platform"], true);
+    expect(operator.some((e) => e.id === "route:platform.auditLog")).toBe(true);
   });
 });
 

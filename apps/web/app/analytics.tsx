@@ -1,8 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { isResearchPath } from "@tesserix/questionnaires";
 
 import { initPostHog } from "@/lib/posthog";
 
@@ -15,11 +13,9 @@ interface AnalyticsConfig {
 // Helm chart injects into the pod has to be read from the route handler at
 // runtime. No key means no-op.
 export function Analytics() {
-  const pathname=usePathname();
   const [config, setConfig] = useState<AnalyticsConfig | null>(null);
 
   useEffect(() => {
-    if (isResearchPath(pathname)) return;
     let cancelled = false;
     fetch("/api/analytics-config")
       .then((response) => (response.ok ? response.json() : null))
@@ -30,15 +26,13 @@ export function Analytics() {
     return () => {
       cancelled = true;
     };
-  }, [pathname]);
+  }, []);
 
-  // Research (questionnaire) pages stay out of analytics.
   useEffect(() => {
-    if (isResearchPath(pathname)) return;
     if (config?.posthogKey && config.posthogHost) {
       initPostHog(config.posthogKey, config.posthogHost, "company");
     }
-  }, [config, pathname]);
+  }, [config]);
 
   return null;
 }

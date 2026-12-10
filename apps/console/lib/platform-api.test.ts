@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PlatformApiError,
   fetchDashboard,
-  fetchKoraAiMetricsPage,
   fetchOnboardingFunnel,
   fetchOnboardingSessions,
   fetchPlatformSources,
   fetchProductEntities,
   fetchProductKpis,
+  fetchEstateSubscriptions,
   fetchEstateTrials,
   fetchProductEntitlements,
   parseDashboard,
@@ -31,7 +31,6 @@ import {
 } from "./trial-scope";
 import {
   paginationCursorMeta,
-  paginationInMeta,
   paginationInsideData,
 } from "./test-support/pagination-envelope";
 
@@ -118,7 +117,7 @@ beforeEach((ctx) => {
 function installFetchStub<T extends (...args: never[]) => unknown>(impl: T): T {
   const owner = scope;
   if (!owner) {
-    // Unreachable today — all 45 call sites are inside `it()` bodies or helpers
+    // Unreachable today — all 41 call sites are inside `it()` bodies or helpers
     // called from them, so `beforeEach` has always run. Guarded anyway because
     // it is the one path that would fail silently: with no scope to record a
     // leak against, every call would be withheld and the test would hang to a
@@ -895,149 +894,6 @@ describe("the platform API switch", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// The AI usage reads.
-//
-// There is no apps/web fallback to switch on here — the AI gateway postdates
-// that app — so these cover what the transport does with the query: which
-// params it sends, which it drops, and that the envelope's payload reaches the
-// caller parsed rather than as `unknown`.
-// ---------------------------------------------------------------------------
-
-const AI_WINDOW = {
-  key: "24h",
-  from: "2026-08-19T07:00:00Z",
-  to: "2026-08-20T07:00:00Z",
-  bucket: "1h0m0s",
-  bucket_seconds: 3600,
-};
-
-const AI_TOKENS = { input: 1200, output: 300, cached_input: 400 };
-
-const AI_TOTALS = {
-  requests: 12,
-  tokens: AI_TOKENS,
-  cost_usd: 0.42,
-  ok_requests: 11,
-  blocked_requests: 1,
-  rate_limited_requests: 0,
-  error_requests: 0,
-  masked_requests: 2,
-};
-
-describe("the AI usage reads", () => {
-  function stubOnce(payload: unknown): string[] {
-    const seen: string[] = [];
-    installFetchStub(async (url: string) => {
-      seen.push(String(url));
-      return new Response(JSON.stringify(envelope(payload)), { status: 200 });
-    });
-    return seen;
-  }
-
-  it("sends the window and parses the totals", async () => {
-    vi.stubEnv("PLATFORM_API_ORIGIN", PLATFORM_ORIGIN);
-    withToken("access-token-1");
-    const seen = stubOnce({ window: AI_WINDOW, totals: AI_TOTALS, series: [] });
-
-    const mod = await import("./platform-api");
-    const summary = await mod.fetchAiUsageSummary({ window: "7d" });
-
-    expect(seen[0]).toContain("/v1/ai/usage/summary?window=7d");
-    expect(summary.totals.costUsd).toBeCloseTo(0.42);
-    expect(summary.totals.tokens.cachedInput).toBe(400);
-  });
-
-  it("drops a blank filter rather than sending an empty value", async () => {
-    // The API refuses parameters it does not read (#307), and `product=`
-    // would filter on the empty string — an answer of zero that looks like a
-    // quiet window rather than a bad request.
-    vi.stubEnv("PLATFORM_API_ORIGIN", PLATFORM_ORIGIN);
-    withToken("access-token-1");
-    const seen = stubOnce({ window: AI_WINDOW, totals: AI_TOTALS, series: [] });
-
-    const mod = await import("./platform-api");
-    await mod.fetchAiUsageSummary({ window: "24h", product: "", provider: undefined });
-
-    const url = new URL(seen[0]);
-    expect(url.searchParams.get("window")).toBe("24h");
-    expect(url.searchParams.has("product")).toBe(false);
-    expect(url.searchParams.has("provider")).toBe(false);
-  });
-
-  it("sends the axis as `by`, alongside the filters", async () => {
-    vi.stubEnv("PLATFORM_API_ORIGIN", PLATFORM_ORIGIN);
-    withToken("access-token-1");
-    const seen = stubOnce({
-      window: AI_WINDOW,
-      by: "provider",
-      rows: [
-        {
-          key: "anthropic",
-          requests: 9,
-          tokens: AI_TOKENS,
-          cost_usd: 0.4,
-          error_requests: 0,
-          blocked_requests: 1,
-        },
-      ],
-    });
-
-    const mod = await import("./platform-api");
-    const breakdown = await mod.fetchAiUsageBreakdown("provider", { product: "kora" });
-
-    const url = new URL(seen[0]);
-    expect(url.pathname).toBe("/v1/ai/usage/breakdown");
-    expect(url.searchParams.get("by")).toBe("provider");
-    expect(url.searchParams.get("product")).toBe("kora");
-    expect(breakdown.rows[0].key).toBe("anthropic");
-  });
-
-  it("caps the events tail and forwards the outcome filter", async () => {
-    // The tail is a capped read, not a page: the limit is the console's, not
-    // the caller's, so a surface cannot ask the API for the whole month.
-    vi.stubEnv("PLATFORM_API_ORIGIN", PLATFORM_ORIGIN);
-    withToken("access-token-1");
-    const seen = stubOnce({ window: AI_WINDOW, events: [] });
-
-    const mod = await import("./platform-api");
-    await mod.fetchAiUsageEvents({ window: "24h" }, "guardrail_blocked");
-
-    const url = new URL(seen[0]);
-    expect(url.searchParams.get("limit")).toBe(String(mod.AI_EVENTS_LIMIT));
-    expect(url.searchParams.get("outcome")).toBe("guardrail_blocked");
-  });
-
-  it("surfaces the API's refusal of an unknown window", async () => {
-    // 422 rather than a blank page: the surface renders the message, and an
-    // operator who hand-edited the URL is told what was wrong with it.
-    vi.stubEnv("PLATFORM_API_ORIGIN", PLATFORM_ORIGIN);
-    withToken("access-token-1");
-    installFetchStub(async () =>
-      new Response(
-        JSON.stringify({
-          success: false,
-          error: { code: "INVALID_ARGUMENT", message: '"90d" is not a window: use 24h, 7d or 30d' },
-        }),
-        { status: 422 },
-      ),
-    );
-
-    const mod = await import("./platform-api");
-    await expect(mod.fetchAiUsageSummary({ window: "90d" })).rejects.toThrow(/is not a window/);
-  });
-
-  it("refuses to call the API without an operator token", async () => {
-    vi.stubEnv("PLATFORM_API_ORIGIN", PLATFORM_ORIGIN);
-    withToken(null);
-    const seen = stubOnce({ window: AI_WINDOW, totals: AI_TOTALS, series: [] });
-
-    const mod = await import("./platform-api");
-    await expect(mod.fetchAiUsageGuardrails()).rejects.toThrow(/access token/);
-    expect(seen).toHaveLength(0);
-  });
-});
-
 describe("platformRequestWithMeta", () => {
   it("returns data and meta separately", async () => {
     // vi.stubEnv, not a direct process.env write: the AI-usage block above
@@ -1142,63 +998,10 @@ describe("the no-operator-token signal", () => {
   });
 });
 
-describe("fetchKoraAiMetricsPage", () => {
-  const KORA_DATA = {
-    window: { from: "2026-08-01T00:00:00Z", to: "2026-08-28T00:00:00Z" },
-    outcomes: { attempts: 1, needs_human: 0, by_kind: {} },
-    users: [],
-  };
-
-  /**
-   * Pins the helper choice: this endpoint's pagination lives in the
-   * envelope's `meta`, a sibling of `data` — never inside `data` itself, and
-   * `KORA_DATA` above carries no `pagination` field to prove it. If this
-   * function were changed back to call `platformRequest` (which discards
-   * `meta` — see that function's own doc comment), `meta` would never reach
-   * `parseKoraAiMetricsPagination` and this assertion on the parsed pager
-   * would fail, not merely a log line saying the wrong helper ran.
-   */
-  it("reads pagination from the envelope's meta, not from data", async () => {
-    vi.stubEnv("PLATFORM_API_ORIGIN", "http://platform-api.test");
-    withToken("access-token-1");
-    installFetchStub(
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify(envelope(KORA_DATA, paginationInMeta({ total: 2, limit: 50 }))), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      ),
-    );
-
-    const result = await fetchKoraAiMetricsPage(1);
-
-    expect(result.pagination).toEqual({ page: 1, limit: 50, total: 2 });
-  });
-
-  it("reflects the requested page in the parsed pagination, since meta carries no page field", async () => {
-    vi.stubEnv("PLATFORM_API_ORIGIN", "http://platform-api.test");
-    withToken("access-token-1");
-    installFetchStub(
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify(envelope(KORA_DATA, paginationInMeta({ total: 90, limit: 50 }))), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      ),
-    );
-
-    const result = await fetchKoraAiMetricsPage(2);
-
-    expect(result.pagination).toEqual({ page: 2, limit: 50, total: 90 });
-  });
-});
-
 /**
- * The `entities` module's counterpart to the `fetchKoraAiMetricsPage` pin
- * above: this producer's pagination lives INSIDE `data`, not in `meta` — the
- * opposite convention, exercised at the same transport level so both halves
- * of the table in `platformRequest`'s doc comment are pinned by a test, not
- * only asserted in prose.
+ * This producer's pagination lives INSIDE `data`, not in `meta`, exercised at
+ * the transport level so the convention in `platformRequest`'s doc comment is
+ * pinned by a test, not only asserted in prose.
  */
 describe("fetchProductEntities", () => {
   it("reads pagination from data.pagination, not from meta", async () => {
@@ -1607,6 +1410,15 @@ describe("fetchEstateTrials", () => {
     expect(sent(fetchMock).pathname).toBe("/v1/billing/trials");
     expect([...sent(fetchMock).searchParams.keys()].sort()).toEqual(["limit"]);
     expect(sent(fetchMock).searchParams.get("limit")).toBe("100");
+  });
+
+  it("sends the subscriptions source under the API's own parameter name", async () => {
+    const fetchMock = respond();
+
+    await fetchEstateSubscriptions("mark8ly");
+
+    expect(sent(fetchMock).pathname).toBe("/v1/billing/subscriptions");
+    expect(sent(fetchMock).searchParams.get("source")).toBe("mark8ly");
   });
 
   it("sends a widened window under the API's own parameter name", async () => {
