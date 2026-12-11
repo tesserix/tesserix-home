@@ -419,16 +419,30 @@ export function decodeState(
   }
 }
 
+const RETURN_BASE = "https://x.invalid";
+
 /**
  * Only same-origin relative paths may be returned to.
  *
  * Rejects absolute URLs, protocol-relative `//evil.com` and backslash variants.
- * `state` survives a round trip through a third party, so it must be treated as
- * attacker-influenced even though we generated it.
+ * Control characters and backslashes are refused anywhere: URL parsers and
+ * browsers drop tab and newline and read `\` as `/`, so `/\t/evil.com` becomes
+ * `//evil.com`. What is left is resolved against a placeholder origin and must
+ * stay on it, and the result is returned, so the browser follows exactly what
+ * was checked. `state` survives a round trip through a third party, so it must
+ * be treated as attacker-influenced even though we generated it.
  */
 export function safeReturnPath(raw: string | null | undefined): string {
-  if (!raw) return "/";
-  if (!raw.startsWith("/")) return "/";
-  if (raw.startsWith("//") || raw.startsWith("/\\")) return "/";
-  return raw;
+  if (!raw?.startsWith("/")) return "/";
+  for (const ch of raw) {
+    if (ch < " " || ch === "\x7f" || ch === "\\") return "/";
+  }
+  let url: URL;
+  try {
+    url = new URL(raw, RETURN_BASE);
+  } catch {
+    return "/";
+  }
+  if (url.origin !== RETURN_BASE || url.pathname.startsWith("//")) return "/";
+  return url.pathname + url.search + url.hash;
 }
