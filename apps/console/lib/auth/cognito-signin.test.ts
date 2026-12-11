@@ -276,7 +276,7 @@ describe("first sign-in: temporary password, new password, TOTP enrolment", () =
 
   it("needs both the new password and a verified TOTP before a session exists", async () => {
     expect(
-      await signin.signInWithPassword({ email: "new@tesserix.app", password: "Temp-pass-123!", returnTo: "/" }),
+      await signin.signInWithPassword({ email: "new@tesserix.app", password: "pw", returnTo: "/" }),
     ).toEqual({ outcome: "new-password" });
 
     const setup = await signin.submitNewPassword({ password: "N3w-password!!" });
@@ -320,7 +320,7 @@ describe("first sign-in: temporary password, new password, TOTP enrolment", () =
       throw named("InternalErrorException");
     };
     vi.spyOn(console, "error").mockImplementation(() => {});
-    await signin.signInWithPassword({ email: "new@tesserix.app", password: "Temp-pass-123!", returnTo: "/" });
+    await signin.signInWithPassword({ email: "new@tesserix.app", password: "pw", returnTo: "/" });
     await signin.submitNewPassword({ password: "N3w-password!!" });
 
     await expect(signin.submitMfaSetupCode({ code: "654321" })).resolves.toMatchObject({ outcome: "unavailable" });
@@ -330,7 +330,7 @@ describe("first sign-in: temporary password, new password, TOTP enrolment", () =
   it("never mints from a password-only result (no TOTP proven)", async () => {
     cognito.RespondToAuthChallenge = () => ({ AuthenticationResult: TOKENS });
     vi.spyOn(console, "error").mockImplementation(() => {});
-    await signin.signInWithPassword({ email: "new@tesserix.app", password: "Temp-pass-123!", returnTo: "/" });
+    await signin.signInWithPassword({ email: "new@tesserix.app", password: "pw", returnTo: "/" });
 
     await expect(signin.submitNewPassword({ password: "N3w-password!!" })).resolves.toMatchObject({
       outcome: "unavailable",
@@ -342,7 +342,7 @@ describe("first sign-in: temporary password, new password, TOTP enrolment", () =
     cognito.VerifySoftwareToken = () => {
       throw named("EnableSoftwareTokenMFAException");
     };
-    await signin.signInWithPassword({ email: "new@tesserix.app", password: "Temp-pass-123!", returnTo: "/" });
+    await signin.signInWithPassword({ email: "new@tesserix.app", password: "pw", returnTo: "/" });
     await signin.submitNewPassword({ password: "N3w-password!!" });
 
     await expect(signin.submitMfaSetupCode({ code: "000000" })).resolves.toMatchObject({ outcome: "failed" });
