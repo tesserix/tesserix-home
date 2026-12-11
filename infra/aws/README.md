@@ -9,7 +9,7 @@ The `tesserix-platform` SST app for the platform AWS account (916521377677, ap-s
 - **ParityCheck**, the nightly plan-catalog parity check (02:15 UTC, as the GKE CronJob; schedule disabled until Plan 5);
 - the **`tesserix-platform` event bus**, which mark8ly production (838547582458) may put events on. No rules yet.
 
-No custom domains: the console and the site are served on their CloudFront URLs, platform-api on its function URL. `console.tesserix.app` and `tesserix.app` stay on GKE until the cutover (Plan 6).
+The console is served on `console.tesserix.app` and the site on `tesserix.app` and `www.tesserix.app` (the same site, as on GKE), by their CloudFront distributions; the CloudFront URLs keep working. The `tesserix.app` zone is on Cloudflare: the deploy creates the ACM certificates (us-east-1), the validation records and the CNAMEs, DNS-only (not proxied). SST's Cloudflare DNS has no `override` option (that exists only for Route 53), so the old GKE records for `tesserix.app`, `www` and `console` must be deleted in Cloudflare before the first deploy, or it fails with "record already exists". platform-api stays on its function URL.
 
 The staff pool:
 
@@ -57,7 +57,7 @@ The stack writes the String parameters `platform-api/url`, `console/url`, `conso
 
 ### Turnstile
 
-1. In Cloudflare, create a Turnstile widget (Managed). Allowed hostnames: `tesserix.app` and the site's CloudFront host (`<id>.cloudfront.net`, from `/tesserix-platform/production/site/url` after the first deploy; add it then).
+1. In Cloudflare, create a Turnstile widget (Managed). Allowed hostnames: `tesserix.app`, `www.tesserix.app` and the site's CloudFront host (`<id>.cloudfront.net`, from `/tesserix-platform/production/site/url` after the first deploy; add it then).
 2. Secret key → `site/turnstile-secret-key` (above).
 3. Site key → the GitHub repository variable `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. The deploy passes it to the site's build, which inlines it into the forms; the deploy refuses to run without it (export it for a deploy by hand).
 
@@ -83,7 +83,7 @@ Until cutover (Plan 6) the AWS database is **throwaway**: it holds migrations an
 
 - mark8ly (once its production stack has platform-api's URL): in the mark8ly admin, the platform support pages list and open tickets and a reply posts as the merchant; an active announcement shows in the banner; `marketplace-api` logs `consolecatalog: platform-admin billing amounts resolve from the console catalog`. platform-api's logs show the `iam:arn:aws:iam::838547582458:role/mark8ly-production-…` subjects. A ticket read that names no `tenant_id` is refused.
 
-Custom domains (`console.tesserix.app`, `tesserix.app`) move to these distributions in Plan 6.
+The custom domains are on these distributions (see the top of this file). `console/url`, `site/url` and `console/redirect-uri` hold the custom domains, and the Cognito client lists the CloudFront URL as a second callback and logout entry. The site's origin check reads `site/url` at runtime, so it follows.
 
 ### Website contacts and marketing
 
@@ -111,8 +111,10 @@ There is one stage, `production` (a staff-only pool with a handful of users; a s
 pnpm install --frozen-lockfile
 pnpm --filter './packages/*' build          # the Lambdas and the console bundle their dist
 cd infra/aws
-NEXT_PUBLIC_TURNSTILE_SITE_KEY=<site key> npx sst deploy --stage production
+CLOUDFLARE_API_TOKEN=<token> NEXT_PUBLIC_TURNSTILE_SITE_KEY=<site key> npx sst deploy --stage production
 ```
+
+The deploy needs `CLOUDFLARE_API_TOKEN` (the GitHub secret of that name; a Cloudflare API token with Zone DNS edit on `tesserix.app`) for the custom domains' DNS records. Outside the stack, by hand: add `www.tesserix.app` to the Turnstile widget's hostnames, point any Stripe webhook endpoint (and other third-party callbacks) at the new hosts' certificates only if their URLs change, and expect the first deploy to take a few minutes longer while ACM validates.
 
 Migrate re-runs on a deploy when its binary (which embeds the migrations) or the version of `db/app-password` changes. To run it again otherwise:
 

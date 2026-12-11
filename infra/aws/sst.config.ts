@@ -2,7 +2,8 @@
 
 // Tesserix platform account (ap-south-1): the invite-only staff sign-in, platform-api (Lambda,
 // IAM-only function URL), the console and the marketing site (OpenNext on CloudFront), the
-// migrations Lambda and the event bus. No custom domains yet: those move at cutover (Plan 6).
+// migrations Lambda and the event bus. console.tesserix.app and tesserix.app (+ www) are served by
+// the two distributions, DNS in Cloudflare.
 //   npx sst deploy --stage production   (automatic from main via CI, behind the production
 //                                         environment's reviewer). One stage only, by decision.
 // See README.md for outputs and the console/platform-api settings they feed.
@@ -33,6 +34,8 @@ export default $config({
       removal: prod ? "retain" : "remove",
       protect: prod,
       providers: {
+        // DNS for the custom domains (the tesserix.app zone is on Cloudflare); needs CLOUDFLARE_API_TOKEN.
+        cloudflare: "6.15.0",
         aws: {
           region: "ap-south-1",
           // Refuses to run against the wrong account, whatever credentials are loaded.
@@ -282,6 +285,7 @@ export default $config({
     const consoleSite = new sst.aws.Nextjs("Console", {
       path: "../../apps/console",
       openNextVersion,
+      domain: { name: "console.tesserix.app", dns: sst.cloudflare.dns() },
       // The server's function URL accepts only this distribution (OAC; a Lambda@Edge function in
       // us-east-1 signs each request, bodies up to 1 MB), so the edge ACL cannot be bypassed.
       protection: "oac-with-edge-signing",
@@ -308,13 +312,16 @@ export default $config({
       },
     });
 
+    // consoleSite.url is the custom domain now; the distribution's own URL stays a second Cognito entry.
+    const consoleCdnUrl = consoleSite.nodes.cdn!.url;
+
     // ─── Staff pool console client ──────────────────────────────────────
     // After the console: its callback URLs name the console's CloudFront URL, and the console
     // reads the client id from SSM at runtime (staff/console-client-id), so there is no cycle.
     const client = pool.addClient("Console", {
       providers: googleSignin ? ["COGNITO", "Google"] : ["COGNITO"],
-      // The custom domain (still served by GKE until Plan 6) and the console's CloudFront URL.
-      callbackUrls: [`${origin}/auth/callback`, $interpolate`${consoleSite.url}/auth/callback`],
+      // The custom domain and the raw CloudFront URL (kept so testing on it still works).
+      callbackUrls: [`${origin}/auth/callback`, $interpolate`${consoleCdnUrl}/auth/callback`],
       transform: {
         client: (args, opts) => {
           // Cognito rejects a client that lists a provider which does not exist yet.
@@ -327,7 +334,7 @@ export default $config({
           args.allowedOauthFlows = ["code"];
           args.allowedOauthFlowsUserPoolClient = true;
           args.allowedOauthScopes = ["openid", "email", "profile"];
-          args.logoutUrls = [`${origin}/login`, $interpolate`${consoleSite.url}/login`];
+          args.logoutUrls = [`${origin}/login`, $interpolate`${consoleCdnUrl}/login`];
           args.tokenValidityUnits = { accessToken: "minutes", idToken: "minutes", refreshToken: "hours" };
           args.accessTokenValidity = 15;
           args.idTokenValidity = 15;
@@ -443,6 +450,8 @@ export default $config({
     const site = new sst.aws.Nextjs("Site", {
       path: "../../apps/web",
       openNextVersion,
+      // GKE served www.tesserix.app as the same site (istio host list), so it is an alias, not a redirect.
+      domain: { name: "tesserix.app", aliases: ["www.tesserix.app"], dns: sst.cloudflare.dns() },
       // The server's function URL accepts only this distribution (OAC; a Lambda@Edge function in
       // us-east-1 signs each request, bodies up to 1 MB), so the edge ACL cannot be bypassed.
       protection: "oac-with-edge-signing",
