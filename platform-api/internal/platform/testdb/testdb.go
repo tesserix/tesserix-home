@@ -10,17 +10,9 @@
 // schema was on the day they wrote it, which is precisely the belief a test is
 // supposed to check.
 //
-// So this applies apps/web/db/migrations verbatim, in order. Drift between a
-// module's SQL and the real schema then fails a test rather than a deploy.
-//
-// # The path, and its expiry
-//
-// The migrations live under apps/web because that is where tesserix-postgres
-// has always been migrated from — the platform API adopts existing tables
-// rather than creating any (see the README: "a module is a Go rewrite of
-// queries that already exist"). ADR-003 D1 deletes apps/web eventually, at
-// which point the directory moves and this constant moves with it. Recorded so
-// the coupling reads as known rather than accidental.
+// So this applies platform-api/migrations verbatim, in order, through the same
+// migrate.Run production uses. Drift between a module's SQL and the real
+// schema then fails a test rather than a deploy.
 //
 // # Credentials
 //
@@ -32,37 +24,20 @@ package testdb
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"hash/fnv"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
-	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tesserix/tesserix-home/platform-api/internal/platform/migrate"
+	"github.com/tesserix/tesserix-home/platform-api/migrations"
 )
-
-// migrationsPath locates the migrations relative to THIS SOURCE FILE, not to
-// the working directory.
-//
-// `go test` runs each package in its own directory, so a plain relative path
-// resolves differently for every caller — it worked from testdb's own test and
-// failed from the tickets repository's, three directories deeper. runtime.Caller
-// gives the one fixed point that does not depend on who is asking.
-func migrationsPath() (string, error) {
-	_, self, _, ok := runtime.Caller(0)
-	if !ok {
-		return "", errors.New("cannot locate the testdb package on disk")
-	}
-	return filepath.Join(filepath.Dir(self), "..", "..", "..", "..", "apps", "web", "db", "migrations"), nil
-}
-
-var migrationFile = regexp.MustCompile(`^(\d{4})_.+\.sql$`)
 
 // New returns a pool onto a freshly migrated, empty database of its own.
 //
@@ -76,6 +51,19 @@ var migrationFile = regexp.MustCompile(`^(\d{4})_.+\.sql$`)
 // a machine with no database. CI supplies one and fails if these skip there.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	pool := NewEmpty(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if _, err := migrate.Run(ctx, pool, migrations.FS); err != nil {
+		t.Fatalf("migrating: %v", err)
+	}
+	return pool
+}
+
+// NewEmpty is New without the migrations: an empty database of its own, for
+// tests of the migrator itself.
+func NewEmpty(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 
 	host := os.Getenv("TESSERIX_TEST_DB_HOST")
 	if host == "" {
@@ -85,7 +73,7 @@ func New(t *testing.T) *pgxpool.Pool {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	admin, err := pgxpool.New(ctx, dsn(envOr("TESSERIX_TEST_DB_NAME", "postgres")))
+	admin, err := pgxpool.New(ctx, DSN(envOr("TESSERIX_TEST_DB_NAME", "postgres")))
 	if err != nil {
 		t.Fatalf("connecting to the test server: %v", err)
 	}
@@ -101,22 +89,17 @@ func New(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("creating %s: %v", name, err)
 	}
 
-	pool, err := pgxpool.New(ctx, dsn(name))
+	pool, err := pgxpool.New(ctx, DSN(name))
 	if err != nil {
 		t.Fatalf("connecting to %s: %v", name, err)
 	}
-	if err := migrate(ctx, pool); err != nil {
-		pool.Close()
-		t.Fatalf("migrating %s: %v", name, err)
-	}
-
 	t.Cleanup(func() {
 		pool.Close()
 		// Best effort. A leftover database on a test server costs nothing, and
 		// failing a passing test during cleanup would be worse than the mess.
 		cleanupCtx, cancelCleanup := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancelCleanup()
-		if dropper, err := pgxpool.New(cleanupCtx, dsn(envOr("TESSERIX_TEST_DB_NAME", "postgres"))); err == nil {
+		if dropper, err := pgxpool.New(cleanupCtx, DSN(envOr("TESSERIX_TEST_DB_NAME", "postgres"))); err == nil {
 			_, _ = dropper.Exec(cleanupCtx, `DROP DATABASE IF EXISTS "`+name+`" WITH (FORCE)`)
 			dropper.Close()
 		}
@@ -212,7 +195,9 @@ func callerPackage(skip int) string {
 	return filepath.Dir(file)
 }
 
-func dsn(database string) string {
+// DSN is the connection string for a database on the test server, as the test
+// server's own user.
+func DSN(database string) string {
 	return fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=%s",
 		envOr("TESSERIX_TEST_DB_USER", "postgres"),
 		os.Getenv("TESSERIX_TEST_DB_PASSWORD"),
@@ -223,44 +208,15 @@ func dsn(database string) string {
 	)
 }
 
-// migrate applies every migration file in version order.
-//
-// Each runs as one Exec rather than statement by statement: the files contain
-// their own BEGIN/COMMIT and multi-statement bodies, and splitting on
-// semicolons would break the first function definition that contains one.
-func migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	migrationsDir, err := migrationsPath()
-	if err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(migrationsDir)
-	if err != nil {
-		return fmt.Errorf("reading %s: %w", migrationsDir, err)
-	}
-
-	var files []string
-	for _, entry := range entries {
-		if !entry.IsDir() && migrationFile.MatchString(entry.Name()) {
-			files = append(files, entry.Name())
-		}
-	}
-	// Lexical order IS version order: the prefix is zero-padded to four
-	// digits, which is what the padding is for.
-	sort.Strings(files)
-	if len(files) == 0 {
-		return fmt.Errorf("no migrations found in %s", migrationsDir)
-	}
-
-	for _, name := range files {
-		body, err := os.ReadFile(filepath.Join(migrationsDir, name))
-		if err != nil {
-			return fmt.Errorf("reading %s: %w", name, err)
-		}
-		if _, err := pool.Exec(ctx, string(body)); err != nil {
-			return fmt.Errorf("applying %s: %w", name, err)
-		}
-	}
-	return nil
+// DSNAs is DSN for another role, for tests that log in as one they created.
+func DSNAs(user, password, database string) string {
+	return fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=%s",
+		user, password,
+		os.Getenv("TESSERIX_TEST_DB_HOST"),
+		envOr("TESSERIX_TEST_DB_PORT", "5432"),
+		database,
+		envOr("TESSERIX_TEST_DB_SSLMODE", "disable"),
+	)
 }
 
 func envOr(name, fallback string) string {

@@ -7,7 +7,6 @@ import {
 import { withDeadline } from "@/lib/auth/deadline";
 import { deleteTokens, readTokens } from "@/lib/auth/operator-token-store";
 import {
-  cognitoLogoutUrl,
   getOidcConfig,
   identityProvider,
   revokeRefreshToken,
@@ -95,9 +94,9 @@ async function signOut(request: NextRequest): Promise<NextResponse> {
   // shipped, or minted by `apps/web` (which shares the `tx_session` cookie),
   // carries no `sid` at all. That is not an error: there is simply no row to
   // delete, and `deleteTokens` is never called.
-  // Cognito only: the refresh token is revoked and the hosted session ended.
-  // Both are best-effort and must come before the row is deleted.
-  let cognitoDestination: string | null = null;
+  // Cognito only: the refresh token is revoked, best-effort, before the row is
+  // deleted. No hosted /logout hop: sign-in is the console's own page, so
+  // there is no managed-login session to end.
   if (identityProvider() === "cognito") {
     try {
       const config = getOidcConfig();
@@ -115,7 +114,6 @@ async function signOut(request: NextRequest): Promise<NextResponse> {
           );
         }
       }
-      cognitoDestination = cognitoLogoutUrl(config, publicOrigin(request));
     } catch (err) {
       console.error("[auth/logout] cognito sign-out preparation failed", err);
     }
@@ -142,10 +140,9 @@ async function signOut(request: NextRequest): Promise<NextResponse> {
   }
 
   const destination =
-    cognitoDestination ??
-    (identityProvider() === "cognito"
+    identityProvider() === "cognito"
       ? `${publicOrigin(request)}/login`
-      : (idpLogoutUrl() ?? `${publicOrigin(request)}/auth/login`));
+      : (idpLogoutUrl() ?? `${publicOrigin(request)}/auth/login`);
   const response = NextResponse.redirect(destination);
   // Expire the cookie on the response that redirects, so the local session
   // ends even when the destination is Zitadel and Zitadel refuses us.

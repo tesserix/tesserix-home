@@ -63,7 +63,7 @@ beforeEach(async () => {
   db = new PGlite();
   dbHolder.db = db;
   for (const file of MIGRATIONS) {
-    const migration = path.resolve(__dirname, "../../../web/db/migrations", file);
+    const migration = path.resolve(__dirname, "../../../../platform-api/migrations", file);
     await db.exec(readFileSync(migration, "utf-8"));
   }
 });

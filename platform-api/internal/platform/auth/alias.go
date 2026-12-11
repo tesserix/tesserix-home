@@ -17,6 +17,7 @@ import authcore "github.com/tesserix/tesserix-home/platform-auth"
 
 type (
 	Capability    = authcore.Capability
+	IAMRegistry   = authcore.IAMRegistry
 	Claims        = authcore.Claims
 	Config        = authcore.Config
 	OIDCParser    = authcore.OIDCParser
@@ -26,6 +27,8 @@ type (
 	TokenParser   = authcore.TokenParser
 	Verifier      = authcore.Verifier
 )
+
+const RequestContextHeader = authcore.RequestContextHeader
 
 const (
 	CapRead               = authcore.CapRead
@@ -47,6 +50,7 @@ const (
 	CapProductSupport     = authcore.CapProductSupport
 	CapReadAnnouncements  = authcore.CapReadAnnouncements
 	CapReadEntitlements   = authcore.CapReadEntitlements
+	CapSiteIntake         = authcore.CapSiteIntake
 
 	KindOperator = authcore.KindOperator
 	KindService  = authcore.KindService
@@ -78,4 +82,5 @@ var (
 	NewVerifier           = authcore.NewVerifier
 	NewVerifierFromConfig = authcore.NewVerifierFromConfig
 	WithConsoleClientID   = authcore.WithConsoleClientID
+	ParseIAMPrincipals    = authcore.ParseIAMPrincipals
 )

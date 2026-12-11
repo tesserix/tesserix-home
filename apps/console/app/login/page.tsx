@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { identityProvider } from "@/lib/auth/oidc";
+import { identityProvider, safeReturnPath } from "@/lib/auth/oidc";
 import { listLoginPolicyIdps, loginClientConfig } from "@/lib/auth/zitadel-login-client";
+import { CognitoLoginForm } from "./cognito-login-form";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -30,19 +31,32 @@ export default async function LoginPage({
     step?: string;
     /** A code, never a message — see `RETURN_MESSAGES`. */
     error?: string;
+    /** Where to go after sign-in, same-origin paths only. */
+    returnTo?: string;
   }>;
 }) {
-  // Cognito's managed login owns the form; there is nothing to render here.
-  // `/login` is also the post-logout landing, so this restarts sign-in.
-  if (identityProvider() === "cognito") redirect("/auth/login");
-
   const params = await searchParams;
+
+  // Cognito: the console's own form (server actions, no hosted page). The
+  // managed-login code flow stays at /auth/login for federated sign-in.
+  if (identityProvider() === "cognito") {
+    return (
+      <Shell>
+        <CognitoLoginForm returnTo={safeReturnPath(params.returnTo)} />
+      </Shell>
+    );
+  }
+
   // Zitadel has spelled this both ways across versions and surfaces; accept
   // either rather than have the page render an error that is really a
   // casing difference.
   const authRequestId = params.authRequest ?? params.authRequestID ?? "";
 
   if (!authRequestId) {
+    // A "sign in again" link from the console itself: start the Zitadel flow.
+    if (params.returnTo) {
+      redirect(`/auth/login?returnTo=${encodeURIComponent(safeReturnPath(params.returnTo))}`);
+    }
     return (
       <Shell>
         <p className="text-sm text-muted-foreground">

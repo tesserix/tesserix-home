@@ -11,8 +11,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 
 import { subscribeToWaitlist } from "@/lib/db/product-waitlist";
+import { screenSubmission } from "@/lib/form-guard";
 import { logger } from "@/lib/logger";
 import { getProducts } from "@/lib/cms/products";
+import { siteWritesViaPlatformApi, submitToPlatformApi } from "@/lib/platform-api";
+import { verifyTurnstile } from "@/lib/turnstile";
 
 const waitlistInputSchema = z.object({
   // Constrained to real product slugs so the table cannot be seeded with
@@ -23,6 +26,8 @@ const waitlistInputSchema = z.object({
   source: z.string().trim().max(60).optional(),
 });
 
+const WAITLIST_FAILED = "Could not add you to the list. Please try again.";
+
 export async function POST(request: NextRequest): Promise<Response> {
   let body: unknown;
   try {
@@ -30,6 +35,10 @@ export async function POST(request: NextRequest): Promise<Response> {
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
+
+  const fields = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const screened = screenSubmission(fields);
+  if (screened) return screened;
 
   const parsed = waitlistInputSchema.safeParse(body);
   if (!parsed.success) {
@@ -45,6 +54,13 @@ export async function POST(request: NextRequest): Promise<Response> {
     return NextResponse.json({ error: "Unknown product" }, { status: 404 });
   }
 
+  const unverified = await verifyTurnstile(fields.turnstileToken, "waitlist", request.headers);
+  if (unverified) return unverified;
+  // platform-api cannot see the CMS, so the product check above stays here.
+  if (siteWritesViaPlatformApi()) {
+    return submitToPlatformApi("/v1/site/waitlist", parsed.data, WAITLIST_FAILED, "[Waitlist]");
+  }
+
   try {
     await subscribeToWaitlist({ productSlug, email, name, source });
     // Product + outcome only — never the address, which is the PII here.
@@ -53,7 +69,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   } catch (error) {
     logger.error("[Waitlist] failed to record signup", { error, productSlug });
     return NextResponse.json(
-      { error: "Could not add you to the list. Please try again." },
+      { error: WAITLIST_FAILED },
       { status: 500 },
     );
   }

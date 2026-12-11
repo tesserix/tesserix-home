@@ -23,7 +23,7 @@ import { isDatabaseConfigured, tesserixQuery } from "../db/tesserix";
  * succeeded server-side, left the browser with no session, and bounced back
  * through `/auth/login` until Chrome gave up. See
  * `.planning/debug/resolved/console-login-state-mismatch.md` and the header of
- * `apps/web/db/migrations/0029_operator_api_tokens.sql`.
+ * `platform-api/migrations/0029_operator_api_tokens.sql`.
  *
  * So identity stays in the cookie — `middleware.ts` runs on every request and
  * has to stay zero-I/O — and the credentials move here, keyed by the cookie's

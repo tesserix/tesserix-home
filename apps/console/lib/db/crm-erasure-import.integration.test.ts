@@ -73,7 +73,7 @@ beforeAll(async () => {
     // The register itself.
     "0041_crm_erased_identifiers.sql",
   ]) {
-    const migrationPath = path.resolve(__dirname, "../../../web/db/migrations", migration);
+    const migrationPath = path.resolve(__dirname, "../../../../platform-api/migrations", migration);
     await db.exec(readFileSync(migrationPath, "utf-8"));
   }
 });

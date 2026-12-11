@@ -64,7 +64,7 @@ const MIGRATIONS = [
   "0035_plan_catalog_revisions.sql",
   "0036_parity_runs_clean_names_publication.sql",
   "0037_publish_catalog_to_live.sql",
-].map((name) => path.resolve(__dirname, "../../../web/db/migrations", name));
+].map((name) => path.resolve(__dirname, "../../../../platform-api/migrations", name));
 
 const BASELINE_REVISION_ID = "00000000-0000-0000-0000-000000000001";
 

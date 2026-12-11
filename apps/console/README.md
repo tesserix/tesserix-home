@@ -41,7 +41,7 @@ rather than that they fail politely.
 | | |
 |---|---|
 | `npm run dev:db:up` | Start the dev Postgres (`docker-compose.dev.yml`) |
-| `npm run dev:db:migrate` | Apply `apps/web/db/migrations/` — the real ones |
+| `npm run dev:db:migrate` | Apply `platform-api/migrations/` — the real ones |
 | `npm run dev:db:seed` | Representative CRM data |
 | `npm run dev:db:reset` | All three, in order |
 | `npm run dev` | The console alone, on `:3003` |
@@ -53,7 +53,7 @@ credentials belong in `.env.local`, which is gitignored.
 
 The dev database uses **trust auth**, so it has no password at all; the
 `TESSERIX_DB_PASSWORD` in that file exists only because the console's
-`isDatabaseConfigured()` and `db-migrate` both require a value. CI's service
+`isDatabaseConfigured()` and the migrator both require a value. CI's service
 container is configured identically, so local and CI behave the same.
 
 ### The database runs on port 55432

@@ -177,18 +177,31 @@ async function platformCall(
   if (!origin) {
     throw new PlatformApiError(`${label}: the platform API origin is not configured`);
   }
-  const token = await bearerFor(principal, label);
+  const { sigv4Enabled, signedHeaders } = await import("./aws/sigv4");
+  const sigv4 = sigv4Enabled();
+  // IAM function URL (AWS): the caller is the signature. The operator rides in
+  // `x-operator-token`; the machine principal IS the console's IAM role, so it
+  // sends no token at all. Otherwise the bearer token, as before.
+  const token = sigv4 && principal === "machine" ? null : await bearerFor(principal, label);
+  const requestBody = init.body ?? undefined;
+  if (sigv4 && requestBody !== undefined && typeof requestBody !== "string") {
+    // Only a string body can be hashed into the signature here.
+    throw new PlatformApiError(`${label}: a signed request needs a string body`);
+  }
 
   let response: Response;
   try {
-    response = await fetch(`${origin}${path}`, {
-      cache: "no-store",
-      ...init,
-      headers: {
-        ...init.headers,
-        authorization: `Bearer ${token}`,
-      },
-    });
+    const url = `${origin}${path}`;
+    const base = { ...(init.headers as Record<string, string> | undefined) };
+    const headers = sigv4
+      ? await signedHeaders(
+          url,
+          init.method ?? "GET",
+          token ? { ...base, "x-operator-token": token } : base,
+          requestBody as string | undefined,
+        )
+      : { ...base, authorization: `Bearer ${token}` };
+    response = await fetch(url, { cache: "no-store", ...init, headers });
   } catch (cause) {
     throw new PlatformApiError(`${label}: request failed (${describe(cause)})`, undefined, {
       cause,

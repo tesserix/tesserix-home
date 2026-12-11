@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const here = (p: string) => path.join(import.meta.dirname, p);
 
 describe("public surface", () => {
-  it.each(["admin", "api/admin", "api/internal", "api/auth", "api/otto", "login", "auth"])(
+  it.each(["admin", "api/admin", "api/internal", "api/auth", "api/otto", "login", "auth", "webhooks"])(
     "app/%s is gone (the console replaced the old admin)",
     (p) => expect(existsSync(here(p))).toBe(false),
   );
@@ -27,6 +27,6 @@ describe("public surface", () => {
     "api/analytics-config",
     "api/revalidate",
     "api/health",
-    "webhooks/sendgrid",
+    "api/form-stamp",
   ])("app/%s is kept", (p) => expect(existsSync(here(p))).toBe(true));
 });

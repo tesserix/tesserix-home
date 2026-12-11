@@ -123,6 +123,11 @@ const (
 	// different readers. See capabilities.ts, which is the authority this
 	// mirrors.
 	CapReadEntitlements Capability = "read-entitlements"
+
+	// CapSiteIntake submits marketing-site leads. Held by the site's intake
+	// Lambda (an IAM service principal), never an operator, and separate from
+	// CapCRM so a form handler cannot read the CRM. Mirrors capabilities.ts.
+	CapSiteIntake Capability = "site-intake"
 )
 
 // Capabilities is every known role key, in the order capabilities.ts declares
@@ -134,7 +139,7 @@ var Capabilities = []Capability{
 	CapRespond, CapRotateCredentials, CapAdjustBalance,
 	CapExecuteRefund, CapMassSend, CapHardDelete, CapPublishCatalog, CapRepoAdmin, CapManageFeatureFlags,
 	CapReadPlanCatalog, CapReadPromoCatalog, CapProductSupport,
-	CapReadAnnouncements, CapReadEntitlements,
+	CapReadAnnouncements, CapReadEntitlements, CapSiteIntake,
 }
 
 // Surfaces say where a principal works.
@@ -155,7 +160,7 @@ var Verbs = []Capability{
 // capabilities.ts.
 var Machines = []Capability{
 	CapReadPlanCatalog, CapReadPromoCatalog, CapProductSupport, CapReadAnnouncements,
-	CapReadEntitlements,
+	CapReadEntitlements, CapSiteIntake,
 }
 
 func known(c Capability) bool {

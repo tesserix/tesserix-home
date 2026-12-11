@@ -41,7 +41,7 @@ import { CATALOG_SOURCES, SINGLE_SOURCE } from "@/lib/billing/source-policy";
  * claim is exercised rather than merely asserted.
  */
 
-const MIGRATIONS_DIR = path.resolve(__dirname, "../../../web/db/migrations");
+const MIGRATIONS_DIR = path.resolve(__dirname, "../../../../platform-api/migrations");
 
 const readMigration = (name: string) =>
   readFileSync(path.join(MIGRATIONS_DIR, name), "utf-8");

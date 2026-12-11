@@ -8,7 +8,9 @@ import {
   evaluateCsrf,
 } from "@tesserix/platform-auth";
 
+import { ensureSsmEnv } from "@tesserix/aws-runtime/ssm-env";
 import { isInternal, requiresCapability } from "@/lib/internal-access";
+import { identityProvider } from "@/lib/auth/oidc";
 import {
   CONSOLE_PATHNAME_HEADER,
   consoleGatePathname,
@@ -160,7 +162,9 @@ function unauthorized(request: NextRequest): NextResponse {
   // apps/web being up, and returnTo is a plain relative path rather than the
   // cross-origin URL web's open-redirect guard discards.
   if (requiresCapability()) {
-    const own = new URL("/auth/login", publicOrigin(request));
+    // Cognito: the console's own form at /login; /auth/login stays for the
+    // managed-login code flow (federated sign-in).
+    const own = new URL(identityProvider() === "cognito" ? "/login" : "/auth/login", publicOrigin(request));
     own.searchParams.set("returnTo", `${pathname}${search}`);
     return NextResponse.redirect(own);
   }
@@ -208,6 +212,9 @@ function forbidden(request: NextRequest): NextResponse {
 }
 
 export async function middleware(request: NextRequest): Promise<NextResponse> {
+  // On AWS the middleware may run before instrumentation's register() has
+  // loaded SESSION_ENCRYPT_KEY (infra/aws); memoised, so once per instance.
+  if (process.env.SSM_ENV) await ensureSsmEnv();
   const { pathname } = request.nextUrl;
 
   if (pathname.match(/\.(ico|png|jpg|jpeg|gif|svg|css|js|woff|woff2|map)$/)) {
@@ -245,6 +252,9 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   // `Authorization: Bearer <token>` header carrying the same encrypted session
   // (a mobile client — it can't use the .tesserix.app httpOnly cookie).
   // Both are the identical JWE minted by signSession, so verification is shared.
+  // The Bearer path is GKE-only: on AWS CloudFront's edge signing replaces the
+  // Authorization header, so it never arrives; the reworked mobile app calls
+  // platform-api instead.
   const bearer = bearerToken(request.headers.get("authorization"));
   const sessionToken =
     request.cookies.get(sessionCookieName())?.value ?? bearer;

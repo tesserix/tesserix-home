@@ -45,11 +45,13 @@ const nextConfig: NextConfig = {
   async headers() {
     const cspDirectives = [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://challenges.cloudflare.com",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https://storage.googleapis.com https://*.tesserix.app https://images.unsplash.com",
       "font-src 'self' data:",
       "connect-src 'self' https://*.tesserix.app wss://*.tesserix.app https://storage.googleapis.com https://eu.i.posthog.com",
+      // Turnstile renders its challenge in an iframe; 'self' blob: keep what child-src allowed.
+      "frame-src 'self' blob: https://challenges.cloudflare.com",
       "frame-ancestors 'none'",
       "form-action 'self'",
       "base-uri 'self'",

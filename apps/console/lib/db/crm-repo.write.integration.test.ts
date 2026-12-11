@@ -83,7 +83,7 @@ beforeAll(async () => {
 
   const migrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0019_crm_schema.sql",
+    "../../../../platform-api/migrations/0019_crm_schema.sql",
   );
   await db.exec(readFileSync(migrationPath, "utf-8"));
 
@@ -92,7 +92,7 @@ beforeAll(async () => {
   // unknown column.
   const countryMigrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0025_crm_organisations_country.sql",
+    "../../../../platform-api/migrations/0025_crm_organisations_country.sql",
   );
   await db.exec(readFileSync(countryMigrationPath, "utf-8"));
 
@@ -100,7 +100,7 @@ beforeAll(async () => {
   // now writes on every created row.
   const metadataMigrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0027_crm_contacts_metadata.sql",
+    "../../../../platform-api/migrations/0027_crm_contacts_metadata.sql",
   );
   await db.exec(readFileSync(metadataMigrationPath, "utf-8"));
 
@@ -109,7 +109,7 @@ beforeAll(async () => {
   // every import in this file fails on a missing relation.
   const erasedIdentifiersMigrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0041_crm_erased_identifiers.sql",
+    "../../../../platform-api/migrations/0041_crm_erased_identifiers.sql",
   );
   await db.exec(readFileSync(erasedIdentifiersMigrationPath, "utf-8"));
 
@@ -117,7 +117,7 @@ beforeAll(async () => {
   // `setNextAction` and `advanceStageOnQuery` all now read (#251).
   const voidedMigrationPath = path.resolve(
     __dirname,
-    "../../../web/db/migrations/0049_crm_opportunities_voided.sql",
+    "../../../../platform-api/migrations/0049_crm_opportunities_voided.sql",
   );
   await db.exec(readFileSync(voidedMigrationPath, "utf-8"));
 

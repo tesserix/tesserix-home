@@ -1,6 +1,8 @@
 /// <reference path="./.sst/platform/config.d.ts" />
 
-// Tesserix platform account (ap-south-1): the invite-only staff sign-in for the console.
+// Tesserix platform account (ap-south-1): the invite-only staff sign-in, platform-api (Lambda,
+// IAM-only function URL), the console and the marketing site (OpenNext on CloudFront), the
+// migrations Lambda and the event bus. No custom domains yet: those move at cutover (Plan 6).
 //   npx sst deploy --stage production   (automatic from main via CI, behind the production
 //                                         environment's reviewer). One stage only, by decision.
 // See README.md for outputs and the console/platform-api settings they feed.
@@ -126,20 +128,205 @@ export default $config({
         })
       : undefined;
 
+    // ─── Managed login (Cognito-hosted sign-in) ─────────────────────────
+    const domainPrefix = `tesserix-staff-${stage}`;
+    // Renaming "StaffDomain" replaces the domain (and it hangs off the pool, so the same user-loss warning applies).
+    const domain = new aws.cognito.UserPoolDomain("StaffDomain", {
+      domain: domainPrefix,
+      userPoolId: pool.id,
+      managedLoginVersion: 2,
+    });
+    const issuer = $interpolate`https://cognito-idp.${region}.amazonaws.com/${pool.id}`;
+    const managedLoginDomain = `https://${domainPrefix}.auth.${region}.amazoncognito.com`;
+    // ─── Platform: shared inputs ────────────────────────────────────────
+    const { iamPrincipals, invokeUrlPolicy } = await import("./iam");
+    const account = ACCOUNTS[stage];
+    const prefix = `/tesserix-platform/${stage}`;
+    const paramArn = (name: string) => `arn:aws:ssm:${region}:${account}:parameter${prefix}/${name}`;
+    // aws-foundation's outputs: the VPC, the shared Postgres and the platform edge ACL.
+    const foundation = (name: string) => aws.ssm.getParameterOutput({ name: `/platform/${name}` }).value;
+    const vpc = {
+      privateSubnets: foundation("network/private-subnet-ids").apply((v) => v.split(",")),
+      // The tesserix client group: the only one the database's group admits on 5432.
+      securityGroups: [foundation("postgres/clients/tesserix/security-group-id")],
+    };
+    const adminSecretArn = foundation("postgres/admin-secret-arn");
+    const sharedWebAcl = foundation("waf/cloudfront-web-acl-arn");
+    // The application connection: database tesserix_admin, role tesserix_app (created by Migrate).
+    const dbEnv = {
+      TESSERIX_DB_HOST: foundation("postgres/endpoint"),
+      TESSERIX_DB_PORT: foundation("postgres/port"),
+      TESSERIX_DB_NAME: "tesserix_admin",
+      TESSERIX_DB_USER: "tesserix_app",
+      TESSERIX_DB_SSLMODE: "require",
+    };
+
+    // Secrets are SSM SecureStrings Mahesh creates before the first deploy (README). Each Lambda
+    // gets the names it lists in SSM_ENV and reads them through the Parameters and Secrets
+    // extension at start (platform-api config.LoadSSMEnv, the apps' lib/aws/ssm-env.ts); never
+    // plain env, never an output. Each consumer may read exactly the parameters it lists.
+    const ssmLayer = aws.ssm.getParameterOutput({
+      name: "/aws/service/aws-parameters-and-secrets-lambda-extension/arm64/latest",
+    }).value;
+    // A name written "?name" is optional (SSM_ENV's "?" marker): missing, the app runs without
+    // that feature. Only for non-security settings such as an analytics key; secrets stay required.
+    const asLambdaSsm = (s: Record<string, string>) => ({
+      SSM_ENV: Object.entries(s)
+        .map(([k, v]) => (v.startsWith("?") ? `${k}=?${prefix}/${v.slice(1)}` : `${k}=${prefix}/${v}`))
+        .join(","),
+    });
+    const ssmRead = (s: Record<string, string>) => [
+      { actions: ["ssm:GetParameter"], resources: [...new Set(Object.values(s).map((v) => v.replace(/^\?/, "")))].map(paramArn) },
+      // SecureStrings use the account's aws/ssm key; decrypt only through SSM.
+      {
+        actions: ["kms:Decrypt"],
+        resources: ["*"],
+        conditions: [{ test: "StringEquals", variable: "kms:ViaService", values: [`ssm.${region}.amazonaws.com`] }],
+      },
+    ];
+    // Values this stack publishes below and the apps read at runtime through SSM_ENV, not as
+    // env: each would otherwise be a cycle. platform-api's IAM_PRINCIPALS needs the apps' roles;
+    // the Cognito client's callback URLs need the console's URL; each app's own origin is its
+    // distribution's URL. A cold start before they exist fails and the next request reads again.
+    const platformApiUrlParam = "platform-api/url";
+
+    // shortcut: we build the Go binaries ourselves, as mark8ly does. SST 4.17's Go runtime runs
+    // `go build <rel>` without a leading ./, so a main package below the module root resolves as a
+    // stdlib path. Drop this for `runtime: "go"` once SST prefixes the path.
+    const { execFileSync } = await import("node:child_process");
+    const path = await import("node:path");
+    const goBundle = (name: string, pkg: string) => {
+      const out = path.join($cli.paths.root, ".sst", "artifacts", "go", name);
+      execFileSync("go", ["build", "-trimpath", "-ldflags", "-s -w", "-o", path.join(out, "bootstrap"), pkg], {
+        cwd: path.join($cli.paths.root, "../../platform-api"),
+        env: { ...process.env, CGO_ENABLED: "0", GOOS: "linux", GOARCH: "arm64" },
+        stdio: "inherit",
+      });
+      return out;
+    };
+    const goFunction = { runtime: "provided.al2023" as const, handler: "bootstrap", architecture: "arm64" as const };
+
+    // ─── Migrate: database, role and migrations ─────────────────────────
+    // Run by `sst deploy` itself, before any app code changes (MigrateRun below).
+    // BOOTSTRAP=1 connects as the RDS admin (its managed secret) to create tesserix_admin and the
+    // tesserix_app role, then applies the migrations as tesserix_app. Idempotent.
+    const migrateSecrets = { TESSERIX_DB_PASSWORD: "db/app-password" };
+    const migrateBundle = goBundle("migrate", "./cmd/migrate");
+    const migrate = new sst.aws.Function("Migrate", {
+      ...goFunction,
+      bundle: migrateBundle,
+      timeout: "5 minutes",
+      vpc,
+      layers: [ssmLayer],
+      environment: { ...dbEnv, BOOTSTRAP: "1", ADMIN_SECRET_ARN: adminSecretArn, ...asLambdaSsm(migrateSecrets) },
+      permissions: [
+        ...ssmRead(migrateSecrets),
+        { actions: ["secretsmanager:GetSecretValue"], resources: [adminSecretArn] },
+      ],
+    });
+    // Invokes Migrate during the deploy whenever its binary changes (the migrations are embedded
+    // in it, so a new migration changes the hash) or db/app-password gets a new version (Migrate
+    // sets the role's password from it, so rotating stays "update the parameter, deploy"). Its
+    // version only: the value is never read here. A FunctionError fails the resource and so
+    // `sst deploy`, and the app functions below depend on this run: they never take new code
+    // ahead of the schema. dependsOn the whole component so its role policies are in place first.
+    const { createHash } = await import("node:crypto");
+    const { readFileSync } = await import("node:fs");
+    const migrateRun = new aws.lambda.Invocation(
+      "MigrateRun",
+      {
+        functionName: migrate.name,
+        input: "{}",
+        triggers: {
+          bundle: createHash("sha256").update(readFileSync(path.join(migrateBundle, "bootstrap"))).digest("hex"),
+          appPassword: aws.ssm.getParameterOutput({ name: `${prefix}/db/app-password`, withDecryption: false }).version.apply(String),
+        },
+      },
+      { dependsOn: [migrate] },
+    );
+    // For each app function's `transform.function`. On the inner aws.lambda.Function: Pulumi
+    // does not pass a component's dependsOn down to the resources inside it. SST gives that
+    // function only `{ parent }` as options, so there is no dependsOn to merge.
+    const afterMigrate = (_args: unknown, opts: $util.CustomResourceOptions): undefined => {
+      opts.dependsOn = [migrateRun];
+    };
+
+    // ─── Console and site (OpenNext on CloudFront) ──────────────────────
+    const openNextVersion = "4.2.2"; // 3.x image optimizer breaks on Next >=16.2.6 (sst#6867)
+
+    // The console reads the platform database directly (CRM, audit, catalog), so its server runs
+    // in the private subnets with the client group, and reaches Cognito, Stripe and platform-api
+    // through the NAT. Deliberately unset: every ZITADEL_* (Cognito replaces it here),
+    // AUTH_PROVIDER and NEXT_PUBLIC_WEB_URL (only the Zitadel/legacy paths read them),
+    // CONSOLE_RBAC_ENFORCEMENT (kill switch, off = enforced), CONSOLE_ALLOWED_HOSTS,
+    // CONSOLE_CALLBACK_RETRY and FEDERATION_* (federation into mark8ly stays off).
+    const consoleSecrets = {
+      COGNITO_CLIENT_SECRET: "console/cognito-client-secret",
+      SESSION_ENCRYPT_KEY: "console/session-encrypt-key",
+      OPERATOR_TOKEN_ENCRYPT_KEY: "console/operator-token-encrypt-key",
+      LOGIN_THROTTLE_HASH_KEY: "console/login-throttle-hash-key",
+      TESSERIX_DB_PASSWORD: "db/app-password",
+      CRM_ERASURE_HASH_KEY: "crm/erasure-hash-key",
+      STRIPE_RESTRICTED_READ_KEY_TEST: "stripe/restricted-read-key-test",
+      STRIPE_RESTRICTED_READ_KEY_LIVE: "stripe/restricted-read-key-live",
+      STRIPE_WRITE_KEY_TEST: "stripe/write-key-test",
+      // STRIPE_WRITE_KEY_LIVE is added at cutover (Plan 6): until then this console's database is
+      // not the real one, and a live write from it would contradict GKE's record. Without it the
+      // live write paths refuse with StripeWriteUnavailableError.
+      PLATFORM_API_ORIGIN: platformApiUrlParam,
+      COGNITO_CLIENT_ID: "staff/console-client-id",
+      CONSOLE_PUBLIC_ORIGIN: "console/url",
+      COGNITO_REDIRECT_URI: "console/redirect-uri",
+    };
+    const consoleSite = new sst.aws.Nextjs("Console", {
+      path: "../../apps/console",
+      openNextVersion,
+      // The server's function URL accepts only this distribution (OAC; a Lambda@Edge function in
+      // us-east-1 signs each request, bodies up to 1 MB), so the edge ACL cannot be bypassed.
+      protection: "oac-with-edge-signing",
+      vpc,
+      server: { architecture: "arm64", layers: [ssmLayer] },
+      environment: {
+        IDENTITY_PROVIDER: "cognito",
+        COGNITO_ISSUER: issuer,
+        COGNITO_DOMAIN: managedLoginDomain,
+        PLATFORM_API_SIGV4: "true",
+        ...dbEnv,
+        ...asLambdaSsm(consoleSecrets),
+      },
+      permissions: ssmRead(consoleSecrets),
+      // The platform account's shared edge ACL (aws-foundation, us-east-1). SST's Cdn takes it
+      // as webAclArn (CloudFront's webAclId).
+      transform: {
+        cdn: (args) => {
+          args.webAclArn = sharedWebAcl;
+        },
+        server: (args) => {
+          args.transform = { ...args.transform, function: afterMigrate };
+        },
+      },
+    });
+
+    // ─── Staff pool console client ──────────────────────────────────────
+    // After the console: its callback URLs name the console's CloudFront URL, and the console
+    // reads the client id from SSM at runtime (staff/console-client-id), so there is no cycle.
     const client = pool.addClient("Console", {
       providers: googleSignin ? ["COGNITO", "Google"] : ["COGNITO"],
-      callbackUrls: [`${origin}/auth/callback`],
+      // The custom domain (still served by GKE until Plan 6) and the console's CloudFront URL.
+      callbackUrls: [`${origin}/auth/callback`, $interpolate`${consoleSite.url}/auth/callback`],
       transform: {
         client: (args, opts) => {
           // Cognito rejects a client that lists a provider which does not exist yet.
           if (google) opts.dependsOn = [...(Array.isArray(opts.dependsOn) ? opts.dependsOn : []), google];
           args.generateSecret = true;
-          // Managed-login code flow plus refresh only: no SRP/custom direct sign-in.
-          args.explicitAuthFlows = ["ALLOW_REFRESH_TOKEN_AUTH"];
+          // The console's own sign-in (InitiateAuth USER_PASSWORD_AUTH with
+          // SECRET_HASH, server-side only) plus refresh; the managed-login code
+          // flow is unaffected by this list and stays for federated sign-in.
+          args.explicitAuthFlows = ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"];
           args.allowedOauthFlows = ["code"];
           args.allowedOauthFlowsUserPoolClient = true;
           args.allowedOauthScopes = ["openid", "email", "profile"];
-          args.logoutUrls = [`${origin}/login`];
+          args.logoutUrls = [`${origin}/login`, $interpolate`${consoleSite.url}/login`];
           args.tokenValidityUnits = { accessToken: "minutes", idToken: "minutes", refreshToken: "hours" };
           args.accessTokenValidity = 15;
           args.idTokenValidity = 15;
@@ -150,14 +337,6 @@ export default $config({
       },
     });
 
-    // ─── Managed login (Cognito-hosted sign-in) ─────────────────────────
-    const domainPrefix = `tesserix-staff-${stage}`;
-    // Renaming "StaffDomain" replaces the domain (and it hangs off the pool, so the same user-loss warning applies).
-    const domain = new aws.cognito.UserPoolDomain("StaffDomain", {
-      domain: domainPrefix,
-      userPoolId: pool.id,
-      managedLoginVersion: 2,
-    });
     new aws.cognito.ManagedLoginBranding(
       "StaffBranding",
       { userPoolId: pool.id, clientId: client.id, useCognitoProvidedValues: true },
@@ -165,9 +344,7 @@ export default $config({
     );
 
     // Non-secret outputs as SSM String parameters: sst 4 has no `sst output`, and the invite script
-    // and the platform stack read these. Renaming a parameter breaks those readers.
-    const issuer = $interpolate`https://cognito-idp.${region}.amazonaws.com/${pool.id}`;
-    const managedLoginDomain = `https://${domainPrefix}.auth.${region}.amazoncognito.com`;
+    // and the apps read these. Renaming a parameter breaks those readers.
     const published: Record<string, $util.Input<string>> = {
       "pool-id": pool.id,
       "pool-arn": pool.arn,
@@ -183,12 +360,244 @@ export default $config({
       });
     }
 
+    // The site's own edge ACL: the form endpoints are public and unauthenticated, so they get a
+    // per-IP limit that blocks now; the managed groups count first, so false positives show in
+    // the sampled requests before any of them is switched to blocking.
+    const usEast1 = new aws.Provider("UsEast1", { region: "us-east-1", allowedAccountIds: [account] });
+    const visibility = (metricName: string) => ({ cloudwatchMetricsEnabled: true, metricName, sampledRequestsEnabled: true });
+    const managedCounting = (name: string, priority: number) => ({
+      name,
+      priority,
+      overrideAction: { count: {} },
+      statement: { managedRuleGroupStatement: { vendorName: "AWS", name } },
+      visibilityConfig: visibility(name),
+    });
+    const siteAcl = new aws.wafv2.WebAcl(
+      "SiteWebAcl",
+      {
+        name: `tesserix-site-${stage}`,
+        description: "Marketing site: form rate limit, managed rules counting",
+        scope: "CLOUDFRONT",
+        defaultAction: { allow: {} },
+        rules: [
+          {
+            name: "FormPostsPerIp",
+            priority: 0,
+            action: { block: {} },
+            statement: {
+              rateBasedStatement: {
+                limit: 100,
+                evaluationWindowSec: 300,
+                aggregateKeyType: "IP",
+                scopeDownStatement: {
+                  andStatement: {
+                    statements: [
+                      {
+                        byteMatchStatement: {
+                          searchString: "POST",
+                          positionalConstraint: "EXACTLY",
+                          fieldToMatch: { method: {} },
+                          textTransformations: [{ priority: 0, type: "NONE" }],
+                        },
+                      },
+                      {
+                        regexMatchStatement: {
+                          regexString: "^/api/(contact|waitlist)/?$",
+                          fieldToMatch: { uriPath: {} },
+                          textTransformations: [{ priority: 0, type: "NONE" }],
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+            visibilityConfig: visibility("FormPostsPerIp"),
+          },
+          managedCounting("AWSManagedRulesAmazonIpReputationList", 10),
+          managedCounting("AWSManagedRulesKnownBadInputsRuleSet", 20),
+          managedCounting("AWSManagedRulesCommonRuleSet", 30),
+        ],
+        visibilityConfig: visibility(`tesserix-site-${stage}`),
+      },
+      { provider: usEast1 },
+    );
+
+    // Outside the VPC: the site reaches nothing private, only platform-api, Turnstile and the CMS.
+    // Caching: SST's server cache policy (default TTL 0) honours the origin's no-store, which
+    // /api/form-stamp sets, and its origin request policy (Managed-AllViewerExceptHostHeader)
+    // forwards the viewer location headers, cloudfront-viewer-address included, which the
+    // Turnstile check reads. AWS_REGION is the Lambda runtime's own. TESSERIX_DB_* stay unset:
+    // with SITE_WRITES=platform-api the site has no database.
+    const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+    if (!turnstileSiteKey) throw new Error("NEXT_PUBLIC_TURNSTILE_SITE_KEY is not set: the site's forms are built with it (README)");
+    const siteSecrets = {
+      TURNSTILE_SECRET_KEY: "site/turnstile-secret-key",
+      SITE_FORM_SECRET: "site/form-secret",
+      CMS_WEBHOOK_SECRET: "site/cms-webhook-secret",
+      POSTHOG_KEY: "?site/posthog-key", // optional: analytics only
+      PLATFORM_API_ORIGIN: platformApiUrlParam,
+      SITE_ORIGIN: "site/url",
+    };
+    const site = new sst.aws.Nextjs("Site", {
+      path: "../../apps/web",
+      openNextVersion,
+      // The server's function URL accepts only this distribution (OAC; a Lambda@Edge function in
+      // us-east-1 signs each request, bodies up to 1 MB), so the edge ACL cannot be bypassed.
+      protection: "oac-with-edge-signing",
+      // ≥ 15 s: Turnstile verification alone can take ~10 s with its one retry.
+      server: { architecture: "arm64", layers: [ssmLayer], timeout: "20 seconds" },
+      environment: {
+        SITE_WRITES: "platform-api",
+        // The CMS's public host: the in-cluster URL GKE uses is not reachable from AWS.
+        CMS_URL: "https://cms.tesserix.app",
+        POSTHOG_HOST: "https://eu.i.posthog.com",
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: turnstileSiteKey, // build time
+        ...asLambdaSsm(siteSecrets),
+      },
+      permissions: ssmRead(siteSecrets),
+      transform: {
+        cdn: (args) => {
+          args.webAclArn = siteAcl.arn;
+        },
+        server: (args) => {
+          args.transform = { ...args.transform, function: afterMigrate };
+        },
+      },
+    });
+
+    // The nightly plan-catalog parity check, as on GKE (02:15 UTC). Retries off: a retry writes
+    // a second row for the same day. Its role is a read-only platform-api service (entitlements).
+    const paritySecrets = {
+      TESSERIX_DB_PASSWORD: "db/app-password",
+      STRIPE_RESTRICTED_READ_KEY_TEST: "stripe/restricted-read-key-test",
+      STRIPE_RESTRICTED_READ_KEY_LIVE: "stripe/restricted-read-key-live",
+      PLATFORM_API_ORIGIN: platformApiUrlParam,
+    };
+    const parity = new sst.aws.Function("ParityCheck", {
+      handler: "../../apps/console/scripts/parity-lambda.handler",
+      runtime: "nodejs22.x",
+      architecture: "arm64",
+      timeout: "5 minutes",
+      retries: 0,
+      vpc,
+      layers: [ssmLayer],
+      // server-only resolves to its empty build under react-server, as in the console's build:cron.
+      nodejs: { esbuild: { conditions: ["react-server"], external: ["pg-native"] } },
+      environment: { NODE_ENV: "production", PLATFORM_API_SIGV4: "true", ...dbEnv, ...asLambdaSsm(paritySecrets) },
+      permissions: ssmRead(paritySecrets),
+      transform: { function: afterMigrate },
+    });
+    // Created disabled: the entitlement pass asks mark8ly through platform-api, and mark8ly is
+    // not reachable from here until Plan 5 wires it; enabled now, every night would record a
+    // failed day. Turn on with mark8ly's wiring.
+    new sst.aws.Cron("ParityCheckSchedule", { schedule: "cron(15 2 * * ? *)", function: parity.arn, enabled: false });
+
+    // ─── platform-api (Lambda, IAM-only function URL) ───────────────────
+    // SECURITY: platform-api identifies callers from the request-context header the Lambda Web
+    // Adapter builds from the invoke event (platform-auth iam.go). That is trustworthy only while
+    // the URL is AWS_IAM, every lambda:InvokeFunction grant is held to lambda:InvokedViaFunctionUrl,
+    // and nothing else can invoke the function: a principal with a plain InvokeFunction could hand
+    // the Invoke API a made-up function-URL event naming any configured role. So: no resource-policy
+    // grants (SST adds none for IAM URLs), no event sources, and the only grants are the three
+    // identity policies below, to the console, site and parity roles.
+    const roleArn = (fn: $util.Input<sst.aws.Function>) => $util.output(fn).apply((f) => f.nodes.role.arn);
+    const consoleRole = roleArn(consoleSite.nodes.server!);
+    const siteRole = roleArn(site.nodes.server!);
+    const parityRole = parity.nodes.role.arn;
+    const apiSecrets = { TESSERIX_DB_PASSWORD: "db/app-password", CRM_ERASURE_HASH_KEY: "crm/erasure-hash-key" };
+    const platformApi = new sst.aws.Function("PlatformApi", {
+      ...goFunction,
+      bundle: goBundle("platform-api", "./cmd/server"),
+      memory: "512 MB",
+      timeout: "30 seconds",
+      vpc,
+      // The Lambda Web Adapter runs the Go server unchanged; the extension serves SSM_ENV.
+      layers: [`arn:aws:lambda:${region}:753240598075:layer:LambdaAdapterLayerArm64:30`, ssmLayer],
+      url: { authorization: "iam", cors: false },
+      environment: {
+        PORT: "8080",
+        AWS_LWA_PORT: "8080",
+        AWS_LWA_READINESS_CHECK_PATH: "/health",
+        APP_ENV: "production",
+        PLATFORM_API_AUTH_ENABLED: "true",
+        ...dbEnv,
+        COGNITO_ISSUER: issuer,
+        COGNITO_CONSOLE_CLIENT_ID: client.id,
+        // PRODUCT_SCOPE_PRODUCTS stays unset in Plan 4: declaring mark8ly without
+        // PRODUCT_SCOPE_MARK8LY_SUBJECTS makes platform-api refuse to boot, and mark8ly's IAM role
+        // ARNs (its subjects) exist only in Plan 5, which sets both. Nothing here is product-scoped.
+        IAM_PRINCIPALS: $util.all([consoleRole, siteRole, parityRole]).apply(([c, s, p]) =>
+          iamPrincipals([
+            [c, { kind: "operator-proxy" }],
+            [s, { kind: "service", capabilities: ["site-intake"] }],
+            [p, { kind: "service", capabilities: ["read-entitlements"] }],
+          ]),
+        ),
+        ...asLambdaSsm(apiSecrets),
+      },
+      permissions: ssmRead(apiSecrets),
+      transform: { function: afterMigrate },
+    });
+    // Separate policies rather than the callers' `permissions`: those are inline on roles that
+    // IAM_PRINCIPALS (on this function) already depends on.
+    for (const [name, role] of [["Console", consoleRole], ["Site", siteRole], ["ParityCheck", parityRole]] as const) {
+      new aws.iam.RolePolicy(`${name}InvokesPlatformApi`, {
+        role: role.apply((arn) => arn.split("/").pop()!),
+        policy: platformApi.arn.apply(invokeUrlPolicy),
+      });
+    }
+
+    // ─── Event bus: mark8ly production publishes here ───────────────────
+    const bus = new aws.cloudwatch.EventBus("EventBus", { name: "tesserix-platform" });
+    new aws.cloudwatch.EventBusPolicy("EventBusPolicy", {
+      eventBusName: bus.name,
+      policy: bus.arn.apply((arn) =>
+        JSON.stringify({
+          Version: "2012-10-17",
+          Statement: [
+            {
+              Sid: "Mark8lyProductionPuts",
+              Effect: "Allow",
+              Principal: { AWS: "arn:aws:iam::838547582458:root" },
+              Action: "events:PutEvents",
+              Resource: arn,
+            },
+          ],
+        }),
+      ),
+    });
+
+    // Non-secret outputs, as SSM String parameters like the staff ones. The apps read
+    // platform-api/url at runtime; migrate/function-name is for a manual re-run (README).
+    const platformApiUrl = platformApi.url.apply((u) => u.replace(/\/$/, ""));
+    const platformOutputs: Record<string, $util.Input<string>> = {
+      [platformApiUrlParam]: platformApiUrl,
+      "console/url": consoleSite.url,
+      "site/url": site.url,
+      "event-bus/arn": bus.arn,
+      "console/redirect-uri": $interpolate`${consoleSite.url}/auth/callback`,
+      "migrate/function-name": migrate.name,
+    };
+    for (const [key, value] of Object.entries(platformOutputs)) {
+      new aws.ssm.Parameter(`${key.replace(/(^|[-/])(\w)/g, (_, __, c: string) => c.toUpperCase())}Param`, {
+        name: `${prefix}/${key}`,
+        type: "String",
+        value,
+      });
+    }
+
     return {
       staffPoolId: pool.id,
       staffPoolArn: pool.arn,
       consoleClientId: client.id,
       issuer,
       managedLoginDomain,
+      platformApi: platformApiUrl,
+      console: consoleSite.url,
+      site: site.url,
+      eventBus: bus.arn,
+      migrate: migrate.name,
     };
   },
 });

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	authcore "github.com/tesserix/tesserix-home/platform-auth"
+
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/federation"
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/productscope"
 )
@@ -26,6 +28,11 @@ type Config struct {
 	// nobody, which is every deployment until a product is given a machine
 	// identity against this API.
 	ProductScope *productscope.Registry
+	// SiteOrigin is the marketing site's origin (SITE_ORIGIN), for the link on
+	// the waitlist unsubscribe page. Empty means the site module's own default.
+	SiteOrigin string
+	// ErasureHashKey is CRM_ERASURE_HASH_KEY (secret; never logged).
+	ErasureHashKey string
 }
 
 // Auth is the Zitadel wiring (ADR-003 D8).
@@ -52,6 +59,10 @@ type Auth struct {
 	// set, the Zitadel variables are no longer required.
 	CognitoIssuer   string
 	CognitoClientID string
+
+	// IAM, when non-nil (IAM_PRINCIPALS set), identifies callers by IAM role
+	// instead of a bearer token. Nil keeps today's bearer path exactly.
+	IAM *authcore.IAMRegistry
 }
 
 // Database describes the connection to tesserix-postgres.
@@ -116,10 +127,16 @@ func env(name, fallback string) string {
 // turned a startup failure — visible in a rollout, blocked by a readiness
 // probe — into an intermittent runtime one.
 func Load() (Config, error) {
+	// On Lambda the secrets arrive through SSM_ENV; everything below reads them.
+	if err := LoadSSMEnv(); err != nil {
+		return Config{}, err
+	}
 	cfg := Config{
 		Port:            env("PORT", defaultPort),
 		Env:             env("APP_ENV", "development"),
 		ShutdownTimeout: defaultShutdownTimeout,
+		SiteOrigin:      env("SITE_ORIGIN", ""),
+		ErasureHashKey:  env("CRM_ERASURE_HASH_KEY", ""),
 		Auth: Auth{
 			// Opt-OUT, since #269. This was opt-IN while the service composed
 			// no modules and there was nothing to protect; the tickets module
@@ -202,6 +219,22 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.ProductScope = scope
+
+	if raw := os.Getenv("IAM_PRINCIPALS"); raw != "" {
+		// Set but blank is a mistake, not "unset": silently falling back to
+		// bearer auth would change the trust model.
+		iam, err := authcore.ParseIAMPrincipals(raw, scope.HasProduct)
+		if err != nil {
+			return Config{}, err
+		}
+		iam.OperatorTokenHeader = env("OPERATOR_TOKEN_HEADER", authcore.DefaultOperatorTokenHeader)
+		// IAM service roles are scoped to their product the same way machine
+		// subjects are, so the modules' ProductFor(principal.Subject) just works.
+		if cfg.ProductScope, err = scope.WithSubjects(iam.ProductSubjects()); err != nil {
+			return Config{}, fmt.Errorf("IAM_PRINCIPALS: %w", err)
+		}
+		cfg.Auth.IAM = iam
+	}
 
 	return cfg, nil
 }

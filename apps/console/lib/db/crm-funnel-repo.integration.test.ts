@@ -24,7 +24,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
  * a real test is that the shipped statements are the ones executed.
  */
 
-const MIGRATIONS_DIR = path.resolve(__dirname, "../../../web/db/migrations");
+const MIGRATIONS_DIR = path.resolve(__dirname, "../../../../platform-api/migrations");
 
 function readMigration(filename: string): string {
   return readFileSync(path.join(MIGRATIONS_DIR, filename), "utf-8");

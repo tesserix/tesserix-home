@@ -1,15 +1,30 @@
 name: Deploy (AWS platform)
 
-# Deploys infra/aws (the tesserix-platform SST app) from main once CI has passed:
-# one stage, production, behind the `production` environment's required reviewer.
+# Deploys infra/aws (the tesserix-platform SST app: console, site, platform-api, Migrate) from
+# main: one stage, production, behind the `production` environment's required reviewer.
 # Credentials come from GitHub OIDC: arn:aws:iam::916521377677:role/github-deploy
 # (aws-foundation module `github_platform`, AdministratorAccess). Its trust for this
 # repo's `production` environment comes from tesserix/aws-foundation (#7, applied).
-# The job is skipped while that variable is empty, so main stays green before setup.
+# Both jobs are skipped while that variable is empty, so main stays green before setup.
+#
+# What ships is gated on BOTH test workflows, because the deploy builds everything from source:
+# `CI` (TypeScript: console, site, packages, infra/aws, this file) and `Platform API` (Go:
+# platform-api, platform-auth). Each runs only for the paths it owns, so a commit may start one,
+# the other or both. This workflow follows the completion of either and the `gate` job
+# (infra/aws/deploy-gate.ts) picks the newest commit on main that started either, and ships it
+# only if the newest run of EACH workflow for that commit or an ancestor succeeded. A run still in
+# progress defers to its own completion, which re-runs the gate; a red run blocks until a later
+# commit is green. Chosen over folding the Go suites into ci.yml, which would undo platform-api.yml's
+# separate path filters (ADR-003 D1), and over gating on one sha's own runs only, which would ship
+# a JS commit on top of a red Go change before it, or never ship a commit whose CI finished first.
+#
+# One deploy at a time (concurrency); a commit already deployed is skipped
+# (/tesserix-platform/production/deployed-sha), unless the workflow is run by hand. Migrations run
+# inside `sst deploy`, before the app functions update (sst.config.ts, MigrateRun).
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Platform API]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -19,34 +34,99 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  id-token: write
   contents: read
 
 jobs:
-  production:
-    name: sst deploy --stage production
-    if: ${{ vars.AWS_PLATFORM_DEPLOY_ROLE_ARN != '' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) }}
+  gate:
+    name: pick the commit to ship
+    if: ${{ vars.AWS_PLATFORM_DEPLOY_ROLE_ARN != '' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push') }}
     runs-on: ubuntu-latest
-    environment: production
-    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-        with:
-          version: 10.17.1
+          ref: main
+          fetch-depth: 0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
-          cache: 'pnpm'
+      - id: pick
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node --experimental-strip-types infra/aws/deploy-gate.ts
+
+  production:
+    name: sst deploy --stage production
+    needs: gate
+    if: ${{ needs.gate.outputs.sha != '' }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          fetch-depth: 0
       - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
         with:
           role-to-assume: ${{ vars.AWS_PLATFORM_DEPLOY_ROLE_ARN }}
           aws-region: ap-south-1
-      - run: pnpm install --frozen-lockfile
-      # pre-token.ts bundles @tesserix/platform-auth's dist, which is gitignored.
-      - run: pnpm turbo run build --filter=@tesserix/platform-auth
+      # Skips a commit already deployed, or older than the one deployed (a gate run that waited
+      # behind a newer deploy). A deployed commit this checkout lacks (history rewritten) deploys.
+      - name: Already deployed?
+        id: guard
+        env:
+          SHA: ${{ needs.gate.outputs.sha }}
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          if deployed=$(aws ssm get-parameter --name /tesserix-platform/production/deployed-sha \
+              --query Parameter.Value --output text 2> /tmp/ssm-error.txt); then :
+          elif grep -q ParameterNotFound /tmp/ssm-error.txt; then deployed=""
+          else cat /tmp/ssm-error.txt; exit 1
+          fi
+          if [ "$BY_HAND" != true ] && [ -n "$deployed" ] && git merge-base --is-ancestor "$SHA" "$deployed" 2> /dev/null; then
+            echo "::notice::$SHA is already deployed ($deployed is live); nothing to do"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        if: steps.guard.outputs.deploy == 'true'
+        with:
+          version: 10.17.1
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        if: steps.guard.outputs.deploy == 'true'
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      # platform-api and the migrations Lambda are Go binaries built during the deploy.
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        if: steps.guard.outputs.deploy == 'true'
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: platform-api/go.sum
+      - if: steps.guard.outputs.deploy == 'true'
+        run: pnpm install --frozen-lockfile
+      # pre-token.ts and the console bundle the workspace packages' dist, which is gitignored.
+      - if: steps.guard.outputs.deploy == 'true'
+        run: pnpm --filter './packages/*' build
+      # Runs Migrate before the app functions update; a failed migration fails this step.
       - name: Deploy
+        if: steps.guard.outputs.deploy == 'true'
         working-directory: infra/aws
+        env:
+          # Inlined into the site's forms at build time (a public key; README, "Turnstile").
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
         run: npx sst deploy --stage production
+      - name: Record the deployed commit
+        if: steps.guard.outputs.deploy == 'true'
+        env:
+          SHA: ${{ needs.gate.outputs.sha }}
+        run: aws ssm put-parameter --name /tesserix-platform/production/deployed-sha --type String --value "$SHA" --overwrite

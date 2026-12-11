@@ -1,11 +1,11 @@
 # Tesserix Home
 
-The Tesserix company site: public marketing pages, the contact and waitlist forms, and the SendGrid event webhook. Built with Next.js 16, React 19, and Tailwind CSS. It has no sign-in; operators use the staff console (`apps/console`).
+The Tesserix company site: public marketing pages and the contact and waitlist forms. Built with Next.js 16, React 19, and Tailwind CSS. It has no sign-in; operators use the staff console (`apps/console`).
 
 ## Features
 
 - **Marketing Pages**: Public-facing marketing, product and legal pages (content from the CMS, with a bundled fallback)
-- **Contact and waitlist**: `/api/contact`, `/api/waitlist`, `/webhooks/sendgrid`
+- **Contact and waitlist**: `/api/contact`, `/api/waitlist` (database on GKE; platform-api on AWS with `SITE_WRITES=platform-api`), behind Turnstile, a honeypot and a minimum fill time
 - **Design System**: Uses @tesserix/web
 - **Animations**: Framer Motion
 - **E2E Testing**: Playwright test suite
@@ -15,8 +15,7 @@ The Tesserix company site: public marketing pages, the contact and waitlist form
 ```unknown
 app/
 ├── (marketing)/       # Public marketing pages
-├── api/               # contact, waitlist, analytics-config, revalidate, health
-├── webhooks/sendgrid/ # SendGrid event webhook
+├── api/               # contact, waitlist, form-stamp, analytics-config, revalidate, health
 ├── layout.tsx         # Root layout
 ├── globals.css        # Global styles
 ├── error.tsx          # Error boundary
@@ -27,7 +26,7 @@ app/
 
 ## Environment Variables
 
-See `.env.example` (site origin, CMS, PostHog, Tesserix database, SendGrid webhook key).
+See `.env.example` (site origin, CMS, PostHog, form write path, Tesserix database, Turnstile and form-stamp secrets).
 
 ## Getting Started
 

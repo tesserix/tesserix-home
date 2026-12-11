@@ -165,7 +165,7 @@ beforeAll(async () => {
     // `recordTemplatedDm` substitutes in.
     "0049_crm_opportunities_voided.sql",
   ]) {
-    const migrationPath = path.resolve(__dirname, "../../../web/db/migrations", migration);
+    const migrationPath = path.resolve(__dirname, "../../../../platform-api/migrations", migration);
     await db.exec(readFileSync(migrationPath, "utf-8"));
   }
 });

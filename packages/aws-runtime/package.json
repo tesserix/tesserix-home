@@ -1,0 +1,38 @@
+{
+  "name": "@tesserix/aws-runtime",
+  "version": "0.0.0",
+  "private": true,
+  "exports": {
+    "./ssm-env": {
+      "types": "./dist/ssm-env.d.ts",
+      "import": "./dist/ssm-env.mjs",
+      "require": "./dist/ssm-env.js"
+    },
+    "./sigv4": {
+      "types": "./dist/sigv4.d.ts",
+      "import": "./dist/sigv4.mjs",
+      "require": "./dist/sigv4.js"
+    }
+  },
+  "files": ["dist"],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup",
+    "lint": "eslint --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/credential-provider-node": "^3.972.102",
+    "aws4fetch": "^1.0.18"
+  },
+  "devDependencies": {
+    "@tesserix/eslint-config": "workspace:*",
+    "@tesserix/tsconfig": "workspace:*",
+    "@types/node": "^20",
+    "eslint": "^9",
+    "tsup": "^8.5.0",
+    "typescript": "5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

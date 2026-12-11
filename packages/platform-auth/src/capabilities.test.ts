@@ -153,6 +153,9 @@ describe("the capability set is a contract with Zitadel", () => {
       // read the entitlement matrix WITHOUT a console session, which is what
       // an unattended parity run has and an operator's Zitadel token is not.
       "read-entitlements",
+      // Plan 4: the marketing site's lead-intake Lambda. A MACHINE capability,
+      // so it locks no operator out.
+      "site-intake",
     ]);
   });
 
@@ -383,6 +386,15 @@ describe("read-announcements capability", () => {
     expect(SURFACE_CAPABILITIES).not.toContain("read-announcements");
     expect(RISK_CAPABILITIES).not.toContain("read-announcements");
     expect(MACHINE_CAPABILITIES).toContain("read-announcements");
+  });
+});
+
+describe("site-intake capability", () => {
+  it("is machine-only: neither surface nor verb, and implied by nothing", () => {
+    expect(MACHINE_CAPABILITIES).toContain("site-intake");
+    expect(SURFACE_CAPABILITIES).not.toContain("site-intake");
+    expect(toCapabilities(["read", "crm", "billing"])).not.toContain("site-intake");
+    expect(hasCapability(["site-intake"], "crm")).toBe(false);
   });
 });
 

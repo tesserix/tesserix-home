@@ -10,7 +10,7 @@ import { closeTesserixPool, isDatabaseConfigured, tesserixQuery } from "@/lib/db
  * # Why this exists
  *
  * Migrations here are applied BY HAND and deploys are NOT. Kargo ships the
- * console on merge; `apps/web/scripts/db-migrate.mjs` does not ride along.
+ * console on merge; `platform-api/cmd/migrate` does not ride along.
  * Nothing in CI, ArgoCD or Kargo checks that the schema a new image needs is
  * actually present, so the only thing between a merge and a broken surface was
  * whether somebody read the PR description. That failed twice inside one hour
@@ -265,7 +265,7 @@ export async function runSchemaPreflight(options: PreflightOptions = {}): Promis
         `TLS, which is ON by default here — a plain Postgres REFUSES the ` +
         `negotiation rather than falling back, so the failure reads like bad ` +
         `credentials (set TESSERIX_DB_SSLMODE=disable against one, exactly as ` +
-        `db-migrate.mjs documents); or a database that has never been ` +
+        `the platform-api migrator documents); or a database that has never been ` +
         `migrated by the runner at all (42P01 — no schema_migrations table).`,
     );
     return EXIT_PREFLIGHT_FAILED;
@@ -301,7 +301,7 @@ export async function runSchemaPreflight(options: PreflightOptions = {}): Promis
     `${TAG} FIX: apply them with the runner, from a checkout at this image's ` +
       `commit, with TESSERIX_DB_HOST/PORT/NAME/USER/PASSWORD set:`,
   );
-  console.error(`${TAG}     node apps/web/scripts/db-migrate.mjs`);
+  console.error(`${TAG}     cd platform-api && go run ./cmd/migrate`);
   console.error(
     `${TAG} Do NOT pipe the .sql files through psql. That applies the DDL ` +
       `WITHOUT writing schema_migrations, so the schema is right, the ledger ` +

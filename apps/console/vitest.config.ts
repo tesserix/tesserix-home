@@ -49,7 +49,7 @@ const SERVER_ONLY_ALIAS = { "server-only": join(import.meta.dirname, "test/serve
  * and not in the CI workflow — `next build` still has to exercise the real
  * published artifact, so the build step stays exactly as it is.
  *
- * Only these two need it. `@tesserix/web` is a genuine published dependency
+ * Only these (and @tesserix/aws-runtime, same reason) need it. `@tesserix/web` is a genuine published dependency
  * rather than workspace source (`server.deps.inline` below is what it needs);
  * `@tesserix/crm-country` ships `index.mjs` directly with no build step, so it
  * has no artifact to go stale.
@@ -57,6 +57,8 @@ const SERVER_ONLY_ALIAS = { "server-only": join(import.meta.dirname, "test/serve
 const WORKSPACE_SRC_ALIAS = {
   "@tesserix/console-core": join(import.meta.dirname, "../../packages/console-core/src/index.ts"),
   "@tesserix/platform-auth": join(import.meta.dirname, "../../packages/platform-auth/src/index.ts"),
+  "@tesserix/aws-runtime/ssm-env": join(import.meta.dirname, "../../packages/aws-runtime/src/ssm-env.ts"),
+  "@tesserix/aws-runtime/sigv4": join(import.meta.dirname, "../../packages/aws-runtime/src/sigv4.ts"),
 };
 
 const SHARED = {

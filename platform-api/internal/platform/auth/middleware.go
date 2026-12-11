@@ -37,6 +37,31 @@ func FromContext(ctx context.Context) (*Principal, bool) {
 // 14 mutations inherited the weakest gate by saying nothing.
 func Authenticate(v *Verifier, log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if reg := v.IAM(); reg != nil {
+			// IAM caller identity (AWS). The request-context header is trusted
+			// ONLY while: (a) the function URL is AWS_IAM and the Lambda Web
+			// Adapter builds the header from the invoke event; (b) every
+			// lambda:InvokeFunction permission on this function is conditioned
+			// on lambda:InvokedViaFunctionUrl = true (otherwise a principal
+			// can call the Invoke API directly with a hand-made function-URL
+			// event claiming any authorizer.iam.userArn); and (c) the function
+			// has no other event source or resource-policy grant. It must
+			// never be exposed through a non-IAM front either. The
+			// Authorization header plays no part here.
+			principal, err := v.VerifyIAM(r.Context(),
+				r.Header.Get(RequestContextHeader), r.Header.Get(reg.OperatorTokenHeader))
+			if err != nil {
+				log.WarnContext(r.Context(), "iam caller rejected",
+					slog.String("error", err.Error()),
+					slog.String("path", r.URL.Path),
+				)
+				unauthorized(w, r)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey, principal)))
+			return
+		}
+
 		raw, ok := bearerToken(r)
 		if !ok {
 			// No token at all is not a misconfiguration worth a loud log — it is

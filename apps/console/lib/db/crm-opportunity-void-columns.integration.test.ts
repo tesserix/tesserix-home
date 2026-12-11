@@ -20,7 +20,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
  * rediscover by breaking them.
  */
 
-const MIGRATIONS_DIR = path.resolve(__dirname, "../../../web/db/migrations");
+const MIGRATIONS_DIR = path.resolve(__dirname, "../../../../platform-api/migrations");
 const VOID_MIGRATION = "0049_crm_opportunities_voided.sql";
 
 function readMigration(filename: string): string {
@@ -197,7 +197,7 @@ describe("0049_crm_opportunities_voided.sql", () => {
   });
 
   it("applies cleanly onto a database that already has its effect", async () => {
-    // `scripts/db-migrate.mjs` exits on the first migration that throws, so a
+    // the platform-api migrator exits on the first migration that throws, so a
     // migration that cannot meet its own effect twice wedges the runner and
     // every LATER migration silently stops being applied (tesserix-home#509).
     // Its own pglite instance: this re-applies a migration, which the shared

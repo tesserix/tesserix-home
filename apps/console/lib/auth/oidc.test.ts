@@ -153,11 +153,27 @@ describe("safeReturnPath", () => {
     expect(safeReturnPath("/platform/tickets")).toBe("/platform/tickets");
   });
 
+  it("keeps the query and hash", () => {
+    expect(safeReturnPath("/platform/tickets?status=open&q=a%20b#row-3")).toBe("/platform/tickets?status=open&q=a%20b#row-3");
+  });
+
+  it("keeps a percent-encoded tab: it stays a path segment, not a separator", () => {
+    expect(safeReturnPath("/%09/evil.example")).toBe("/%09/evil.example");
+  });
+
   it.each([
     ["an absolute URL", "https://evil.example/steal"],
+    ["javascript:", "javascript:alert(1)"],
     ["protocol-relative", "//evil.example"],
     ["backslash variant", "/\\evil.example"],
+    ["a backslash later on", "/a\\..\\\\evil.example"],
+    ["a tab that parsers drop", "/\t/evil.example"],
+    ["a newline that parsers drop", "/\n/evil.example"],
+    ["a carriage return", "/\r/evil.example"],
+    ["DEL", "/\x7f/evil.example"],
+    ["a dot segment that collapses to //", "/.//evil.example"],
     ["a bare word", "platform"],
+    ["empty", ""],
     ["null", null],
   ])("refuses %s", (_label, raw) => {
     expect(safeReturnPath(raw)).toBe("/");

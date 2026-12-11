@@ -15,6 +15,8 @@ import {
   AnimateOnScroll,
 } from "@tesserix/web";
 
+import { Honeypot, Turnstile, turnstileEnabled, useFormStamp } from "@/components/marketing/form-guard";
+
 const expectations = [
   "A reply from a person, usually within one business day",
   "No chatbot queue, no ticket black hole",
@@ -26,6 +28,10 @@ export function ContactForm({ products }: { products: { slug: string; title: str
   const [submitted, setSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const stamp = useFormStamp();
+  const [token, setToken] = useState("");
+  // Bumped after a failed submit to remount Turnstile: its token is single-use.
+  const [attempt, setAttempt] = useState(0);
 
   const validateForm = (formData: FormData) => {
     const newErrors: Record<string, string> = {};
@@ -59,6 +65,10 @@ export function ContactForm({ products }: { products: { slug: string; title: str
     }
 
     setErrors({});
+    if (turnstileEnabled && !token) {
+      setSubmitError("Please wait a moment for the verification check to finish.");
+      return;
+    }
     setSubmitError(null);
     setIsSubmitting(true);
 
@@ -73,6 +83,9 @@ export function ContactForm({ products }: { products: { slug: string; title: str
           company: formData.get("company"),
           interest: formData.get("interest"),
           message: formData.get("message"),
+          hp_field_x: formData.get("hp_field_x") ?? "",
+          formStamp: stamp,
+          turnstileToken: token,
         }),
       });
 
@@ -85,6 +98,8 @@ export function ContactForm({ products }: { products: { slug: string; title: str
 
       setSubmitted(true);
     } catch (error) {
+      setToken("");
+      setAttempt((n) => n + 1);
       setSubmitError(
         error instanceof Error
           ? error.message
@@ -137,7 +152,8 @@ export function ContactForm({ products }: { products: { slug: string; title: str
                   </p>
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+                <form onSubmit={handleSubmit} className="relative space-y-6" noValidate>
+                  <Honeypot />
                   <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                     <div className="space-y-2">
                       <Label htmlFor="firstName">
@@ -237,6 +253,8 @@ export function ContactForm({ products }: { products: { slug: string; title: str
                       </p>
                     )}
                   </div>
+
+                  <Turnstile key={attempt} action="contact" onToken={setToken} />
 
                   {submitError && (
                     <p role="alert" className="text-sm text-destructive">

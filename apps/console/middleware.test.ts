@@ -8,6 +8,9 @@ vi.mock("@tesserix/platform-auth", async (importOriginal) => ({
   verifySession: vi.fn(),
 }));
 
+const ssm = vi.hoisted(() => ({ ensureSsmEnv: vi.fn() }));
+vi.mock("@tesserix/aws-runtime/ssm-env", () => ssm);
+
 import { verifySession } from "@tesserix/platform-auth";
 import { middleware } from "./middleware";
 import { CONSOLE_PATHNAME_HEADER } from "./lib/auth/console-pathname";
@@ -264,5 +267,31 @@ describe("the metrics scrape path", () => {
   it("does not exempt a path that merely starts with the literal", async () => {
     const res = await middleware(req(`${BASE}/api/internal/metrics/../parity-check`));
     expect(res.status).toBe(401);
+  });
+});
+
+describe("an anonymous page request is sent to sign in", () => {
+  it("goes to the console's own /login form under Cognito", async () => {
+    vi.stubEnv("IDENTITY_PROVIDER", "cognito");
+    const res = await middleware(req(`${BASE}/platform/crm?tab=leads`));
+    vi.unstubAllEnvs();
+    const location = new URL(res.headers.get("location") ?? "");
+    expect(location.pathname).toBe("/login");
+    expect(location.searchParams.get("returnTo")).toBe("/platform/crm?tab=leads");
+  });
+});
+
+describe("on AWS (SSM_ENV set)", () => {
+  it("loads the secrets before verifying a session, and fails closed when it cannot", async () => {
+    vi.stubEnv("SSM_ENV", "SESSION_ENCRYPT_KEY=/tesserix-platform/production/console/session-encrypt-key");
+    ssm.ensureSsmEnv.mockRejectedValueOnce(new Error("ssm-env: /x: 400"));
+    await expect(middleware(req(`${BASE}/platform/crm`))).rejects.toThrow("ssm-env");
+    expect(verifySession).not.toHaveBeenCalled();
+
+    ssm.ensureSsmEnv.mockResolvedValueOnce(undefined);
+    await middleware(req(`${BASE}/platform/crm`));
+    expect(verifySession).not.toHaveBeenCalled(); // no cookie: redirected before verification
+    expect(ssm.ensureSsmEnv).toHaveBeenCalledTimes(2);
+    vi.unstubAllEnvs();
   });
 });

@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 
 import { machineCredential } from "@/lib/auth/machine-token";
+import { sigv4Enabled } from "@/lib/aws/sigv4";
 import { performParityCheck, runEntitlementParityCheck } from "@/lib/billing/parity-run";
 import { CATALOG_SOURCES } from "@/lib/billing/source-policy";
 import { STRIPE_MODES } from "@/lib/billing/stripe-read";
@@ -261,6 +262,9 @@ function entitlementPreconditionGap(): { reason: string; stream: "out" | "err" }
       stream: "err",
     };
   }
+  // Under SigV4 (AWS) the job's own IAM role is the machine identity: no token
+  // to mint, so no Zitadel credential to need (lib/platform-api.ts).
+  if (sigv4Enabled()) return null;
   const resolution = machineCredential();
   if (resolution.state === "absent") {
     // The ordinary unprovisioned state. stdout, because nothing is wrong.

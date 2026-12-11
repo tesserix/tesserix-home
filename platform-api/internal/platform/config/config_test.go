@@ -19,6 +19,7 @@ func setEnv(t *testing.T, kv map[string]string) {
 		"TESSERIX_DB_MAX_CONNS",
 		"PLATFORM_API_AUTH_ENABLED", "ZITADEL_ISSUER", "ZITADEL_PROJECT_ID",
 		"ZITADEL_CONSOLE_CLIENT_ID", "COGNITO_ISSUER", "COGNITO_CONSOLE_CLIENT_ID",
+		"IAM_PRINCIPALS", "OPERATOR_TOKEN_HEADER", "PRODUCT_SCOPE_PRODUCTS", "PRODUCT_SCOPE_MARK8LY_SUBJECTS",
 		"PLATFORM_API_CLUSTER_READ_ENABLED", "PLATFORM_API_CLUSTER_API_SERVER",
 		"PLATFORM_API_CLUSTER_TOKEN_PATH", "PLATFORM_API_CLUSTER_CA_PATH",
 		"PLATFORM_API_CLUSTER_NAMESPACE_PATH",
@@ -379,5 +380,52 @@ func TestCognitoIssuerWithoutClientIDIsRefused(t *testing.T) {
 	_, err := config.Load()
 	if err == nil || !strings.Contains(err.Error(), "COGNITO_CONSOLE_CLIENT_ID") {
 		t.Fatalf("err = %v, want it to name COGNITO_CONSOLE_CLIENT_ID", err)
+	}
+}
+
+const iamSvcRole = "arn:aws:iam::916521377677:role/site-intake"
+
+func TestIAMPrincipalsUnsetLeavesTheBearerPathAlone(t *testing.T) {
+	setEnv(t, validEnv())
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Auth.IAM != nil {
+		t.Fatal("IAM must be off when IAM_PRINCIPALS is unset")
+	}
+}
+
+func TestIAMPrincipalsLoadScopesTheServiceToItsProduct(t *testing.T) {
+	e := validEnv()
+	e["PRODUCT_SCOPE_PRODUCTS"] = "mark8ly"
+	e["PRODUCT_SCOPE_MARK8LY_SUBJECTS"] = "sub-1"
+	e["IAM_PRINCIPALS"] = `{"` + iamSvcRole + `":{"kind":"service","capabilities":["site-intake"],"product":"mark8ly"}}`
+	e["OPERATOR_TOKEN_HEADER"] = "x-op"
+	setEnv(t, e)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slug, ok := cfg.ProductScope.ProductFor("iam:" + iamSvcRole); !ok || slug != "mark8ly" {
+		t.Errorf("scope = %q, %v", slug, ok)
+	}
+	if cfg.Auth.IAM == nil || cfg.Auth.IAM.OperatorTokenHeader != "x-op" {
+		t.Errorf("IAM = %+v", cfg.Auth.IAM)
+	}
+}
+
+func TestIAMPrincipalsRefusedAtStartup(t *testing.T) {
+	for name, raw := range map[string]string{
+		"malformed":       `{`,
+		"blank":           "   ",
+		"unknown product": `{"` + iamSvcRole + `":{"kind":"service","capabilities":["site-intake"],"product":"mark8ly"}}`,
+	} {
+		e := validEnv()
+		e["IAM_PRINCIPALS"] = raw
+		setEnv(t, e)
+		if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "IAM_PRINCIPALS") {
+			t.Errorf("%s: err = %v", name, err)
+		}
 	}
 }

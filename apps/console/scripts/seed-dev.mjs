@@ -10,8 +10,8 @@
 //
 // #271 asks for a seed "derived from the migrations, not hand-maintained SQL
 // that drifts from them", so this script only ever INSERTs. Every table and
-// column it writes comes from apps/web/db/migrations/, applied by
-// apps/web/scripts/db-migrate.mjs. If a migration adds a NOT NULL column, this
+// column it writes comes from platform-api/migrations/, applied by
+// platform-api/cmd/migrate. If a migration adds a NOT NULL column, this
 // script fails loudly on the next run rather than seeding a shape the
 // application no longer expects — which is the behaviour that keeps it honest.
 //

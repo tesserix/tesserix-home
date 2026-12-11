@@ -70,7 +70,7 @@ beforeEach(async () => {
   for (const file of MIGRATIONS) {
     // Seven levels up from `app/(console)/platform/crm/[organisation]` is
     // the repo root.
-    const migration = path.resolve(__dirname, "../../../../../../../apps/web/db/migrations", file);
+    const migration = path.resolve(__dirname, "../../../../../../../platform-api/migrations", file);
     await db.exec(readFileSync(migration, "utf-8"));
   }
   vi.mocked(getCurrentSession).mockResolvedValue({
