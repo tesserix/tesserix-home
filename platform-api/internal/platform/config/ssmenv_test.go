@@ -45,11 +45,29 @@ func TestLoadSSMEnv(t *testing.T) {
 	}
 
 	// A stray comma is refused, as the TypeScript loader does (packages/aws-runtime).
-	for _, spec := range []string{"SSMENV_TEST_C=/t/missing", "SSMENV_TEST_D=/t/empty", "garbage", "SSMENV_TEST_B=/t/b,,"} {
+	for _, spec := range []string{"SSMENV_TEST_C=/t/missing", "SSMENV_TEST_D=/t/empty", "garbage", "SSMENV_TEST_B=/t/b,,", "SSMENV_TEST_C=?"} {
 		t.Setenv("SSM_ENV", spec)
 		if err := LoadSSMEnv(); err == nil {
 			t.Errorf("%q must fail the boot", spec)
 		}
+	}
+
+	// Optional entries: unreadable or empty leaves the variable unset; readable sets it.
+	t.Setenv("SSM_ENV", "SSMENV_TEST_C=?/t/missing,SSMENV_TEST_D=?/t/empty,SSMENV_TEST_E=?/t/e")
+	for _, k := range []string{"SSMENV_TEST_C", "SSMENV_TEST_D", "SSMENV_TEST_E"} {
+		os.Unsetenv(k)
+		defer os.Unsetenv(k)
+	}
+	if err := LoadSSMEnv(); err != nil {
+		t.Fatalf("an optional parameter must not fail the boot: %v", err)
+	}
+	for _, k := range []string{"SSMENV_TEST_C", "SSMENV_TEST_D"} {
+		if _, set := os.LookupEnv(k); set {
+			t.Errorf("%s set from an unreadable optional parameter", k)
+		}
+	}
+	if got := os.Getenv("SSMENV_TEST_E"); got != "s3cret" || gotQuery != "withDecryption=true&name=%2Ft%2Fe" {
+		t.Errorf("optional E = %q, query %q", got, gotQuery)
 	}
 
 	t.Setenv("SSM_ENV", "")

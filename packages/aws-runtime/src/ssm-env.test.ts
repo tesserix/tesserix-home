@@ -39,6 +39,23 @@ describe("loadSsmEnv", () => {
     await expect(loadSsmEnv("garbage", as(vi.fn()))).rejects.toThrow("malformed");
     // Same as the Go loader: a stray comma is refused, not skipped.
     await expect(loadSsmEnv("SSM_TEST_A=/t/a,,", as(vi.fn(async () => ok("v"))))).rejects.toThrow("malformed");
+    await expect(loadSsmEnv("SSM_TEST_A=?", as(vi.fn()))).rejects.toThrow("malformed");
+  });
+
+  it("leaves an optional entry unset when it cannot be read, and reads it when it can", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchImpl = vi.fn(async (url: string) =>
+      url.includes("missing") ? new Response("no", { status: 400 }) : ok(url.includes("blank") ? "" : "v"),
+    );
+    await loadSsmEnv("SSM_TEST_A=?/t/missing, SSM_TEST_B=?/t/b", as(fetchImpl));
+    expect(process.env.SSM_TEST_A).toBeUndefined();
+    expect(process.env.SSM_TEST_B).toBe("v");
+    expect(fetchImpl.mock.calls[1]?.[0]).toContain("name=%2Ft%2Fb");
+    delete process.env.SSM_TEST_B;
+    await loadSsmEnv("SSM_TEST_B=?/t/blank", as(fetchImpl));
+    expect(process.env.SSM_TEST_B).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
   });
 });
 
