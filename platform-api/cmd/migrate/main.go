@@ -99,12 +99,15 @@ func execute(ctx context.Context, getenv func(string) string, getSecret secretGe
 		if err != nil {
 			return nil, fmt.Errorf("reading the admin secret: %w", err)
 		}
-		var s struct{ Username, Password string }
+		var s struct {
+			User string `json:"username"`
+			Pass string `json:"password"`
+		}
 		// Not wrapped with the payload: the error would carry the password.
-		if err := json.Unmarshal([]byte(raw), &s); err != nil || s.Username == "" || s.Password == "" {
+		if err := json.Unmarshal([]byte(raw), &s); err != nil || s.User == "" || s.Pass == "" {
 			return nil, errors.New("the admin secret is not JSON with username and password")
 		}
-		admin, err := pgx.Connect(ctx, dsn(s.Username, s.Password, "postgres"))
+		admin, err := pgx.Connect(ctx, dsn(s.User, s.Pass, "postgres"))
 		if err != nil {
 			return nil, fmt.Errorf("connecting as the admin user: %w", err)
 		}

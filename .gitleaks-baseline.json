@@ -163,7 +163,7 @@
   "Author": "Samyak Rout",
   "Email": "samyak.rout@gmail.com",
   "Date": "2026-06-18T05:15:05Z",
-  "Message": "fix(db): auto-apply the apps registry via migration (idempotent + persisted) (#59) (#6)\n\nThe Admin Apps grid is DB-driven from tesserix_admin.apps, but the registry rows\nlived only in db/seeds/apps.sql \u2014 which db:migrate does NOT run (migrations only).\nSo the rows were applied by hand at cutover and a DB refresh dropped them; that's\nhow the HomeChef tile vanished. Following the repo's existing seed-as-migration\npattern (0006_seed_lead_templates), add 0012_seed_apps_registry.sql: an idempotent\nINSERT ... ON CONFLICT for mark8ly + homechef that db:migrate applies automatically\non deploy. Now the registry persists across DB refreshes without a manual re-seed.\ndb/seeds/apps.sql stays for ad-hoc use with a note to keep it in sync with 0012.",
+  "Message": "fix(db): auto-apply the apps registry via migration (idempotent + persisted) (#59) (#6)\n\nThe Admin Apps grid is DB-driven from tesserix_admin.apps, but the registry rows\nlived only in db/seeds/apps.sql — which db:migrate does NOT run (migrations only).\nSo the rows were applied by hand at cutover and a DB refresh dropped them; that's\nhow the HomeChef tile vanished. Following the repo's existing seed-as-migration\npattern (0006_seed_lead_templates), add 0012_seed_apps_registry.sql: an idempotent\nINSERT ... ON CONFLICT for mark8ly + homechef that db:migrate applies automatically\non deploy. Now the registry persists across DB refreshes without a manual re-seed.\ndb/seeds/apps.sql stays for ad-hoc use with a note to keep it in sync with 0012.",
   "Tags": [],
   "Fingerprint": "7f35a450504103bc2729c1bce9b06a88459d30f2:db/migrations/0012_seed_apps_registry.sql:generic-api-key:29"
  },
@@ -184,7 +184,7 @@
   "Author": "sam123ben",
   "Email": "samyak.rout@gmail.com",
   "Date": "2026-06-18T05:14:33Z",
-  "Message": "fix(db): auto-apply the apps registry via migration (idempotent + persisted) (#59)\n\nThe Admin Apps grid is DB-driven from tesserix_admin.apps, but the registry rows\nlived only in db/seeds/apps.sql \u2014 which db:migrate does NOT run (migrations only).\nSo the rows were applied by hand at cutover and a DB refresh dropped them; that's\nhow the HomeChef tile vanished. Following the repo's existing seed-as-migration\npattern (0006_seed_lead_templates), add 0012_seed_apps_registry.sql: an idempotent\nINSERT ... ON CONFLICT for mark8ly + homechef that db:migrate applies automatically\non deploy. Now the registry persists across DB refreshes without a manual re-seed.\ndb/seeds/apps.sql stays for ad-hoc use with a note to keep it in sync with 0012.",
+  "Message": "fix(db): auto-apply the apps registry via migration (idempotent + persisted) (#59)\n\nThe Admin Apps grid is DB-driven from tesserix_admin.apps, but the registry rows\nlived only in db/seeds/apps.sql — which db:migrate does NOT run (migrations only).\nSo the rows were applied by hand at cutover and a DB refresh dropped them; that's\nhow the HomeChef tile vanished. Following the repo's existing seed-as-migration\npattern (0006_seed_lead_templates), add 0012_seed_apps_registry.sql: an idempotent\nINSERT ... ON CONFLICT for mark8ly + homechef that db:migrate applies automatically\non deploy. Now the registry persists across DB refreshes without a manual re-seed.\ndb/seeds/apps.sql stays for ad-hoc use with a note to keep it in sync with 0012.",
   "Tags": [],
   "Fingerprint": "7c97f79de0624c59f5937ad4c6b0c671f3334e2b:db/migrations/0012_seed_apps_registry.sql:generic-api-key:29"
  },
@@ -237,8 +237,8 @@
   "EndLine": 14,
   "StartColumn": 8,
   "EndColumn": 53,
-  "Match": "TOKEN = \"0b6f8a52-1d2e-4c3b-9a8f-7e6d5c4b3a21\"",
-  "Secret": "0b6f8a52-1d2e-4c3b-9a8f-7e6d5c4b3a21",
+  "Match": "REDACTED",
+  "Secret": "REDACTED",
   "File": "apps/web/app/api/waitlist/unsubscribe/route.test.ts",
   "SymlinkFile": "",
   "Commit": "56b2bc16dc0663cf033796e9abb0197769e2ec6d",
