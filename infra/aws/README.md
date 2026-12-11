@@ -47,11 +47,11 @@ openssl rand -base64 24 | tr -d '\n' | put console/session-encrypt-key
 | `console/login-throttle-hash-key` | console | New: `openssl rand -base64 32 \| tr -d '\n'` (the HMAC key of the sign-in throttle; GKE has its own). |
 | `console/cognito-client-secret` | console | The staff pool's console client secret, from `aws cognito-idp describe-user-pool-client` (see "Outputs" below). |
 | `stripe/restricted-read-key-test`, `stripe/restricted-read-key-live` | console, ParityCheck | Copy from OpenBao `console/app/console-stripe-restricted-read-key-test` / `-live` (read-only restricted keys). |
-| `stripe/write-key-test`, `stripe/write-key-live` | console | Copy from OpenBao `console/app/console-stripe-write-key-test` / `-live`. |
+| `stripe/write-key-test` | console | Copy from OpenBao `console/app/console-stripe-write-key-test`. `stripe/write-key-live` is added at cutover (Plan 6), not before: until then this console's database is not the real one (see "First deploy"), and its live Stripe write paths refuse with `StripeWriteUnavailableError`. |
 | `site/turnstile-secret-key` | site | The Turnstile widget's secret key (see "Turnstile" below). |
 | `site/form-secret` | site | New: `openssl rand -base64 32 \| tr -d '\n'` (signs the forms' fill-time stamp). |
 | `site/cms-webhook-secret` | site | Copy from OpenBao `tesserix-cms/app/tesserix-cms-tesserix-webhook-secret` (the CMS sends it on `POST /api/revalidate`). |
-| `site/posthog-key` | site | The PostHog project key the GKE site uses (`POSTHOG_KEY`). |
+| `site/posthog-key` | site | The PostHog project key the GKE site uses (`POSTHOG_KEY`). Optional (`?` in `SSM_ENV`): missing, the site runs without analytics instead of failing. |
 
 The stack writes the String parameters `platform-api/url`, `console/url`, `console/redirect-uri` and `site/url` itself, and the apps read them (with `staff/console-client-id`) through `SSM_ENV` at start-up rather than as env: that is what lets one deploy create the distributions and the apps that need their URLs. A cold start before a parameter exists fails closed, and the next request reads again.
 
@@ -63,7 +63,16 @@ The stack writes the String parameters `platform-api/url`, `console/url`, `conso
 
 ### First deploy
 
-One deploy creates everything; Migrate runs after it and must succeed. Then add the site's CloudFront host (`/tesserix-platform/production/site/url`) to the Turnstile widget's hostnames: until then the site's forms are refused by Turnstile.
+One deploy creates everything. Migrate runs inside `sst deploy` (the `MigrateRun` invocation), before any app function takes new code; a failed migration fails the deploy, and the app functions keep their previous code. Then add the site's CloudFront host (`/tesserix-platform/production/site/url`) to the Turnstile widget's hostnames: until then the site's forms are refused by Turnstile.
+
+Until cutover (Plan 6) the AWS database is **throwaway**: it holds migrations and seed rows, no real data, and the Plan 6 copy replaces it. Anything created on the AWS console or site before then is discarded, and the AWS console has no live Stripe write key.
+
+### First deploy smoke test
+
+- Forged identity: from the console's server role, send a SigV4-signed request to platform-api with a hand-set `x-amzn-request-context` naming another role (e.g. the site's). platform-api must see the console's own identity, not the forged one (the Lambda Web Adapter builds the header from the invoke event).
+- Unsigned: `curl -i <platform-api url>/health` answers 403.
+- Turnstile: `curl -i -X POST <site url>/api/contact -H 'content-type: application/json' -d '{}'` without a Turnstile token answers 400.
+- Logs: in CloudWatch, search the Migrate and platform-api log groups for the values of `db/app-password` and `crm/erasure-hash-key` (and the RDS admin password); none may appear.
 
 ### Testing on the CloudFront URLs
 
@@ -80,7 +89,7 @@ Contact and waitlist submissions from the site are recorded with lawful basis **
 
 ## How the pieces trust each other
 
-- platform-api's function URL is IAM-only. Exactly three roles may call it, each through an identity policy that grants `lambda:InvokeFunctionUrl` and `lambda:InvokeFunction`, the latter only via the function URL (`lambda:InvokedViaFunctionUrl`): the console's server (`operator-proxy`: it forwards the signed-in operator's Cognito token in `x-operator-token`), the site's server (service, `site-intake`) and ParityCheck (service, `read-entitlements`). `IAM_PRINCIPALS` is built from those roles' actual ARNs. platform-api trusts the caller identity in the request context only because nothing else can invoke it (see `platform-auth/iam.go`): add no event source, resource-policy grant or other front to it.
+- platform-api's function URL is IAM-only. Exactly three roles may call it, each through an identity policy that grants `lambda:InvokeFunctionUrl` and `lambda:InvokeFunction`, the latter only via the function URL (`lambda:InvokedViaFunctionUrl`): the console's server (`operator-proxy`: it forwards the signed-in operator's Cognito token in `x-operator-token`), the site's server (service, `site-intake`) and ParityCheck (service, `read-entitlements`). `IAM_PRINCIPALS` is built from those roles' actual ARNs. platform-api trusts the caller identity in the request context only because nothing else can invoke it (see `platform-auth/iam.go`): add no event source, resource-policy grant or other front to it. Any principal with an unconditioned `lambda:InvokeFunction` on it (today only account admins, the `github-deploy` role included) can invoke it with a made-up function-URL event and act as site-intake or ParityCheck, though never as an operator, which still needs a real Cognito token.
 - The console and platform-api run in the private subnets with the `tesserix` Postgres client group (`/platform/postgres/clients/tesserix/security-group-id`), and so does ParityCheck. The site is not in the VPC.
 - The console's and the site's server functions only accept their own CloudFront distribution (`protection: "oac-with-edge-signing"`): their function URLs are IAM-only and a Lambda@Edge function in **us-east-1** signs each request at the edge. Request bodies are capped at 1 MB there; the console's largest (a CRM import of up to 500 rows through a server action) is already held to 1 MB by Next's server-action limit. The signing also replaces the request's `Authorization` header, so `Authorization` headers from browsers and other clients never reach the console on AWS: its Bearer paths (`/api/v1/plan-catalog`, `/api/v1/promo-catalog`, the mobile session) work only on GKE. On AWS, machine and mobile callers use platform-api (mark8ly reads `/v1/plan-catalog` and `/v1/promo-catalog` there from Plan 5), and those console routes go in Plan 6. Removing the stack takes 5 to 10 minutes longer while AWS deletes the edge replicas.
 - The console's distribution uses the platform edge ACL (`/platform/waf/cloudfront-web-acl-arn`). The site's has its own (`tesserix-site-production`, us-east-1): `POST` to `/api/contact` and `/api/waitlist` is limited to 100 per 5 minutes per IP and blocked above that; the AWS IP reputation, known bad inputs and common rule sets only count for now. After a week or so of sampled requests without false positives, switch them to blocking (remove their `overrideAction: { count: {} }`).
@@ -88,13 +97,18 @@ Contact and waitlist submissions from the site are recorded with lawful basis **
 
 ## Deploy
 
-There is one stage, `production` (a staff-only pool with a handful of users; a separate dev stage can be added later in the development account if needed). The `Deploy (AWS platform)` workflow runs on every push to `main` once `CI` succeeds and waits for the reviewer's approval. It then invokes Migrate (its name is `/tesserix-platform/production/migrate/function-name`) and fails if the Lambda errors or does not return the list of applied migrations. By hand (needs Go for platform-api and Migrate):
+There is one stage, `production` (a staff-only pool with a handful of users; a separate dev stage can be added later in the development account if needed). The `Deploy (AWS platform)` workflow follows both `CI` and `Platform API` on `main`: whenever either finishes, it deploys the newest commit on `main` that started a run of either, provided the latest run of each workflow for that commit or its ancestors succeeded (`scripts/deploy-gate.mjs`). A commit that is already deployed (`/tesserix-platform/production/deployed-sha`, a String parameter the workflow writes) is skipped, unless the workflow is run by hand. It waits for the reviewer's approval; Migrate runs inside `sst deploy`. By hand (needs Go for platform-api and Migrate):
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm --filter './packages/*' build          # the Lambdas and the console bundle their dist
 cd infra/aws
 NEXT_PUBLIC_TURNSTILE_SITE_KEY=<site key> npx sst deploy --stage production
+```
+
+Migrate re-runs on a deploy when its binary (which embeds the migrations) or the version of `db/app-password` changes. To run it again otherwise:
+
+```sh
 aws lambda invoke --function-name "$(aws ssm get-parameter --name /tesserix-platform/production/migrate/function-name --query Parameter.Value --output text)" --cli-read-timeout 330 /tmp/migrate.json
 ```
 

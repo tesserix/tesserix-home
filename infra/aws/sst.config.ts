@@ -168,11 +168,15 @@ export default $config({
     const ssmLayer = aws.ssm.getParameterOutput({
       name: "/aws/service/aws-parameters-and-secrets-lambda-extension/arm64/latest",
     }).value;
+    // A name written "?name" is optional (SSM_ENV's "?" marker): missing, the app runs without
+    // that feature. Only for non-security settings such as an analytics key; secrets stay required.
     const asLambdaSsm = (s: Record<string, string>) => ({
-      SSM_ENV: Object.entries(s).map(([k, v]) => `${k}=${prefix}/${v}`).join(","),
+      SSM_ENV: Object.entries(s)
+        .map(([k, v]) => (v.startsWith("?") ? `${k}=?${prefix}/${v.slice(1)}` : `${k}=${prefix}/${v}`))
+        .join(","),
     });
     const ssmRead = (s: Record<string, string>) => [
-      { actions: ["ssm:GetParameter"], resources: [...new Set(Object.values(s))].map(paramArn) },
+      { actions: ["ssm:GetParameter"], resources: [...new Set(Object.values(s).map((v) => v.replace(/^\?/, "")))].map(paramArn) },
       // SecureStrings use the account's aws/ssm key; decrypt only through SSM.
       {
         actions: ["kms:Decrypt"],
@@ -203,13 +207,14 @@ export default $config({
     const goFunction = { runtime: "provided.al2023" as const, handler: "bootstrap", architecture: "arm64" as const };
 
     // ─── Migrate: database, role and migrations ─────────────────────────
-    // Invoked by the deploy workflow after every `sst deploy` (its name is published below).
+    // Run by `sst deploy` itself, before any app code changes (MigrateRun below).
     // BOOTSTRAP=1 connects as the RDS admin (its managed secret) to create tesserix_admin and the
     // tesserix_app role, then applies the migrations as tesserix_app. Idempotent.
     const migrateSecrets = { TESSERIX_DB_PASSWORD: "db/app-password" };
+    const migrateBundle = goBundle("migrate", "./cmd/migrate");
     const migrate = new sst.aws.Function("Migrate", {
       ...goFunction,
-      bundle: goBundle("migrate", "./cmd/migrate"),
+      bundle: migrateBundle,
       timeout: "5 minutes",
       vpc,
       layers: [ssmLayer],
@@ -219,6 +224,32 @@ export default $config({
         { actions: ["secretsmanager:GetSecretValue"], resources: [adminSecretArn] },
       ],
     });
+    // Invokes Migrate during the deploy whenever its binary changes (the migrations are embedded
+    // in it, so a new migration changes the hash) or db/app-password gets a new version (Migrate
+    // sets the role's password from it, so rotating stays "update the parameter, deploy"). Its
+    // version only: the value is never read here. A FunctionError fails the resource and so
+    // `sst deploy`, and the app functions below depend on this run: they never take new code
+    // ahead of the schema. dependsOn the whole component so its role policies are in place first.
+    const { createHash } = await import("node:crypto");
+    const { readFileSync } = await import("node:fs");
+    const migrateRun = new aws.lambda.Invocation(
+      "MigrateRun",
+      {
+        functionName: migrate.name,
+        input: "{}",
+        triggers: {
+          bundle: createHash("sha256").update(readFileSync(path.join(migrateBundle, "bootstrap"))).digest("hex"),
+          appPassword: aws.ssm.getParameterOutput({ name: `${prefix}/db/app-password`, withDecryption: false }).version.apply(String),
+        },
+      },
+      { dependsOn: [migrate] },
+    );
+    // For each app function's `transform.function`. On the inner aws.lambda.Function: Pulumi
+    // does not pass a component's dependsOn down to the resources inside it. SST gives that
+    // function only `{ parent }` as options, so there is no dependsOn to merge.
+    const afterMigrate = (_args: unknown, opts: $util.CustomResourceOptions): undefined => {
+      opts.dependsOn = [migrateRun];
+    };
 
     // ─── Console and site (OpenNext on CloudFront) ──────────────────────
     const openNextVersion = "4.2.2"; // 3.x image optimizer breaks on Next >=16.2.6 (sst#6867)
@@ -239,7 +270,9 @@ export default $config({
       STRIPE_RESTRICTED_READ_KEY_TEST: "stripe/restricted-read-key-test",
       STRIPE_RESTRICTED_READ_KEY_LIVE: "stripe/restricted-read-key-live",
       STRIPE_WRITE_KEY_TEST: "stripe/write-key-test",
-      STRIPE_WRITE_KEY_LIVE: "stripe/write-key-live",
+      // STRIPE_WRITE_KEY_LIVE is added at cutover (Plan 6): until then this console's database is
+      // not the real one, and a live write from it would contradict GKE's record. Without it the
+      // live write paths refuse with StripeWriteUnavailableError.
       PLATFORM_API_ORIGIN: platformApiUrlParam,
       COGNITO_CLIENT_ID: "staff/console-client-id",
       CONSOLE_PUBLIC_ORIGIN: "console/url",
@@ -267,6 +300,9 @@ export default $config({
       transform: {
         cdn: (args) => {
           args.webAclArn = sharedWebAcl;
+        },
+        server: (args) => {
+          args.transform = { ...args.transform, function: afterMigrate };
         },
       },
     });
@@ -399,7 +435,7 @@ export default $config({
       TURNSTILE_SECRET_KEY: "site/turnstile-secret-key",
       SITE_FORM_SECRET: "site/form-secret",
       CMS_WEBHOOK_SECRET: "site/cms-webhook-secret",
-      POSTHOG_KEY: "site/posthog-key",
+      POSTHOG_KEY: "?site/posthog-key", // optional: analytics only
       PLATFORM_API_ORIGIN: platformApiUrlParam,
       SITE_ORIGIN: "site/url",
     };
@@ -424,6 +460,9 @@ export default $config({
         cdn: (args) => {
           args.webAclArn = siteAcl.arn;
         },
+        server: (args) => {
+          args.transform = { ...args.transform, function: afterMigrate };
+        },
       },
     });
 
@@ -447,6 +486,7 @@ export default $config({
       nodejs: { esbuild: { conditions: ["react-server"], external: ["pg-native"] } },
       environment: { NODE_ENV: "production", PLATFORM_API_SIGV4: "true", ...dbEnv, ...asLambdaSsm(paritySecrets) },
       permissions: ssmRead(paritySecrets),
+      transform: { function: afterMigrate },
     });
     // Created disabled: the entitlement pass asks mark8ly through platform-api, and mark8ly is
     // not reachable from here until Plan 5 wires it; enabled now, every night would record a
@@ -497,6 +537,7 @@ export default $config({
         ...asLambdaSsm(apiSecrets),
       },
       permissions: ssmRead(apiSecrets),
+      transform: { function: afterMigrate },
     });
     // Separate policies rather than the callers' `permissions`: those are inline on roles that
     // IAM_PRINCIPALS (on this function) already depends on.
@@ -528,7 +569,7 @@ export default $config({
     });
 
     // Non-secret outputs, as SSM String parameters like the staff ones. The apps read
-    // platform-api/url at runtime; the deploy workflow reads migrate/function-name.
+    // platform-api/url at runtime; migrate/function-name is for a manual re-run (README).
     const platformApiUrl = platformApi.url.apply((u) => u.replace(/\/$/, ""));
     const platformOutputs: Record<string, $util.Input<string>> = {
       [platformApiUrlParam]: platformApiUrl,
