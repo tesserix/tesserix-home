@@ -229,5 +229,26 @@
   "Message": "feat(db): add pg pools + types for tesserix-postgres and cross-DB mark8ly access",
   "Tags": [],
   "Fingerprint": "6e32f53da16552e63c23ea81692febc025221c08:lib/db/mark8ly.ts:generic-api-key:29"
+ },
+ {
+  "RuleID": "generic-api-key",
+  "Description": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
+  "StartLine": 14,
+  "EndLine": 14,
+  "StartColumn": 8,
+  "EndColumn": 53,
+  "Match": "REDACTED",
+  "Secret": "REDACTED",
+  "File": "apps/web/app/api/waitlist/unsubscribe/route.test.ts",
+  "SymlinkFile": "",
+  "Commit": "56b2bc16dc0663cf033796e9abb0197769e2ec6d",
+  "Link": "https://github.com/tesserix/tesserix-home/blob/56b2bc16dc0663cf033796e9abb0197769e2ec6d/apps/web/app/api/waitlist/unsubscribe/route.test.ts#L14",
+  "Entropy": 3.9959066,
+  "Author": "Mahesh Sangawar",
+  "Email": "mahesh.sangawar@gmail.com",
+  "Date": "2026-12-10T13:34:49Z",
+  "Message": "feat(web): site forms write through platform-api on AWS\n\nWith SITE_WRITES=platform-api the contact and waitlist routes post to\nplatform-api's /v1/site/contact and /v1/site/waitlist, SigV4-signed with\nthe site Lambda role (service lambda, no operator token), each with its own\nIdempotency-Key; unsubscribe proxies the token. The envelope maps back to\nthe site's {success:true}, 400 and 500 bodies. The waitlist keeps its CMS\nproduct check. Unset, the routes write to the database as before (GKE).\n\nSpam protection on both forms: Cloudflare Turnstile verified server-side\n(fail closed, action and hostname checked, token never logged), a honeypot\nfield and an HMAC-signed fill-time stamp from /api/form-stamp. Honeypot and\ntoo-fast submissions get the normal success body. Without secrets the\nchecks are skipped on GKE/local and refused in platform-api mode.\n\nThe SendGrid event webhook, its verifier and lib/db/email-events.ts are\nremoved.",
+  "Tags": [],
+  "Fingerprint": "56b2bc16dc0663cf033796e9abb0197769e2ec6d:apps/web/app/api/waitlist/unsubscribe/route.test.ts:generic-api-key:14"
  }
 ]
