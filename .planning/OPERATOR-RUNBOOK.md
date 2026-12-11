@@ -24,9 +24,9 @@ kubectl get ns tesserix mark8ly
 
 ### The rule: every migration must be safe to re-run
 
-Not "these ones are" — **all of them, without exception**. `db-migrate.mjs`
-applies files in strict version order and `exit(1)`s on the first one that
-throws, so a migration that cannot survive meeting its own effect a second
+Not "these ones are" — **all of them, without exception**. The migrator
+(`platform-api/cmd/migrate`) applies files in strict version order and exits
+non-zero on the first one that fails, so a migration that cannot survive meeting its own effect a second
 time does not just fail itself: it wedges the runner, and **every migration
 after it silently stops being applied**. There is no partial progress and no
 warning — the next release's schema change simply never lands, and the
@@ -78,22 +78,24 @@ them a DPDP erasure table — had been blocked behind it for weeks.
         (40, 'operator_capabilities') ON CONFLICT DO NOTHING;"
    ```
 
-4. **Re-run `npm run db:migrate`** and watch it get past the blockage. It
-   should now apply everything downstream. Confirm the last line reports the
-   count you expect rather than `no pending migrations`.
+4. **Re-run the migrator** (`cd platform-api && go run ./cmd/migrate`, as in
+   1.1) and watch it get past the blockage. It should now apply everything
+   downstream. Confirm the last line, `migrate: applied N migration(s): …`,
+   reports the count you expect rather than 0.
 
 5. **Check how far behind the ledger was**, because the gap is the real
    finding — `SELECT max(version) FROM schema_migrations` should equal the
-   highest `NNNN` in `apps/web/db/migrations/`. A gap of more than one means
+   highest `NNNN` in `platform-api/migrations/`. A gap of more than one means
    features have been shipping against a schema that was never applied, and
    each one needs checking.
 
 ### 1.1 — tesserix-postgres (super-admin DB)
 
 As of 2026-05-04 tesserix-postgres tracks applied migrations in a
-`schema_migrations` table and there's a Node-based runner that applies
-any unapplied files in `db/migrations/` automatically. Prefer it over
-manual `psql -f`:
+`schema_migrations` table and the Go migrator (`platform-api/cmd/migrate`)
+applies any unapplied files in `platform-api/migrations/` automatically.
+Prefer it over manual `psql -f`. It needs a Go toolchain; leave `BOOTSTRAP`
+unset (that mode creates the database and role, for AWS only):
 
 ```bash
 # From the tesserix-home repo root, run via port-forward:
@@ -105,7 +107,7 @@ TESSERIX_DB_PORT=25432 \
 TESSERIX_DB_USER=tesserix_admin \
 TESSERIX_DB_PASSWORD=$(kubectl get secret -n tesserix tesserix-postgres-tesserix-admin \
   -o jsonpath='{.data.password}' | base64 -d) \
-  npm run db:migrate
+  sh -c 'cd platform-api && go run ./cmd/migrate'
 
 kill $PF_PID
 ```
@@ -122,7 +124,7 @@ TESSERIX_PASS=$(kubectl get secret -n tesserix tesserix-postgres-tesserix-admin 
   -o jsonpath='{.data.password}' | base64 -d)
 kubectl exec -i -n tesserix pod/tesserix-postgres-1 -c postgres -- \
   env PGPASSWORD="$TESSERIX_PASS" psql -h localhost -U tesserix_admin -d tesserix_admin \
-  < db/migrations/0007_some_new_thing.sql
+  < platform-api/migrations/0007_some_new_thing.sql
 # Then mark it applied so the runner skips it next time:
 kubectl exec -i -n tesserix pod/tesserix-postgres-1 -c postgres -- \
   env PGPASSWORD="$TESSERIX_PASS" psql -h localhost -U tesserix_admin -d tesserix_admin \

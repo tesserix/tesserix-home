@@ -101,7 +101,7 @@ beforeEach((ctx) => {
 function installFetchStub<T extends (...args: never[]) => unknown>(impl: T): T {
   const owner = scope;
   if (!owner) {
-    // Unreachable today — all 30 call sites are inside `it()` bodies or helpers
+    // Unreachable today — all 31 call sites are inside `it()` bodies or helpers
     // called from them, so `beforeEach` has always run. Guarded anyway because
     // it is the one path that would fail silently: with no scope to record a
     // leak against, every call would be withheld and the test would hang to a
@@ -473,6 +473,21 @@ describe("tickets and audit go through platform-api only", () => {
     expect(headers["x-amz-date"]).toBeTruthy();
     expect(headers["x-amz-security-token"]).toBe("role-session");
     expect(JSON.stringify(headers)).not.toContain("Bearer");
+  });
+
+  it("under PLATFORM_API_SIGV4 refuses a body it cannot hash into the signature", async () => {
+    vi.stubEnv("PLATFORM_API_ORIGIN", PLATFORM_ORIGIN);
+    vi.stubEnv("PLATFORM_API_SIGV4", "true");
+    withToken("access-token-1");
+    installFetchStub(async () => {
+      throw new Error("no request should have been made");
+    });
+
+    const mod = await import("./platform-api");
+    const body = new URLSearchParams({ a: "1" });
+    await expect(mod.platformRequestWithMeta("t", "/v1/x", { method: "POST", body })).rejects.toThrow(
+      /a signed request needs a string body/,
+    );
   });
 
   it("refuses to call the API when the session carries no token", async () => {

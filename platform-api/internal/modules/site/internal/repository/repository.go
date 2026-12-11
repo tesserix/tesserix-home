@@ -87,7 +87,8 @@ func InsertContact(ctx context.Context, tx Tx, organisationID, name, email strin
 }
 
 // DueNow brings the organisation's newest open opportunity due now without
-// overwriting an operator's own follow-up note or pulling a due date later, or opens one when it has none (a won or lost customer writing in).
+// overwriting an operator's own follow-up note or pulling a due date later, or
+// opens one when it has none (a won or lost customer writing in).
 func DueNow(ctx context.Context, tx Tx, organisationID, note string) (string, error) {
 	var id string
 	err := tx.QueryRow(ctx,
