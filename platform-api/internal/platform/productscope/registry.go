@@ -28,6 +28,8 @@ package productscope
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -42,6 +44,9 @@ var ErrAmbiguousSubject = errors.New("productscope: subject is claimed by more t
 // Registry maps an attested subject to the product slug it speaks for.
 type Registry struct {
 	bySubject map[string]string
+	// declared is PRODUCT_SCOPE_PRODUCTS. Kept apart from bySubject because a
+	// product's subjects may come from IAM_PRINCIPALS, merged after loading.
+	declared []string
 }
 
 // NewRegistry builds a registry from an already-validated subject->slug map.
@@ -53,7 +58,17 @@ func NewRegistry(bySubject map[string]string) *Registry {
 	for subject, slug := range bySubject {
 		copied[subject] = slug
 	}
-	return &Registry{bySubject: copied}
+	return &Registry{bySubject: copied, declared: declaredIn(copied)}
+}
+
+func declaredIn(bySubject map[string]string) []string {
+	var out []string
+	for _, slug := range bySubject {
+		if !slices.Contains(out, slug) {
+			out = append(out, slug)
+		}
+	}
+	return out
 }
 
 // ProductFor returns the product a subject speaks for.
@@ -108,19 +123,10 @@ func LoadRegistry(getenv func(string) string) (*Registry, error) {
 		}
 		seenProduct[slug] = struct{}{}
 
-		key := "PRODUCT_SCOPE_" + strings.ToUpper(slug) + "_SUBJECTS"
-		subjects := splitSubjects(getenv(key))
-		if len(subjects) == 0 {
-			// As strict as FEDERATION_<SLUG>_SECRET, for the same reason: a
-			// product named but given no subject is a typo, and its runtime
-			// symptom would be "this product's machine is never scoped",
-			// which reads as a bad token rather than a bad env var.
-			return nil, fmt.Errorf(
-				"productscope: product %q is declared in PRODUCT_SCOPE_PRODUCTS but %s is empty",
-				slug, key)
-		}
-
-		for _, subject := range subjects {
+		// Empty is allowed here: IAM_PRINCIPALS may supply this product's
+		// subjects. Validate, run once both are merged, refuses a product left
+		// with none.
+		for _, subject := range splitSubjects(getenv(subjectsKey(slug))) {
 			if existing, claimed := bySubject[subject]; claimed {
 				return nil, fmt.Errorf("%w: %q is claimed by both %q and %q",
 					ErrAmbiguousSubject, subject, existing, slug)
@@ -129,7 +135,33 @@ func LoadRegistry(getenv func(string) string) (*Registry, error) {
 		}
 	}
 
-	return NewRegistry(bySubject), nil
+	reg := NewRegistry(bySubject)
+	reg.declared = slices.Collect(maps.Keys(seenProduct))
+	return reg, nil
+}
+
+func subjectsKey(slug string) string {
+	return "PRODUCT_SCOPE_" + strings.ToUpper(slug) + "_SUBJECTS"
+}
+
+// Validate refuses a declared product that ended up with no subject, from
+// either PRODUCT_SCOPE_<SLUG>_SUBJECTS or IAM_PRINCIPALS. As strict as
+// FEDERATION_<SLUG>_SECRET, for the same reason: a product named but given no
+// subject is a typo, and its runtime symptom would be "this product's caller
+// is never scoped", which reads as a bad token rather than a bad env var.
+func (r *Registry) Validate() error {
+	if r == nil {
+		return nil
+	}
+	scoped := slices.Collect(maps.Values(r.bySubject))
+	for _, slug := range r.declared {
+		if !slices.Contains(scoped, slug) {
+			return fmt.Errorf(
+				"productscope: product %q is declared in PRODUCT_SCOPE_PRODUCTS but has no subject: set %s or give it a role in IAM_PRINCIPALS",
+				slug, subjectsKey(slug))
+		}
+	}
+	return nil
 }
 
 // splitSubjects reads a comma-separated list, dropping blank entries.
@@ -147,17 +179,9 @@ func splitSubjects(raw string) []string {
 	return out
 }
 
-// HasProduct reports whether any subject is scoped to slug, i.e. the product
-// was declared in PRODUCT_SCOPE_PRODUCTS.
+// HasProduct reports whether slug was declared in PRODUCT_SCOPE_PRODUCTS.
 func (r *Registry) HasProduct(slug string) bool {
-	if r != nil {
-		for _, s := range r.bySubject {
-			if s == slug {
-				return true
-			}
-		}
-	}
-	return false
+	return r != nil && slices.Contains(r.declared, slug)
 }
 
 // WithSubjects returns a copy that also scopes the given subjects. A subject
@@ -175,5 +199,13 @@ func (r *Registry) WithSubjects(extra map[string]string) (*Registry, error) {
 		}
 		merged[subject] = slug
 	}
-	return NewRegistry(merged), nil
+	out := NewRegistry(merged)
+	if r != nil {
+		for _, slug := range r.declared {
+			if !slices.Contains(out.declared, slug) {
+				out.declared = append(out.declared, slug)
+			}
+		}
+	}
+	return out, nil
 }

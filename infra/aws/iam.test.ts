@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { iamPrincipals, invokeUrlPolicy } from "./iam";
+import { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, MARK8LY_PRODUCTION } from "./iam";
 
 const role = (name: string) => `arn:aws:iam::916521377677:role/${name}`;
 
@@ -48,5 +48,30 @@ describe("invokeUrlPolicy", () => {
 
   it("holds InvokeFunctionUrl to the IAM auth type", () => {
     expect(statements()[0]).toMatchObject({ Condition: { StringEquals: { "lambda:FunctionUrlAuthType": "AWS_IAM" } } });
+  });
+});
+
+describe("mark8ly production grants", () => {
+  const admin = accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.adminServer);
+
+  it("builds the pinned role ARN", () => {
+    expect(admin).toBe("arn:aws:iam::838547582458:role/mark8ly-production-admin-server");
+  });
+
+  it("grants the URL action for IAM auth only, and InvokeFunction only via the URL", () => {
+    expect(crossAccountUrlGrants(admin)).toEqual([
+      { action: "lambda:InvokeFunctionUrl", principal: admin, functionUrlAuthType: "AWS_IAM" },
+      { action: "lambda:InvokeFunction", principal: admin, invokedViaFunctionUrl: true },
+    ]);
+  });
+
+  it("accepts the roles as product-scoped services", () => {
+    const json = iamPrincipals(
+      Object.values(MARK8LY_PRODUCTION.roles).map((name) => [
+        accountRoleArn(MARK8LY_PRODUCTION.account, name),
+        { kind: "service", capabilities: ["read-plan-catalog"], product: "mark8ly" },
+      ]),
+    );
+    expect(Object.keys(JSON.parse(json))).toHaveLength(3);
   });
 });

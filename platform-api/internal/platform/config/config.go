@@ -235,6 +235,9 @@ func Load() (Config, error) {
 		}
 		cfg.Auth.IAM = iam
 	}
+	if err := cfg.ProductScope.Validate(); err != nil {
+		return Config{}, err
+	}
 
 	return cfg, nil
 }

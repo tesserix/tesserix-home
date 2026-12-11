@@ -2,6 +2,7 @@ package productscope_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/productscope"
@@ -80,11 +81,42 @@ func TestADeclaredProductWithNoSubjectsIsRefusedAtBoot(t *testing.T) {
 	// declaration but given no subject is a typo, not a configuration. It
 	// would present at runtime as "this product's machine is never scoped",
 	// which reads as a token problem rather than a config one.
-	_, err := productscope.LoadRegistry(env(map[string]string{
+	// Checked by Validate, after IAM_PRINCIPALS has had its chance to supply
+	// the subjects (config.Load), not by LoadRegistry.
+	reg, err := productscope.LoadRegistry(env(map[string]string{
 		"PRODUCT_SCOPE_PRODUCTS": "mark8ly",
 	}))
+	if err != nil {
+		t.Fatalf("LoadRegistry: %v", err)
+	}
+	err = reg.Validate()
 	if err == nil {
 		t.Fatal("a declared product with no subjects was accepted")
+	}
+	for _, want := range []string{"PRODUCT_SCOPE_MARK8LY_SUBJECTS", "IAM_PRINCIPALS"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not name %s", err, want)
+		}
+	}
+}
+
+func TestADeclaredProductWithOnlyIAMSubjectsIsValid(t *testing.T) {
+	reg, err := productscope.LoadRegistry(env(map[string]string{"PRODUCT_SCOPE_PRODUCTS": "mark8ly"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reg.HasProduct("mark8ly") {
+		t.Fatal("a declared product must be known before its IAM subjects are merged")
+	}
+	merged, err := reg.WithSubjects(map[string]string{"iam:arn:aws:iam::838547582458:role/r": "mark8ly"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := merged.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if slug, ok := merged.ProductFor("iam:arn:aws:iam::838547582458:role/r"); !ok || slug != "mark8ly" {
+		t.Errorf("ProductFor = %q, %v", slug, ok)
 	}
 }
 

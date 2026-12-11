@@ -139,7 +139,8 @@ export default $config({
     const issuer = $interpolate`https://cognito-idp.${region}.amazonaws.com/${pool.id}`;
     const managedLoginDomain = `https://${domainPrefix}.auth.${region}.amazoncognito.com`;
     // ─── Platform: shared inputs ────────────────────────────────────────
-    const { iamPrincipals, invokeUrlPolicy } = await import("./iam");
+    const { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, MARK8LY_PRODUCTION } = await import("./iam");
+    type IamPrincipal = import("./iam").IamPrincipal;
     const account = ACCOUNTS[stage];
     const prefix = `/tesserix-platform/${stage}`;
     const paramArn = (name: string) => `arn:aws:ssm:${region}:${account}:parameter${prefix}/${name}`;
@@ -488,9 +489,9 @@ export default $config({
       permissions: ssmRead(paritySecrets),
       transform: { function: afterMigrate },
     });
-    // Created disabled: the entitlement pass asks mark8ly through platform-api, and mark8ly is
-    // not reachable from here until Plan 5 wires it; enabled now, every night would record a
-    // failed day. Turn on with mark8ly's wiring.
+    // Created disabled: the entitlement pass asks mark8ly through platform-api, and platform-api
+    // reaches mark8ly only once console → mark8ly federation lands (after cutover); enabled now,
+    // every night would record a failed day. Turn on with that federation.
     new sst.aws.Cron("ParityCheckSchedule", { schedule: "cron(15 2 * * ? *)", function: parity.arn, enabled: false });
 
     // ─── platform-api (Lambda, IAM-only function URL) ───────────────────
@@ -498,16 +499,26 @@ export default $config({
     // Adapter builds from the invoke event (platform-auth iam.go). That is trustworthy only while
     // the URL is AWS_IAM, every lambda:InvokeFunction grant is held to lambda:InvokedViaFunctionUrl,
     // and nothing else can invoke the function: a principal with a plain InvokeFunction could hand
-    // the Invoke API a made-up function-URL event naming any configured role. So: no resource-policy
-    // grants (SST adds none for IAM URLs), no event sources, and the only grants are the three
-    // identity policies below, to the console, site and parity roles.
+    // the Invoke API a made-up function-URL event naming any configured role. So: no event sources,
+    // and the only grants are the three identity policies below (console, site and parity roles)
+    // plus mark8ly production's three roles in the resource policy, each held to the same two
+    // conditions. mark8ly's grants are resource-policy ones because its roles are in another account.
     const roleArn = (fn: $util.Input<sst.aws.Function>) => $util.output(fn).apply((f) => f.nodes.role.arn);
     const consoleRole = roleArn(consoleSite.nodes.server!);
     const siteRole = roleArn(site.nodes.server!);
     const parityRole = parity.nodes.role.arn;
+    // What each mark8ly role reads: the admin server relays merchants' platform tickets and shows the
+    // announcement banner; the API Lambda and the workers task read the plan and promo catalogs.
+    const mark8lyCallers: [roleArn: string, capabilities: string[]][] = [
+      [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.adminServer), ["product-support", "read-announcements"]],
+      [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.marketplaceAdmin), ["read-plan-catalog", "read-promo-catalog"]],
+      [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.backendTask), ["read-plan-catalog", "read-promo-catalog"]],
+    ];
     const apiSecrets = { TESSERIX_DB_PASSWORD: "db/app-password", CRM_ERASURE_HASH_KEY: "crm/erasure-hash-key" };
     const platformApi = new sst.aws.Function("PlatformApi", {
       ...goFunction,
+      // Pinned: mark8ly's roles are granted on this exact ARN from another account.
+      name: "tesserix-platform-api",
       bundle: goBundle("platform-api", "./cmd/server"),
       memory: "512 MB",
       timeout: "30 seconds",
@@ -524,14 +535,14 @@ export default $config({
         ...dbEnv,
         COGNITO_ISSUER: issuer,
         COGNITO_CONSOLE_CLIENT_ID: client.id,
-        // PRODUCT_SCOPE_PRODUCTS stays unset in Plan 4: declaring mark8ly without
-        // PRODUCT_SCOPE_MARK8LY_SUBJECTS makes platform-api refuse to boot, and mark8ly's IAM role
-        // ARNs (its subjects) exist only in Plan 5, which sets both. Nothing here is product-scoped.
+        // mark8ly's subjects are its roles in IAM_PRINCIPALS, so it needs no _SUBJECTS list.
+        PRODUCT_SCOPE_PRODUCTS: "mark8ly",
         IAM_PRINCIPALS: $util.all([consoleRole, siteRole, parityRole]).apply(([c, s, p]) =>
           iamPrincipals([
             [c, { kind: "operator-proxy" }],
             [s, { kind: "service", capabilities: ["site-intake"] }],
             [p, { kind: "service", capabilities: ["read-entitlements"] }],
+            ...mark8lyCallers.map(([arn, capabilities]): [string, IamPrincipal] => [arn, { kind: "service", capabilities, product: "mark8ly" }]),
           ]),
         ),
         ...asLambdaSsm(apiSecrets),
@@ -546,6 +557,15 @@ export default $config({
         role: role.apply((arn) => arn.split("/").pop()!),
         policy: platformApi.arn.apply(invokeUrlPolicy),
       });
+    }
+    const roleKey = (arn: string) => arn.split("/").pop()!.replace(/(^|-)(\w)/g, (_, _d, c: string) => c.toUpperCase());
+    for (const [arn] of mark8lyCallers) {
+      for (const grant of crossAccountUrlGrants(arn)) {
+        new aws.lambda.Permission(`${roleKey(arn)}${grant.action === "lambda:InvokeFunctionUrl" ? "Url" : "Invoke"}`, {
+          function: platformApi.name,
+          ...grant,
+        });
+      }
     }
 
     // ─── Event bus: mark8ly production publishes here ───────────────────
