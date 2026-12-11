@@ -11,7 +11,7 @@ import { NextRequest } from "next/server";
 import { GET } from "./route";
 
 const PLATFORM = "https://abc.lambda-url.ap-south-1.on.aws";
-const TOKEN = "0b6f8a52-1d2e-4c3b-9a8f-7e6d5c4b3a21";
+const TOKEN = "00000000-0000-4000-8000-000000000001";
 const fetchMock = vi.fn();
 const get = (query: string) => GET(new NextRequest(`http://site.test/api/waitlist/unsubscribe${query}`));
 
