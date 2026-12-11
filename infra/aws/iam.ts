@@ -43,3 +43,41 @@ export function invokeUrlPolicy(functionArn: string): string {
     ],
   });
 }
+
+/**
+ * mark8ly production's roles that call platform-api. Their names are pinned in mark8ly's own
+ * sst.config.ts: the ARNs must be known here, in another account, and a Lambda resource policy
+ * refuses a principal that does not exist, so mark8ly deploys them first.
+ */
+export const MARK8LY_PRODUCTION = {
+  account: "838547582458",
+  roles: {
+    adminServer: "mark8ly-production-admin-server",
+    marketplaceAdmin: "mark8ly-production-marketplace-admin",
+    backendTask: "mark8ly-production-backend-task",
+  },
+} as const;
+
+export function accountRoleArn(account: string, name: string): string {
+  return `arn:aws:iam::${account}:role/${name}`;
+}
+
+/** One `aws.lambda.Permission` worth of arguments, minus the function. */
+export type UrlGrant = {
+  action: "lambda:InvokeFunctionUrl" | "lambda:InvokeFunction";
+  principal: string;
+  functionUrlAuthType?: "AWS_IAM";
+  invokedViaFunctionUrl?: true;
+};
+
+/**
+ * The resource-policy half of a cross-account function-URL call (the caller's own identity policy
+ * is the other half). Same conditions as invokeUrlPolicy: InvokeFunction only through the URL, so
+ * the role cannot hand the Invoke API a made-up function-URL event naming another caller.
+ */
+export function crossAccountUrlGrants(roleArn: string): UrlGrant[] {
+  return [
+    { action: "lambda:InvokeFunctionUrl", principal: roleArn, functionUrlAuthType: "AWS_IAM" },
+    { action: "lambda:InvokeFunction", principal: roleArn, invokedViaFunctionUrl: true },
+  ];
+}

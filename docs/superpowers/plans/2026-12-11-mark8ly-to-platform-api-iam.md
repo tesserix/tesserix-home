@@ -70,7 +70,7 @@
 
 **Interfaces:**
 - `export const MARK8LY_PRODUCTION = { account: "838547582458", roles: { adminServer: "mark8ly-production-admin-server", marketplaceAdmin: "mark8ly-production-marketplace-admin", backendTask: "mark8ly-production-backend-task" } }` in `iam.ts`.
-- `export function roleArn(account: string, name: string): string`
+- `export function accountRoleArn(account: string, name: string): string` (not `roleArn`: sst.config.ts already has a local of that name)
 - `export function crossAccountUrlGrants(roleArn: string): { action: string; principal: string; functionUrlAuthType?: "AWS_IAM"; invokedViaFunctionUrl?: true }[]` returns two entries:
   - `lambda:InvokeFunctionUrl` with `functionUrlAuthType: "AWS_IAM"`;
   - `lambda:InvokeFunction` with `invokedViaFunctionUrl: true`.
@@ -79,11 +79,11 @@
 - [ ] Tests first in `iam.test.ts`:
   - `crossAccountUrlGrants` returns exactly the two entries with both conditions.
   - `iamPrincipals` accepts the three mark8ly role ARNs with `{kind:"service", capabilities:[…], product:"mark8ly"}`.
-- [ ] PlatformApi: `transform.function.name = "tesserix-platform-api"` (merge into the existing `transform` with `afterMigrate`).
+- [ ] PlatformApi: SST's own `name: "tesserix-platform-api"` argument (it also names the log group; a `transform` would not).
   - Env: `PRODUCT_SCOPE_PRODUCTS: "mark8ly"`.
   - Add the three entries to `IAM_PRINCIPALS` with the capabilities from Global Constraints. Remove the comment at sst.config.ts:527-529 that said scoping stays off.
 - [ ] One `aws.lambda.Permission` per (role, grant): name `Mark8ly<Role><Action>`, `function: platformApi.name`, plus the fields from `crossAccountUrlGrants`.
-- [ ] Turn the parity schedule on: `ParityCheckSchedule` `enabled: true`. It reads only platform-api (`read-entitlements`), so it doesn't depend on mark8ly.
+- [ ] ParityCheck stays **disabled**. Its entitlement pass asks mark8ly through platform-api (console → mark8ly federation, after cutover). Update its comment to say so.
 - [ ] README:
   - Replace "Exactly three roles may call it … add no event source, resource-policy grant" with the five same-account callers' identity policies plus the three mark8ly roles' resource-policy grants (both conditions), and the reason they are cross-account.
   - Replace line 96 (scoping off) with what is on.
