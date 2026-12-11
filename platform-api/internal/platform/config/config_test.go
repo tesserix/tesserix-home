@@ -415,6 +415,29 @@ func TestIAMPrincipalsLoadScopesTheServiceToItsProduct(t *testing.T) {
 	}
 }
 
+func TestAProductScopedOnlyByItsIAMRolesLoads(t *testing.T) {
+	e := validEnv()
+	e["PRODUCT_SCOPE_PRODUCTS"] = "mark8ly"
+	e["IAM_PRINCIPALS"] = `{"` + iamSvcRole + `":{"kind":"service","capabilities":["product-support"],"product":"mark8ly"}}`
+	setEnv(t, e)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slug, ok := cfg.ProductScope.ProductFor("iam:" + iamSvcRole); !ok || slug != "mark8ly" {
+		t.Errorf("scope = %q, %v", slug, ok)
+	}
+}
+
+func TestADeclaredProductWithNoSubjectAnywhereIsRefused(t *testing.T) {
+	e := validEnv()
+	e["PRODUCT_SCOPE_PRODUCTS"] = "mark8ly"
+	setEnv(t, e)
+	if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "PRODUCT_SCOPE_MARK8LY_SUBJECTS") {
+		t.Fatalf("err = %v, want it to name PRODUCT_SCOPE_MARK8LY_SUBJECTS", err)
+	}
+}
+
 func TestIAMPrincipalsRefusedAtStartup(t *testing.T) {
 	for name, raw := range map[string]string{
 		"malformed":       `{`,
