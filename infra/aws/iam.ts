@@ -58,6 +58,9 @@ export const MARK8LY_PRODUCTION = {
   },
 } as const;
 
+/** platform-api's own role, pinned (transform.role in sst.config.ts) so mark8ly's account can grant it by ARN. */
+export const PLATFORM_API_ROLE_ARN = "arn:aws:iam::916521377677:role/tesserix-platform-api";
+
 export function accountRoleArn(account: string, name: string): string {
   return `arn:aws:iam::${account}:role/${name}`;
 }

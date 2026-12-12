@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, MARK8LY_PRODUCTION } from "./iam";
+import { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } from "./iam";
 
 const role = (name: string) => `arn:aws:iam::916521377677:role/${name}`;
 
@@ -73,5 +73,11 @@ describe("mark8ly production grants", () => {
       ]),
     );
     expect(Object.keys(JSON.parse(json))).toHaveLength(3);
+  });
+});
+
+describe("platform-api role", () => {
+  it("is pinned to tesserix-platform-api", () => {
+    expect(PLATFORM_API_ROLE_ARN).toBe("arn:aws:iam::916521377677:role/tesserix-platform-api");
   });
 });

@@ -92,6 +92,7 @@ Contact and waitlist submissions from the site are recorded with lawful basis **
 ## How the pieces trust each other
 
 - platform-api's function URL is IAM-only, and is pinned as function `tesserix-platform-api` so its ARN is known in mark8ly's account. Six roles may call it. Every grant covers `lambda:InvokeFunctionUrl` (URL auth type `AWS_IAM`) and `lambda:InvokeFunction`, the latter only via the function URL (`lambda:InvokedViaFunctionUrl`).
+  - Its IAM role is likewise pinned, as `tesserix-platform-api` (`PLATFORM_API_ROLE_ARN`), because mark8ly's account grants it by ARN; renaming it replaces the role.
   - In this account, through identity policies: the console's server (`operator-proxy`: it forwards the signed-in operator's Cognito token in `x-operator-token`), the site's server (service, `site-intake`) and ParityCheck (service, `read-entitlements`).
   - mark8ly production (838547582458), through this function's resource policy, because those roles are in another account. Each is a service scoped to product `mark8ly` (`PRODUCT_SCOPE_PRODUCTS=mark8ly`):
     - `mark8ly-production-admin-server` (`product-support`, `read-announcements`);
