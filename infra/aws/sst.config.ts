@@ -142,7 +142,7 @@ export default $config({
     const issuer = $interpolate`https://cognito-idp.${region}.amazonaws.com/${pool.id}`;
     const managedLoginDomain = `https://${domainPrefix}.auth.${region}.amazoncognito.com`;
     // ─── Platform: shared inputs ────────────────────────────────────────
-    const { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, MARK8LY_PRODUCTION } = await import("./iam");
+    const { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } = await import("./iam");
     type IamPrincipal = import("./iam").IamPrincipal;
     const account = ACCOUNTS[stage];
     const prefix = `/tesserix-platform/${stage}`;
@@ -564,7 +564,8 @@ export default $config({
         ...asLambdaSsm(apiSecrets),
       },
       permissions: ssmRead(apiSecrets),
-      transform: { function: afterMigrate },
+      // Role name pinned: mark8ly's account grants it by ARN. Changing it replaces the role.
+      transform: { function: afterMigrate, role: (args) => { args.name = PLATFORM_API_ROLE_ARN.split("/").pop()!; } },
     });
     // Separate policies rather than the callers' `permissions`: those are inline on roles that
     // IAM_PRINCIPALS (on this function) already depends on.
