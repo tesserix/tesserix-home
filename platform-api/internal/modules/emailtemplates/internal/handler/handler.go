@@ -240,7 +240,7 @@ func (h *Handler) operator(w http.ResponseWriter, r *http.Request) (federation.O
 	// supplied. It is signed into the federated request, and mark8ly stamps
 	// `updated_by` from it — which is why the write body carries no operator
 	// id and mark8ly ignores one that is sent.
-	return federation.Operator{ID: principal.Subject, Capability: string(auth.CapPlatform)}, true
+	return federation.Operator{ID: principal.Subject, Capability: string(auth.CapPlatform), Token: principal.OperatorToken}, true
 }
 
 // beginWrite does what both writes need before they differ: the principal, the

@@ -108,7 +108,7 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page, err := h.svc.Read(r.Context(), federation.Operator{
-		ID: principal.Subject, Capability: string(auth.CapPlatform),
+		ID: principal.Subject, Capability: string(auth.CapPlatform), Token: principal.OperatorToken,
 	}, source, entityType, service.Query{
 		// Forwarded verbatim, not validated here — the product owns its own
 		// rules and a copy of them would drift. See service.Query.Q.

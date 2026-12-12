@@ -290,6 +290,7 @@ func (h *Handler) discount(w http.ResponseWriter, r *http.Request, operation str
 		// surface capability instead, because there `mass-send` is this
 		// service's own gate rather than an authority the product checks.
 		Capability: string(auth.CapPublishCatalog),
+		Token:      principal.OperatorToken,
 	}
 	tenantID := r.PathValue("id")
 
@@ -457,6 +458,7 @@ func operatorFor(principal *auth.Principal) federation.Operator {
 		// The capability actually exercised, so a product records that this
 		// was a billing read rather than a generic platform one (§8.4).
 		Capability: string(auth.CapBilling),
+		Token:      principal.OperatorToken,
 	}
 }
 

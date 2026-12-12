@@ -44,8 +44,12 @@ type Service struct {
 	// neither local dev nor CI reproduces it, because Istio is in neither.
 	BaseURL string
 	// Secret is the HMAC key the request is signed with. See signature.go —
-	// it is the key, not a bearer credential, and is never sent.
+	// it is the key, not a bearer credential, and is never sent. Empty for an
+	// AuthIAM service, which has no shared secret.
 	Secret string
+	// Auth is how requests to this service are authenticated: AuthHMAC (the
+	// default, also what "" means) or AuthIAM. FEDERATION_<SLUG>[_<SVC>]_AUTH.
+	Auth string
 	// Entities is the §3.4 entity types this service serves — `tenants`,
 	// `users`, `foods`. Service-defined, because `{type}` is: a service
 	// serving users and foods does not mean it has tenants, and asking it for
@@ -101,6 +105,57 @@ type Service struct {
 	// service is a visibly missing source, an over-declared one is a
 	// permanent red failure on a surface operators are meant to trust.
 	Endpoints []string
+}
+
+// Service auth modes.
+const (
+	// AuthHMAC signs each request with the service's shared Secret
+	// (signature.go). The default.
+	AuthHMAC = "hmac"
+	// AuthIAM SigV4-signs each request with this process's own AWS role
+	// (service "lambda", an IAM-auth function URL) and forwards the operator's
+	// Cognito access token, which the far end authorises on. No Secret.
+	AuthIAM = "iam"
+)
+
+// UsesIAM reports whether any configured service is AuthIAM — whether the
+// process needs a SigV4-signing client at all.
+func (r *Registry) UsesIAM() bool {
+	for _, p := range r.byslug {
+		for _, svc := range p.Services {
+			if svc.Auth == AuthIAM {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// loadAuth reads <prefix>AUTH and checks it against the service's SECRET:
+// hmac needs one, iam must not have one — a SECRET beside AUTH=iam is a
+// half-migrated config that would otherwise be silently ignored.
+func loadAuth(getenv func(string) string, what, prefix, secret string) (string, error) {
+	mode := strings.TrimSpace(getenv(prefix + "AUTH"))
+	switch mode {
+	case "", AuthHMAC:
+		// Exactly as strict as BASE_URL, and for a stronger reason. An empty
+		// secret is not a missing feature: it is a key that signs nothing, so
+		// a typo'd SECRET would make every federated call fail authentication
+		// at the far end with no local symptom beyond a 401. Sign refuses an
+		// empty secret too; this is the earlier of the two gates, and it fails
+		// closed at boot rather than per request.
+		if secret == "" {
+			return "", fmt.Errorf("federation: %s but %sSECRET is empty", what, prefix)
+		}
+		return AuthHMAC, nil
+	case AuthIAM:
+		if secret != "" {
+			return "", fmt.Errorf("federation: %s has %sAUTH=iam and %sSECRET set; an iam service has no secret", what, prefix, prefix)
+		}
+		return AuthIAM, nil
+	default:
+		return "", fmt.Errorf("federation: %s has %sAUTH=%q; want %q or %q", what, prefix, mode, AuthHMAC, AuthIAM)
+	}
 }
 
 // Product is one product's coordinates: the slug an operator thinks of as
@@ -460,6 +515,9 @@ func (r *Registry) Slugs() []string {
 // exactly as it did before this type existed, which is required, not just
 // convenient — kora has no reason to ever need a second service, and must
 // keep working with zero configuration change.
+//
+// Each service also reads an optional _AUTH (hmac, the default, or iam); an
+// iam service takes no _SECRET. See loadAuth.
 func LoadRegistry(getenv func(string) string) (*Registry, error) {
 	declared := strings.TrimSpace(getenv("FEDERATION_PRODUCTS"))
 	if declared == "" {
@@ -517,21 +575,16 @@ func loadServices(getenv func(string) string, slug, prefix string) ([]Service, e
 				"federation: product %q is declared in FEDERATION_PRODUCTS but %sBASE_URL is empty",
 				slug, prefix)
 		}
-		// Exactly as strict as BASE_URL, and for a stronger reason. An empty
-		// secret is not a missing feature: it is a key that signs nothing, so
-		// a typo'd FEDERATION_<SLUG>_SECRET would make every federated call
-		// fail authentication at the far end with no local symptom beyond a
-		// 401. Sign refuses an empty secret too; this is the earlier of the
-		// two gates, and it fails closed at boot rather than per request.
-		if productSecret == "" {
-			return nil, fmt.Errorf(
-				"federation: product %q is declared in FEDERATION_PRODUCTS but %sSECRET is empty",
-				slug, prefix)
+		mode, err := loadAuth(getenv,
+			fmt.Sprintf("product %q is declared in FEDERATION_PRODUCTS", slug), prefix, productSecret)
+		if err != nil {
+			return nil, err
 		}
 		return []Service{{
 			Name:    slug,
 			BaseURL: strings.TrimRight(productBase, "/"),
 			Secret:  productSecret,
+			Auth:    mode,
 			// Optional. Empty means this service serves no entity type, which
 			// is why this is not checked the way BASE_URL and SECRET are: an
 			// absent declaration is a legitimate configuration, not a typo.
@@ -586,15 +639,16 @@ func loadServices(getenv func(string) string, slug, prefix string) ([]Service, e
 				slug, name, prefix, svcPrefix)
 		}
 		secret := strings.TrimSpace(getenv(svcPrefix + "SECRET"))
-		if secret == "" {
-			return nil, fmt.Errorf(
-				"federation: product %q service %q is declared in %sSERVICES but %sSECRET is empty",
-				slug, name, prefix, svcPrefix)
+		mode, err := loadAuth(getenv,
+			fmt.Sprintf("product %q service %q is declared in %sSERVICES", slug, name, prefix), svcPrefix, secret)
+		if err != nil {
+			return nil, err
 		}
 		services = append(services, Service{
 			Name:      name,
 			BaseURL:   strings.TrimRight(base, "/"),
 			Secret:    secret,
+			Auth:      mode,
 			Entities:  splitList(getenv(svcPrefix + "ENTITIES")),
 			Endpoints: splitList(getenv(svcPrefix + "ENDPOINTS")),
 		})

@@ -308,7 +308,7 @@ func (h *Handler) audience(w http.ResponseWriter, r *http.Request) {
 		// The federated call is signed as the OPERATOR who asked, not as the
 		// platform: products record who looked, and #150's preview is a read
 		// on someone's behalf like any other.
-		service.Operator{ID: principal.Subject, Capability: string(auth.CapMassSend)},
+		service.Operator{ID: principal.Subject, Capability: string(auth.CapMassSend), Token: principal.OperatorToken},
 		splitList(query.Get("products")), splitList(query.Get("statuses")))
 	if err != nil {
 		h.fail(w, r, err)

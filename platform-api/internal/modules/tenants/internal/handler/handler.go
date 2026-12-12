@@ -121,7 +121,7 @@ func (h *Handler) lifecycle(w http.ResponseWriter, r *http.Request, verb string)
 		return
 	}
 
-	op := federation.Operator{ID: principal.Subject, Capability: string(auth.CapPlatform)}
+	op := federation.Operator{ID: principal.Subject, Capability: string(auth.CapPlatform), Token: principal.OperatorToken}
 	tenantID := r.PathValue("id")
 
 	var (
@@ -210,6 +210,7 @@ func (h *Handler) estate(w http.ResponseWriter, r *http.Request) {
 		// from anything the client supplied. It is signed into every federated
 		// request, so a product records who acted rather than "the platform".
 		Capability: string(auth.CapPlatform),
+		Token:      principal.OperatorToken,
 	}, service.Query{
 		Source: strings.TrimSpace(query.Get("source")),
 		Q:      strings.TrimSpace(query.Get("q")),
@@ -281,7 +282,7 @@ func (h *Handler) reasonCodes(w http.ResponseWriter, r *http.Request) {
 	}
 
 	codes, err := h.svc.ReasonCodes(r.Context(), federation.Operator{
-		ID: principal.Subject, Capability: string(auth.CapPlatform),
+		ID: principal.Subject, Capability: string(auth.CapPlatform), Token: principal.OperatorToken,
 	}, source)
 	if err != nil {
 		h.writeReasonCodesError(w, r, source, err)

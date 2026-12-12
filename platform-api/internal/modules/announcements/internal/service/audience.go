@@ -14,6 +14,7 @@ import (
 type Operator struct {
 	ID         string
 	Capability string
+	Token      string // the operator's access token; see federation.Operator.Token
 }
 
 // TenantSource is how the audience is counted.

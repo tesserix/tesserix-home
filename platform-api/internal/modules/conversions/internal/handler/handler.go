@@ -108,7 +108,7 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 	}
 
 	answer, err := h.svc.Read(r.Context(), federation.Operator{
-		ID: principal.Subject, Capability: string(auth.CapCRM),
+		ID: principal.Subject, Capability: string(auth.CapCRM), Token: principal.OperatorToken,
 	}, source, email)
 	if err != nil {
 		h.writeReadError(w, r, err)

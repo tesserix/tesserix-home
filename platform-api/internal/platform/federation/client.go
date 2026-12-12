@@ -149,6 +149,10 @@ var ErrUnknownService = errors.New("federation: unknown service")
 type Operator struct {
 	ID         string
 	Capability string
+	// Token is the operator's raw Cognito access token, forwarded as
+	// x-operator-token to an AuthIAM service, which authorises on it. Empty
+	// for a machine caller; ignored by AuthHMAC services. Never log it.
+	Token string
 }
 
 // ErrSigning marks a call that could not be signed — an empty secret, a
@@ -165,6 +169,10 @@ var ErrSigning = errors.New("federation: request could not be signed")
 type Client struct {
 	reg  *Registry
 	http *http.Client
+	// iamHTTP is the SigV4-signing client AuthIAM services are called
+	// through; nil refuses them. Separate from http so HMAC traffic is never
+	// SigV4-signed.
+	iamHTTP *http.Client
 	// now and nonce are injectable so the signing path is testable against a
 	// published vector. Only TestGetReproducesAGoldenVectorEndToEnd replaces
 	// them; every other test lets the real ones run, because a pinned nonce
@@ -181,6 +189,18 @@ func NewClient(reg *Registry, hc *http.Client) *Client {
 		hc = &http.Client{Timeout: 8 * time.Second}
 	}
 	return &Client{reg: reg, http: hc, now: time.Now, nonce: randomNonce}
+}
+
+// headerOperatorToken carries the operator's Cognito access token to an
+// AuthIAM service — platform-auth's DefaultOperatorTokenHeader on the far end.
+const headerOperatorToken = "x-operator-token"
+
+// NewIAMClient is NewClient plus the client AuthIAM services are called
+// through — one whose transport SigV4-signs (NewSigV4Transport).
+func NewIAMClient(reg *Registry, hc, iam *http.Client) *Client {
+	c := NewClient(reg, hc)
+	c.iamHTTP = iam
+	return c
 }
 
 // randomNonce returns 128 bits of hex. The far end claims each nonce
@@ -539,7 +559,21 @@ func (c *Client) callService(
 	if err != nil {
 		return nil, fmt.Errorf("federation: building request for %s: %w: %w", slug, ErrRequestInvalid, err)
 	}
-	if err := c.sign(req, svc.Secret, op, body); err != nil {
+	hc := c.http
+	if svc.Auth == AuthIAM {
+		// Authenticated by the SigV4 transport (this process's role) and, for
+		// an operator, the forwarded token; the X-Platform-* identity headers
+		// ride along inside the signature.
+		if c.iamHTTP == nil {
+			return nil, fmt.Errorf("federation: signing request for %s: %w: no SigV4 client configured", slug, ErrSigning)
+		}
+		hc = c.iamHTTP
+		req.Header.Set(headerOperator, op.ID)
+		req.Header.Set(headerCapability, op.Capability)
+		if op.Token != "" {
+			req.Header.Set(headerOperatorToken, op.Token)
+		}
+	} else if err := c.sign(req, svc.Secret, op, body); err != nil {
 		return nil, fmt.Errorf("federation: signing request for %s: %w: %w", slug, ErrSigning, err)
 	}
 	req.Header.Set("Accept", "application/json")
@@ -547,7 +581,7 @@ func (c *Client) callService(
 		req.Header.Set(k, v)
 	}
 
-	resp, err := c.http.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("federation: calling %s: %w: %w", slug, ErrTransport, err)
 	}

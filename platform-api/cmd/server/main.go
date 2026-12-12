@@ -13,6 +13,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/announcements"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/audit"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/billing"
@@ -149,7 +151,10 @@ func run(log *slog.Logger) error {
 	// Federation client, shared by every module that reads another product.
 	// Built here rather than per-module: the registry is one deployment-wide
 	// fact, and two clients would mean two connection pools to the same hosts.
-	fed := federation.NewClient(cfg.Federation, nil)
+	fed, err := federationClient(ctx, cfg.Federation)
+	if err != nil {
+		return err
+	}
 
 	httpx.RegisterModule(mux, verifier, "audit", func(m *http.ServeMux) {
 		audit.Register(m, audit.Config{
@@ -342,4 +347,25 @@ func run(log *slog.Logger) error {
 	}
 	log.Info("stopped")
 	return nil
+}
+
+// federationClient builds the shared federation client. When any service is
+// AuthIAM it also builds the SigV4-signing client those services are called
+// through — with this process's own AWS role; HMAC services keep the plain one.
+func federationClient(ctx context.Context, reg *federation.Registry) (*federation.Client, error) {
+	if !reg.UsesIAM() {
+		return federation.NewClient(reg, nil), nil
+	}
+	awsCfg, err := awsconfig.LoadDefaultConfig(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("federation: loading AWS config for iam services: %w", err)
+	}
+	if awsCfg.Region == "" {
+		return nil, errors.New("federation: an iam service is configured but no AWS region is set")
+	}
+	signed := &http.Client{
+		Timeout:   8 * time.Second,
+		Transport: federation.NewSigV4Transport(http.DefaultTransport, awsCfg.Credentials, awsCfg.Region),
+	}
+	return federation.NewIAMClient(reg, nil, signed), nil
 }

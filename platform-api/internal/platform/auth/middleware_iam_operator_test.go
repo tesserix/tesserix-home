@@ -79,9 +79,13 @@ func TestOperatorProxyActsAsTheTokensOperator(t *testing.T) {
 	inner := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got, _ = FromContext(r.Context()) })
 	h := Authenticate(operatorVerifier(t, pool), discard(), inner)
 
-	rec := iamRequest(h, callerCtx("console-proxy"), map[string]string{"x-operator-token": pool.token(t, []string{"read", "crm"})})
+	tok := pool.token(t, []string{"read", "crm"})
+	rec := iamRequest(h, callerCtx("console-proxy"), map[string]string{"x-operator-token": tok})
 	if rec.Code != 200 || got == nil {
 		t.Fatalf("code %d, principal %+v", rec.Code, got)
+	}
+	if got.OperatorToken != tok {
+		t.Error("the verified operator token is not on the principal")
 	}
 	if got.Kind != KindOperator || got.Subject != "staff-1" || !got.Has(CapCRM) || got.Has(CapBilling) {
 		t.Errorf("principal = %+v", got)

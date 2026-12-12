@@ -103,6 +103,11 @@ type Principal struct {
 	// When ConsoleClientID is unset every principal is KindService, which is
 	// the safe direction: it costs attribution and grants nothing.
 	Kind PrincipalKind
+	// OperatorToken is the raw, already-verified Cognito access token an
+	// operator-proxy forwarded (VerifyIAM), so a handler can forward it on to
+	// a product that authorises on it. Empty for every other principal. A
+	// bearer credential: never log or serialise it.
+	OperatorToken string `json:"-"`
 }
 
 // Has reports whether the principal holds a capability.
