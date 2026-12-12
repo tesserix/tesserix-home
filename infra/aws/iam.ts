@@ -58,6 +58,17 @@ export const MARK8LY_PRODUCTION = {
   },
 } as const;
 
+/**
+ * mark8ly production's platform-admin function, which platform-api federates into over IAM. The name
+ * and URL are mark8ly's generated ones (no trailing slash): if mark8ly ever replaces the function, both
+ * change and must be copied here. sst.config.ts turns federation and the ParityCheck schedule on when
+ * the URL is non-empty.
+ */
+export const MARK8LY_ADMIN = {
+  functionArn: "arn:aws:lambda:ap-south-1:838547582458:function:mark8ly-production-MarketplaceAdminFunction-matxunee",
+  url: "https://zpwmb7ozmanovvfaugdfo4xgfu0nlbnj.lambda-url.ap-south-1.on.aws",
+};
+
 /** platform-api's own role, pinned (transform.role in sst.config.ts) so mark8ly's account can grant it by ARN. */
 export const PLATFORM_API_ROLE_ARN = "arn:aws:iam::916521377677:role/tesserix-platform-api";
 

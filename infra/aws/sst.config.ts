@@ -142,7 +142,9 @@ export default $config({
     const issuer = $interpolate`https://cognito-idp.${region}.amazonaws.com/${pool.id}`;
     const managedLoginDomain = `https://${domainPrefix}.auth.${region}.amazoncognito.com`;
     // ─── Platform: shared inputs ────────────────────────────────────────
-    const { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } = await import("./iam");
+    const { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, MARK8LY_ADMIN, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } = await import("./iam");
+    // One switch for console → mark8ly federation: on once MARK8LY_ADMIN.url is filled in (iam.ts).
+    const federation = MARK8LY_ADMIN.url !== "";
     type IamPrincipal = import("./iam").IamPrincipal;
     const account = ACCOUNTS[stage];
     const prefix = `/tesserix-platform/${stage}`;
@@ -263,7 +265,8 @@ export default $config({
     // through the NAT. Deliberately unset: every ZITADEL_* (Cognito replaces it here),
     // AUTH_PROVIDER and NEXT_PUBLIC_WEB_URL (only the Zitadel/legacy paths read them),
     // CONSOLE_RBAC_ENFORCEMENT (kill switch, off = enforced), CONSOLE_ALLOWED_HOSTS,
-    // CONSOLE_CALLBACK_RETRY and FEDERATION_* (federation into mark8ly stays off).
+    // CONSOLE_CALLBACK_RETRY and FEDERATION_* (the console does not federate: platform-api does, once
+    // MARK8LY_ADMIN.url is set).
     const consoleSecrets = {
       COGNITO_CLIENT_SECRET: "console/cognito-client-secret",
       SESSION_ENCRYPT_KEY: "console/session-encrypt-key",
@@ -505,10 +508,10 @@ export default $config({
       permissions: ssmRead(paritySecrets),
       transform: { function: afterMigrate },
     });
-    // Created disabled: the entitlement pass asks mark8ly through platform-api, and platform-api
-    // reaches mark8ly only once console → mark8ly federation lands (after cutover); enabled now,
-    // every night would record a failed day. Turn on with that federation.
-    new sst.aws.Cron("ParityCheckSchedule", { schedule: "cron(15 2 * * ? *)", function: parity.arn, enabled: false });
+    // The entitlement pass asks mark8ly through platform-api, which reaches mark8ly only when
+    // federation is on (MARK8LY_ADMIN.url filled in after mark8ly's production deploy); enabled
+    // before that, every night would record a failed day. So it follows the same switch.
+    new sst.aws.Cron("ParityCheckSchedule", { schedule: "cron(15 2 * * ? *)", function: parity.arn, enabled: federation });
 
     // ─── platform-api (Lambda, IAM-only function URL) ───────────────────
     // SECURITY: platform-api identifies callers from the request-context header the Lambda Web
@@ -530,6 +533,19 @@ export default $config({
       [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.marketplaceAdmin), ["read-plan-catalog", "read-promo-catalog"]],
       [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.backendTask), ["read-plan-catalog", "read-promo-catalog"]],
     ];
+    // Both services sit behind mark8ly's one IAM function URL (no trailing slash, no _SECRET: the registry rejects iam + SECRET).
+    const mark8lyFederationEnv = (u: string) => ({
+      FEDERATION_PRODUCTS: "mark8ly",
+      FEDERATION_MARK8LY_SERVICES: "marketplace-api,platform-api",
+      FEDERATION_MARK8LY_DEFAULT_SERVICE: "marketplace-api",
+      FEDERATION_MARK8LY_MARKETPLACE_API_BASE_URL: `${u}/api/v1/platform`,
+      FEDERATION_MARK8LY_MARKETPLACE_API_AUTH: "iam",
+      FEDERATION_MARK8LY_MARKETPLACE_API_ENTITIES: "tenants,users",
+      FEDERATION_MARK8LY_MARKETPLACE_API_ENDPOINTS: "outbox,onboarding,billing,inbox,conversions,email-templates",
+      FEDERATION_MARK8LY_PLATFORM_API_BASE_URL: `${u}/platform/api/v1/platform`,
+      FEDERATION_MARK8LY_PLATFORM_API_AUTH: "iam",
+      FEDERATION_MARK8LY_PLATFORM_API_ENDPOINTS: "email-templates",
+    });
     const apiSecrets = { TESSERIX_DB_PASSWORD: "db/app-password", CRM_ERASURE_HASH_KEY: "crm/erasure-hash-key" };
     const platformApi = new sst.aws.Function("PlatformApi", {
       ...goFunction,
@@ -549,6 +565,7 @@ export default $config({
         APP_ENV: "production",
         PLATFORM_API_AUTH_ENABLED: "true",
         ...dbEnv,
+        ...(federation ? mark8lyFederationEnv(MARK8LY_ADMIN.url) : {}),
         COGNITO_ISSUER: issuer,
         COGNITO_CONSOLE_CLIENT_ID: client.id,
         // mark8ly's subjects are its roles in IAM_PRINCIPALS, so it needs no _SUBJECTS list.
@@ -575,6 +592,12 @@ export default $config({
         policy: platformApi.arn.apply(invokeUrlPolicy),
       });
     }
+    // No gate on the grant itself: invoke rights on one pinned ARN are inert until that function
+    // exists, and mark8ly's resource policy (its side) is what actually admits this role.
+    new aws.iam.RolePolicy("PlatformApiInvokesMark8lyAdmin", {
+      role: platformApi.nodes.role.name,
+      policy: invokeUrlPolicy(MARK8LY_ADMIN.functionArn),
+    });
     const roleKey = (arn: string) => arn.split("/").pop()!.replace(/(^|-)(\w)/g, (_, _d, c: string) => c.toUpperCase());
     for (const [arn] of mark8lyCallers) {
       for (const grant of crossAccountUrlGrants(arn)) {

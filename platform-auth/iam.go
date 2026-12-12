@@ -213,7 +213,12 @@ func (v *Verifier) VerifyIAM(ctx context.Context, requestContext, operatorToken 
 	if v.cognito == nil || unverifiedIssuer(operatorToken) != v.cognito.issuer {
 		return nil, fmt.Errorf("%w: operator token issuer not accepted", ErrInvalid)
 	}
-	return v.verifyCognito(ctx, operatorToken)
+	p, err := v.verifyCognito(ctx, operatorToken)
+	if err != nil {
+		return nil, err
+	}
+	p.OperatorToken = operatorToken
+	return p, nil
 }
 
 // decodeIAMPrincipals reads one JSON object, refusing duplicate keys, unknown

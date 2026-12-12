@@ -86,7 +86,7 @@ func (h *Handler) listSessions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, page, err := h.svc.ListSessions(r.Context(), federation.Operator{
-		ID: principal.Subject, Capability: string(auth.CapPlatform),
+		ID: principal.Subject, Capability: string(auth.CapPlatform), Token: principal.OperatorToken,
 	}, source, upstream)
 	if err != nil {
 		h.writeSessionsError(w, r, err)

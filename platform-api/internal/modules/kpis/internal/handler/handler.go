@@ -81,7 +81,7 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 	}
 
 	metrics, err := h.svc.Read(r.Context(), federation.Operator{
-		ID: principal.Subject, Capability: string(auth.CapPlatform),
+		ID: principal.Subject, Capability: string(auth.CapPlatform), Token: principal.OperatorToken,
 	}, source)
 	if err != nil {
 		h.writeReadError(w, r, err)

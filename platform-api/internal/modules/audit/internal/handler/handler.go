@@ -133,6 +133,7 @@ func (h *Handler) estate(w http.ResponseWriter, r *http.Request) {
 	page, err := h.svc.Estate(r.Context(), federation.Operator{
 		ID:         principal.Subject,
 		Capability: string(auth.CapPlatform),
+		Token:      principal.OperatorToken,
 	}, service.Query{
 		Source:     strings.TrimSpace(query.Get("source")),
 		Limit:      limit,

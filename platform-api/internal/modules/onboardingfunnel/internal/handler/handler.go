@@ -140,7 +140,7 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 	}
 
 	funnel, err := h.svc.Read(r.Context(), federation.Operator{
-		ID: principal.Subject, Capability: string(auth.CapPlatform),
+		ID: principal.Subject, Capability: string(auth.CapPlatform), Token: principal.OperatorToken,
 	}, source, upstream)
 	if err != nil {
 		h.writeReadError(w, r, err)

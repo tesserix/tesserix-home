@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } from "./iam";
+import { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, MARK8LY_ADMIN, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } from "./iam";
 
 const role = (name: string) => `arn:aws:iam::916521377677:role/${name}`;
 
@@ -79,5 +79,17 @@ describe("mark8ly production grants", () => {
 describe("platform-api role", () => {
   it("is pinned to tesserix-platform-api", () => {
     expect(PLATFORM_API_ROLE_ARN).toBe("arn:aws:iam::916521377677:role/tesserix-platform-api");
+  });
+});
+
+describe("mark8ly admin function", () => {
+  it("is mark8ly's generated production admin function in the mark8ly account", () => {
+    expect(MARK8LY_ADMIN.functionArn).toBe("arn:aws:lambda:ap-south-1:838547582458:function:mark8ly-production-MarketplaceAdminFunction-matxunee");
+    expect(MARK8LY_ADMIN.functionArn).toContain(`:${MARK8LY_PRODUCTION.account}:`);
+  });
+
+  it("has mark8ly's production function URL, no trailing slash", () => {
+    expect(MARK8LY_ADMIN.url).toBe("https://zpwmb7ozmanovvfaugdfo4xgfu0nlbnj.lambda-url.ap-south-1.on.aws");
+    expect(MARK8LY_ADMIN.url.endsWith("/")).toBe(false);
   });
 });
