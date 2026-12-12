@@ -318,7 +318,7 @@ export default $config({
     // ─── Staff pool console client ──────────────────────────────────────
     // After the console: its callback URLs name the console's CloudFront URL, and the console
     // reads the client id from SSM at runtime (staff/console-client-id), so there is no cycle.
-    const client = pool.addClient("Console", {
+    const client = pool.addClient("StaffConsole", {
       providers: googleSignin ? ["COGNITO", "Google"] : ["COGNITO"],
       // The custom domain and the raw CloudFront URL (kept so testing on it still works).
       callbackUrls: [`${origin}/auth/callback`, $interpolate`${consoleCdnUrl}/auth/callback`],
@@ -326,6 +326,7 @@ export default $config({
         client: (args, opts) => {
           // Cognito rejects a client that lists a provider which does not exist yet.
           if (google) opts.dependsOn = [...(Array.isArray(opts.dependsOn) ? opts.dependsOn : []), google];
+          args.name = "Console"; // the deployed client's name, kept across the rename below
           args.generateSecret = true;
           // The console's own sign-in (InitiateAuth USER_PASSWORD_AUTH with
           // SECRET_HASH, server-side only) plus refresh; the managed-login code
@@ -344,11 +345,11 @@ export default $config({
         },
       },
     }, {
-      // Under the pool: SST requires unique names only among top-level components, and the
-      // console's Nextjs is also "Console". The alias keeps the client deployed at the stack root
-      // (with its id and secret, which console/cognito-client-secret holds) instead of replacing it.
-      parent: pool,
-      aliases: [{ parent: $util.rootStackResource }],
+      // "StaffConsole", not "Console": SST requires unique top-level names and the console's Nextjs
+      // is "Console". The alias keeps the client deployed as "Console" (its id and the secret in
+      // console/cognito-client-secret) instead of replacing it; Pulumi carries it to the inner
+      // StaffConsoleClient as ConsoleClient, since that name starts with the component's.
+      aliases: [{ name: "Console" }],
     });
 
     new aws.cognito.ManagedLoginBranding(
