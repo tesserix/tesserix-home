@@ -1,9 +1,12 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const pathname = vi.hoisted(() => ({ current: "/" }));
-vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ usePathname: () => pathname.current, useRouter: () => ({ push }) }));
 
 import {
   RAIL_IDS,
@@ -14,6 +17,7 @@ import { ConsoleSidebar, railFor, railPresentation } from "./sidebar";
 
 afterEach(() => {
   pathname.current = "/";
+  push.mockReset();
   window.localStorage.clear();
 });
 
@@ -110,20 +114,49 @@ describe("ConsoleSidebar", () => {
     expect(screen.getByText("Dashboard").closest("a")).toHaveAttribute("href", "/");
   });
 
-  it("switches context when the switcher is used, without navigating away", async () => {
-    // The switcher changes which rail is shown, not the location. Every surface
-    // in both rails is still served by apps/web, so navigating on select would
-    // eject the operator from the console just to look at a rail.
+  it("lands on Mark8ly's overview when the switcher picks Mark8ly", async () => {
     const user = userEvent.setup();
     render(<ConsoleSidebar />);
-
-    expect(screen.getByText("Home")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /platform/i }));
     await user.click(screen.getByRole("menuitem", { name: /mark8ly/i }));
 
+    expect(push).toHaveBeenCalledWith("/mark8ly");
+    // The rail follows at once, before the route change lands.
     expect(screen.getByText("Tenants")).toBeInTheDocument();
     expect(screen.queryByText("Home")).toBeNull();
+  });
+
+  it("lands on the dashboard when the switcher goes back to Platform", async () => {
+    pathname.current = "/mark8ly/tenants";
+    const user = userEvent.setup();
+    render(<ConsoleSidebar />);
+
+    await user.click(screen.getByRole("button", { name: /mark8ly/i }));
+    await user.click(screen.getByRole("menuitem", { name: /platform/i }));
+
+    expect(push).toHaveBeenCalledWith("/");
+  });
+
+  it("stays put when the switcher picks the rail you are already in", async () => {
+    pathname.current = "/mark8ly/tenants";
+    const user = userEvent.setup();
+    render(<ConsoleSidebar />);
+
+    await user.click(screen.getByRole("button", { name: /mark8ly/i }));
+    await user.click(screen.getByRole("menuitem", { name: /mark8ly/i }));
+
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("only switches the nav when the operator can reach nothing on that rail", async () => {
+    const user = userEvent.setup();
+    render(<ConsoleSidebar capabilities={[]} enforceCapabilities />);
+
+    await user.click(screen.getByRole("button", { name: /platform/i }));
+    await user.click(screen.getByRole("menuitem", { name: /mark8ly/i }));
+
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("collapses a group from a real button, and says so", async () => {
@@ -300,16 +333,16 @@ describe("ConsoleSidebar", () => {
     },
   );
 
-  it("draws a letter mark for a rail with no logo asset", () => {
-    // `apps/console/public/` has no mark8ly artwork, so the rail falls back to
-    // `mark: "M"`. Asserted because the alternative failure is silent: a
-    // missing `logo` path renders a broken <img>, not an error.
+  it("draws Mark8ly's logo, and the asset it points at exists", () => {
+    // A missing `logo` file fails silently — a broken <img>, not an error —
+    // so the path is checked against `public/` too.
     pathname.current = "/mark8ly";
     render(<ConsoleSidebar />);
 
     const switcher = screen.getByRole("button", { name: /mark8ly/i });
-    expect(within(switcher).getByText("M")).toBeInTheDocument();
-    expect(switcher.querySelector("img")).toBeNull();
+    const img = switcher.querySelector("img");
+    expect(img?.getAttribute("src")).toContain("mark8ly-mark.png");
+    expect(existsSync(join(__dirname, "../../public/mark8ly-mark.png"))).toBe(true);
   });
 
   it("switches to Mark8ly's rail inside Mark8ly routes", () => {

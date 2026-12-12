@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import clsx from "clsx";
 import { Check, ChevronRight, ChevronsUpDown } from "lucide-react";
 import {
@@ -62,10 +62,9 @@ const RAIL_PRESENTATION: Readonly<Partial<Record<RailId, RailPresentation>>> = {
     onLight: true,
     section: "Operate",
   },
-  // No `logo`: `apps/console/public/` holds `tesserix-mark.png` and
-  // nothing for mark8ly, so a letter mark is what
-  // there is. `RailMark` already renders that shape.
-  mark8ly: { mark: "M", section: "Product" },
+  // mark8ly's rocket-and-cart mark (its admin app's icon), squared to 64px.
+  // Transparent artwork like Tesserix's, so it gets the same light chip.
+  mark8ly: { mark: "M", logo: "/mark8ly-mark.png", onLight: true, section: "Product" },
 };
 
 /** The rail's display name. */
@@ -512,16 +511,23 @@ export function ConsoleSidebar({
   enforceCapabilities?: boolean;
 }) {
   const pathname = usePathname();
-  // The switcher changes CONTEXT, not location: selecting a rail does not
-  // navigate. That was first written when every surface in every rail was
-  // still served by apps/web and selecting one would have ejected the
-  // operator from the console. Several rails now have console pages, but the
-  // behaviour stands for a second reason — a rail's first entry is not
-  // reliably somewhere an operator wants to land, and the platform rail's is
-  // the console root. Instead the choice is local, and the route you are
-  // actually on always wins when it changes.
+  const router = useRouter();
+  // Switching rails lands on the rail's first surface the operator can reach:
+  // its overview (Mark8ly) or the dashboard (Platform), so the page always
+  // matches the rail. A rail with nothing reachable only switches the nav.
+  // `selected` shows the new rail at once; the route wins once it changes.
   const [selected, setSelected] = useState<RailId | null>(null);
   const fromPath = railFor(pathname);
+  const selectRail = useCallback(
+    (key: RailId) => {
+      if (key === fromPath) return setSelected(null);
+      setSelected(key);
+      const landing = navItems(visibleNav(railView(key).nav, capabilities, enforceCapabilities))
+        .find((item) => !isPending(item.route));
+      if (landing) router.push(consolePath(landing.route));
+    },
+    [fromPath, router, capabilities, enforceCapabilities],
+  );
 
   useEffect(() => {
     setSelected(null);
@@ -554,7 +560,7 @@ export function ConsoleSidebar({
   return (
     <div className="flex h-full w-56 flex-col border-r border-sidebar-border bg-sidebar">
       <div className="p-3">
-        <RailSwitcher current={railKey} onSelect={setSelected} />
+        <RailSwitcher current={railKey} onSelect={selectRail} />
       </div>
 
       <nav
