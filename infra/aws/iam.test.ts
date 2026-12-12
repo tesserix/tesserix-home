@@ -83,12 +83,13 @@ describe("platform-api role", () => {
 });
 
 describe("mark8ly admin function", () => {
-  it("is pinned to the production marketplace-admin function in the mark8ly account", () => {
-    expect(MARK8LY_ADMIN.functionArn).toBe("arn:aws:lambda:ap-south-1:838547582458:function:mark8ly-production-marketplace-admin");
+  it("is mark8ly's generated production admin function in the mark8ly account", () => {
+    expect(MARK8LY_ADMIN.functionArn).toBe("arn:aws:lambda:ap-south-1:838547582458:function:mark8ly-production-MarketplaceAdminFunction-matxunee");
     expect(MARK8LY_ADMIN.functionArn).toContain(`:${MARK8LY_PRODUCTION.account}:`);
   });
 
-  it("has no trailing slash on its URL (empty = federation off)", () => {
+  it("has mark8ly's production function URL, no trailing slash", () => {
+    expect(MARK8LY_ADMIN.url).toBe("https://zpwmb7ozmanovvfaugdfo4xgfu0nlbnj.lambda-url.ap-south-1.on.aws");
     expect(MARK8LY_ADMIN.url.endsWith("/")).toBe(false);
   });
 });
