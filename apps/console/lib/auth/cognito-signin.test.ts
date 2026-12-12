@@ -115,7 +115,7 @@ beforeEach(() => {
   cognito = {
     InitiateAuth: () => ({
       ChallengeName: "SOFTWARE_TOKEN_MFA",
-      Session: "S1",
+      Session: "cognito-challenge-session",
       ChallengeParameters: { USER_ID_FOR_SRP: "user-uuid" },
     }),
     RespondToAuthChallenge: () => ({ AuthenticationResult: TOKENS }),
@@ -157,7 +157,7 @@ describe("password then authenticator code", () => {
     expect(respond.input).toEqual({
       ClientId: CLIENT_ID,
       ChallengeName: "SOFTWARE_TOKEN_MFA",
-      Session: "S1",
+      Session: "cognito-challenge-session",
       ChallengeResponses: {
         USERNAME: "user-uuid",
         SOFTWARE_TOKEN_MFA_CODE: "123456",
@@ -178,9 +178,9 @@ describe("password then authenticator code", () => {
   it("keeps the challenge in an encrypted, strict, 3-minute cookie and nowhere else", async () => {
     const outcome = await signin.signInWithPassword({ email: "ops@tesserix.app", password: "pw", returnTo: "/" });
 
-    expect(JSON.stringify(outcome)).not.toContain("S1");
+    expect(JSON.stringify(outcome)).not.toContain("cognito-challenge-session");
     const flow = jar.get(FLOW)!;
-    expect(flow.value).not.toContain("S1");
+    expect(flow.value).not.toContain("cognito-challenge-session");
     expect(flow.value).not.toContain("user-uuid");
     expect(flow.value).not.toContain("ops@");
     expect(flow.options).toMatchObject({ httpOnly: true, sameSite: "strict", maxAge: 180, path: "/login", secure: true });
@@ -262,7 +262,7 @@ describe("first sign-in: temporary password, new password, TOTP enrolment", () =
   beforeEach(() => {
     cognito.InitiateAuth = () => ({
       ChallengeName: "NEW_PASSWORD_REQUIRED",
-      Session: "S1",
+      Session: "cognito-challenge-session",
       ChallengeParameters: { USER_ID_FOR_SRP: "user-uuid" },
     });
     cognito.RespondToAuthChallenge = (input) =>
@@ -283,7 +283,7 @@ describe("first sign-in: temporary password, new password, TOTP enrolment", () =
     expect(call("RespondToAuthChallenge")[0].input).toEqual({
       ClientId: CLIENT_ID,
       ChallengeName: "NEW_PASSWORD_REQUIRED",
-      Session: "S1",
+      Session: "cognito-challenge-session",
       ChallengeResponses: { USERNAME: "user-uuid", NEW_PASSWORD: "N3w-password!!", SECRET_HASH: hash("user-uuid") },
     });
     expect(call("AssociateSoftwareToken")[0].input).toEqual({ Session: "S2" });
