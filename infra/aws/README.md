@@ -111,10 +111,10 @@ There is one stage, `production` (a staff-only pool with a handful of users; a s
 pnpm install --frozen-lockfile
 pnpm --filter './packages/*' build          # the Lambdas and the console bundle their dist
 cd infra/aws
-CLOUDFLARE_API_TOKEN=<token> NEXT_PUBLIC_TURNSTILE_SITE_KEY=<site key> npx sst deploy --stage production
+CLOUDFLARE_API_TOKEN=<token> CLOUDFLARE_DEFAULT_ACCOUNT_ID=6fe6e1aa18c221b529ce76c9631ba4e0 NEXT_PUBLIC_TURNSTILE_SITE_KEY=<site key> npx sst deploy --stage production
 ```
 
-The deploy needs `CLOUDFLARE_API_TOKEN` (the GitHub secret of that name; a Cloudflare API token with Zone DNS edit on `tesserix.app`) for the custom domains' DNS records. Outside the stack, by hand: add `www.tesserix.app` to the Turnstile widget's hostnames, point any Stripe webhook endpoint (and other third-party callbacks) at the new hosts' certificates only if their URLs change, and expect the first deploy to take a few minutes longer while ACM validates.
+The deploy needs `CLOUDFLARE_API_TOKEN` (the GitHub secret of that name; a Cloudflare API token with DNS edit and Zone read on `tesserix.app`; the workflow names the account in `CLOUDFLARE_DEFAULT_ACCOUNT_ID`, since a zone-scoped token cannot read it) for the custom domains' DNS records. Outside the stack, by hand: add `www.tesserix.app` to the Turnstile widget's hostnames, point any Stripe webhook endpoint (and other third-party callbacks) at the new hosts' certificates only if their URLs change, and expect the first deploy to take a few minutes longer while ACM validates.
 
 Migrate re-runs on a deploy when its binary (which embeds the migrations) or the version of `db/app-password` changes. To run it again otherwise:
 
