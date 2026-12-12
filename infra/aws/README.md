@@ -6,7 +6,7 @@ The `tesserix-platform` SST app for the platform AWS account (916521377677, ap-s
 - **platform-api** on Lambda (Go, Lambda Web Adapter) behind an IAM-only function URL;
 - the **console** and the **marketing site** (`apps/web`) on OpenNext (`sst.aws.Nextjs`, CloudFront);
 - **Migrate**, the Lambda that creates the database and role and applies the migrations;
-- **ParityCheck**, the nightly plan-catalog parity check (02:15 UTC, as the GKE CronJob; schedule disabled until Plan 5);
+- **ParityCheck**, the nightly plan-catalog parity check (02:15 UTC, as the GKE CronJob; schedule disabled until `MARK8LY_ADMIN.url` is set in `iam.ts`, which also turns federation on);
 - the **`tesserix-platform` event bus**, which mark8ly production (838547582458) may put events on. No rules yet.
 
 The console is served on `console.tesserix.app` and the site on `tesserix.app` and `www.tesserix.app` (the same site, as on GKE), by their CloudFront distributions; the CloudFront URLs keep working. The `tesserix.app` zone is on Cloudflare: the deploy creates the ACM certificates (us-east-1), the validation records and the CNAMEs, DNS-only (not proxied). SST's Cloudflare DNS has no `override` option (that exists only for Route 53), so the old GKE records for `tesserix.app`, `www` and `console` must be deleted in Cloudflare before the first deploy, or it fails with "record already exists". platform-api stays on its function URL.
@@ -79,7 +79,7 @@ Until cutover (Plan 6) the AWS database is **throwaway**: it holds migrations an
 - Console: open the console URL, sign in with a staff account (password, then TOTP). Check CRM and audit load (database) and a page that calls platform-api (e.g. tickets).
 - Site: open the site URL, send the contact form and join a product waitlist; each should succeed and appear in the console's CRM. `GET <site>/api/form-stamp` must answer with `cache-control: no-store` and a new stamp each time (no `x-cache: Hit from cloudfront`).
 - platform-api is not reachable without SigV4 from one of the roles below: `curl <platform-api url>/health` answers 403.
-- ParityCheck: its schedule is created **disabled** (the entitlement pass needs console → mark8ly federation, after cutover). To try it, `aws lambda invoke --function-name <ParityCheck function> /tmp/parity.json` and look for today's rows in `plan_catalog_parity_runs`; each invocation writes a row per pair, so do it once a day at most.
+- ParityCheck: its schedule is created **disabled** until `MARK8LY_ADMIN.url` is set in `iam.ts` (the entitlement pass needs federation into mark8ly, which that also turns on). To try it, `aws lambda invoke --function-name <ParityCheck function> /tmp/parity.json` and look for today's rows in `plan_catalog_parity_runs`; each invocation writes a row per pair, so do it once a day at most.
 
 - mark8ly (once its production stack has platform-api's URL): in the mark8ly admin, the platform support pages list and open tickets and a reply posts as the merchant; an active announcement shows in the banner; `marketplace-api` logs `consolecatalog: platform-admin billing amounts resolve from the console catalog`. platform-api's logs show the `iam:arn:aws:iam::838547582458:role/mark8ly-production-…` subjects. A ticket read that names no `tenant_id` is refused.
 
