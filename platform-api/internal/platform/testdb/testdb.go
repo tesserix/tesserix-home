@@ -51,7 +51,7 @@ import (
 // a machine with no database. CI supplies one and fails if these skip there.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := NewEmpty(t)
+	pool := newEmpty(t, callerPackage(1))
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	if _, err := migrate.Run(ctx, pool, migrations.FS); err != nil {
@@ -63,6 +63,14 @@ func New(t *testing.T) *pgxpool.Pool {
 // NewEmpty is New without the migrations: an empty database of its own, for
 // tests of the migrator itself.
 func NewEmpty(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	return newEmpty(t, callerPackage(1))
+}
+
+// newEmpty takes the caller's package from New and NewEmpty, each resolving its own caller: resolved
+// in here, a call through New named every database after this package, so same-named tests in
+// different packages (the handlers' TestGoldenResponses) shared one and dropped it under each other.
+func newEmpty(t *testing.T, pkgDir string) *pgxpool.Pool {
 	t.Helper()
 
 	host := os.Getenv("TESSERIX_TEST_DB_HOST")
@@ -79,7 +87,7 @@ func NewEmpty(t *testing.T) *pgxpool.Pool {
 	}
 	defer admin.Close()
 
-	name := databaseName(t, callerPackage(1))
+	name := databaseName(t, pkgDir)
 	// Dropped first so a crashed previous run cannot make this one fail for a
 	// reason that has nothing to do with the code under test.
 	if _, err := admin.Exec(ctx, `DROP DATABASE IF EXISTS "`+name+`" WITH (FORCE)`); err != nil {
