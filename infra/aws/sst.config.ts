@@ -592,14 +592,11 @@ export default $config({
         policy: platformApi.arn.apply(invokeUrlPolicy),
       });
     }
-    // Ungated on purpose: invoke rights on one pinned ARN are inert until that function exists, and
-    // mark8ly's resource policy (its side) is what actually admits this role.
+    // No gate on the grant itself: invoke rights on one pinned ARN are inert until that function
+    // exists, and mark8ly's resource policy (its side) is what actually admits this role.
     new aws.iam.RolePolicy("PlatformApiInvokesMark8lyAdmin", {
       role: platformApi.nodes.role.name,
-      policy: JSON.stringify({
-        Version: "2012-10-17",
-        Statement: [{ Effect: "Allow", Action: ["lambda:InvokeFunctionUrl", "lambda:InvokeFunction"], Resource: MARK8LY_ADMIN.functionArn }],
-      }),
+      policy: invokeUrlPolicy(MARK8LY_ADMIN.functionArn),
     });
     const roleKey = (arn: string) => arn.split("/").pop()!.replace(/(^|-)(\w)/g, (_, _d, c: string) => c.toUpperCase());
     for (const [arn] of mark8lyCallers) {
