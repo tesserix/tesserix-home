@@ -343,6 +343,12 @@ export default $config({
           args.enableTokenRevocation = true;
         },
       },
+    }, {
+      // Under the pool: SST requires unique names only among top-level components, and the
+      // console's Nextjs is also "Console". The alias keeps the client deployed at the stack root
+      // (with its id and secret, which console/cognito-client-secret holds) instead of replacing it.
+      parent: pool,
+      aliases: [{ parent: $util.rootStackResource }],
     });
 
     new aws.cognito.ManagedLoginBranding(
