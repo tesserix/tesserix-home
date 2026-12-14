@@ -39,8 +39,10 @@ import { getOidcConfig, safeReturnPath, type ConsoleOidcConfig } from "./oidc";
  * actions driving InitiateAuth / RespondToAuthChallenge, no hosted page.
  *
  * A session is minted ONLY from the AuthenticationResult that answers a TOTP
- * challenge (`SOFTWARE_TOKEN_MFA`, or `MFA_SETUP` after a verified enrolment),
- * so neither a password alone nor a temporary password can reach the console.
+ * challenge (`SOFTWARE_TOKEN_MFA`, or `MFA_SETUP` after a verified enrolment)
+ * or a passkey challenge (`WEB_AUTHN`; the pool requires user verification and
+ * counts a verified passkey as MFA), so neither a password alone nor a
+ * temporary password can reach the console.
  * The minting itself is `mint-session.ts`, the path `/auth/callback` uses.
  *
  * The Cognito challenge `Session` and the username live only in the flow
@@ -51,6 +53,8 @@ import { getOidcConfig, safeReturnPath, type ConsoleOidcConfig } from "./oidc";
 export type CognitoSignInOutcome =
   | { readonly outcome: "complete"; readonly redirectTo: string }
   | { readonly outcome: "totp" }
+  /** WebAuthn request options (JSON) for the browser's passkey prompt. */
+  | { readonly outcome: "passkey"; readonly options: string }
   | { readonly outcome: "new-password" }
   | {
       readonly outcome: "mfa-setup";
@@ -68,10 +72,12 @@ const FLOW_MAX_AGE_SECONDS = 3 * 60;
 const NO_ACCESS = "Your account does not have access to the Tesserix console.";
 const RESET_SENT = "If that address has an account, a reset code is on its way.";
 const RESET_DONE = "Password changed. Sign in with the new one.";
+const PASSKEY_FAILED = "That passkey didn't work. Try again, or use your password.";
+const MAX_CREDENTIAL_BYTES = 16_384;
 const RESET_FAILED = "That code or password didn't work. Check both and try again.";
 const PASSWORD_REJECTED = "That password doesn't meet the policy. Try a longer one.";
 
-type Step = "totp" | "new-password" | "mfa-setup";
+type Step = "totp" | "new-password" | "mfa-setup" | "passkey";
 
 interface Flow {
   /** Throttle key for this flow; never sent anywhere. */
@@ -124,6 +130,77 @@ export async function signInWithPassword(input: {
     return next;
   } catch (error) {
     return failure(error, CREDENTIAL_FAILURE);
+  }
+}
+
+/**
+ * Passkey sign-in, step one. An address with no passkey (or no account) gets
+ * decoy options that no authenticator can answer, the same shape Cognito sends
+ * for an unknown address, so the button never says whether an account exists.
+ */
+export async function startPasskeySignIn(input: {
+  email: string;
+  returnTo: string;
+}): Promise<CognitoSignInOutcome> {
+  const config = cognitoConfig();
+  if (!config) return unavailable();
+  const email = String(input?.email ?? "").trim();
+  await clearFlow();
+  if (!email) return { outcome: "failed", message: CREDENTIAL_FAILURE };
+
+  try {
+    const res = await cognito(config).send(
+      new InitiateAuthCommand({
+        AuthFlow: "USER_AUTH",
+        ClientId: config.clientId,
+        AuthParameters: { USERNAME: email, PREFERRED_CHALLENGE: "WEB_AUTHN", SECRET_HASH: secretHash(config, email) },
+      }),
+    );
+    const options = res.ChallengeParameters?.CREDENTIAL_REQUEST_OPTIONS;
+    if (res.ChallengeName !== "WEB_AUTHN" || !res.Session || !options) return decoyPasskey(config);
+    await writeFlow(config, {
+      id: randomBytes(16).toString("hex"),
+      step: "passkey",
+      // The WEB_AUTHN challenge names no user; the address is what Cognito accepts back.
+      username: email,
+      email,
+      session: res.Session,
+      returnTo: safeReturnPath(String(input?.returnTo ?? "")),
+    });
+    return { outcome: "passkey", options };
+  } catch (error) {
+    if (ENUMERABLE.has(errorName(error))) return decoyPasskey(config);
+    return failure(error, CREDENTIAL_FAILURE);
+  }
+}
+
+/** Passkey sign-in, step two: the browser's signed answer, passed through to Cognito. */
+export async function completePasskeySignIn(input: { credential: string }): Promise<CognitoSignInOutcome> {
+  const config = cognitoConfig();
+  if (!config) return unavailable();
+  const flow = await readFlow("passkey");
+  if (!flow) return restart();
+  const credential = String(input?.credential ?? "");
+  if (!isCredentialJson(credential)) return { outcome: "failed", message: PASSKEY_FAILED };
+
+  try {
+    const res = await cognito(config).send(
+      new RespondToAuthChallengeCommand({
+        ClientId: config.clientId,
+        ChallengeName: "WEB_AUTHN",
+        Session: flow.session,
+        ChallengeResponses: {
+          USERNAME: flow.username,
+          CREDENTIAL: credential,
+          SECRET_HASH: secretHash(config, flow.username),
+        },
+      }),
+    );
+    if (res.AuthenticationResult) return completeWith(config, flow, res.AuthenticationResult);
+    // Cognito asking for more (a code, if passkeys stopped counting as MFA): the usual steps.
+    return await advance(config, flow, res.ChallengeName, res.Session);
+  } catch (error) {
+    return failure(error, RESTART);
   }
 }
 
@@ -427,6 +504,29 @@ async function failure(error: unknown, credentialMessage: string): Promise<Cogni
   }
   await clearFlow();
   return unavailable();
+}
+
+/** A WebAuthn answer is a JSON object of a few KB; anything else never reaches Cognito. */
+function isCredentialJson(raw: string): boolean {
+  if (!raw || raw.length > MAX_CREDENTIAL_BYTES) return false;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) && typeof (parsed as { id?: unknown }).id === "string";
+  } catch {
+    return false;
+  }
+}
+
+/** Options no authenticator holds a key for, and no flow cookie: completing restarts. */
+function decoyPasskey(config: ConsoleOidcConfig): CognitoSignInOutcome {
+  const options = {
+    challenge: randomBytes(32).toString("base64url"),
+    rpId: new URL(config.redirectUri).hostname,
+    timeout: 180_000,
+    userVerification: "required",
+    allowCredentials: [{ type: "public-key", id: randomBytes(16).toString("base64url") }],
+  };
+  return { outcome: "passkey", options: JSON.stringify(options) };
 }
 
 function unavailable(): CognitoSignInOutcome {

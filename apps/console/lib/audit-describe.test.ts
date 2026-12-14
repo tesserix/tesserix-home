@@ -23,6 +23,11 @@ describe("an audit row in plain words", () => {
     expect(say(row("crm.key.revoke", KEY_ID))).toBe("Mahesh revoked Muse key txk_AbCdEfGh");
   });
 
+  it("says a passkey was added or removed without showing its credential id", () => {
+    expect(say(row("auth.passkey.add", "passkey-credential-1"))).toBe("Mahesh added a passkey");
+    expect(say(row("auth.passkey.remove", "passkey-credential-1"))).toBe("Mahesh removed a passkey");
+  });
+
   it("links a lead the action touched", () => {
     const d = describeEntry(row("crm.organisation.review", ORG), actors, keys);
     expect(sentence(d)).toBe("Mahesh reviewed a lead");

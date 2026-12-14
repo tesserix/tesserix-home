@@ -23,7 +23,7 @@ export function isActionFamily(value: string): value is ActionFamily {
 export function actionFamily(entry: SourcedAuditEntry): ActionFamily {
   if (entry.source !== "console") return "products";
   if (entry.action.startsWith("capability.refused")) return "refusals";
-  if (entry.action.startsWith("crm.key.")) return "keys";
+  if (entry.action.startsWith("crm.key.") || entry.action.startsWith("auth.passkey.")) return "keys";
   if (entry.action.startsWith("billing.")) return "billing";
   return "crm";
 }
