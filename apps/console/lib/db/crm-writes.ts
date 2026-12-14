@@ -5,6 +5,7 @@ import {
   type ContactSource,
   type LawfulBasis,
 } from "../crm-provenance";
+import type { ReviewState } from "../crm";
 import { tesserixQuery, tesserixTx, type TxQuery } from "./tesserix";
 import { isSafeWebsiteUrl } from "./crm-url";
 import { isSuppressed, normalizeInstagramHandle, SuppressedContactError } from "./crm-repo";
@@ -145,6 +146,9 @@ export interface CreateOrganisationInput {
   };
   /** Optional first opportunity. Omit to create a bare organisation. */
   opportunity?: { product?: string; owner?: string };
+  /** `pending` for a lead an agent adds (it waits in the review holding area);
+   *  omitted means the column default, `approved` (migration 0060). */
+  reviewState?: ReviewState;
 }
 
 export interface CreateContactInput {
@@ -285,10 +289,10 @@ async function insertOrganisation(
   // just a derived read of it.
   const location = input.location?.trim() || null;
   const rows = await query<{ id: string }>(
-    `INSERT INTO crm_organisations (name, location, country, website_url)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO crm_organisations (name, location, country, website_url, review_state)
+     VALUES ($1, $2, $3, $4, COALESCE($5, 'approved'))
      RETURNING id`,
-    [name, location, countryFromLocation(location), input.websiteUrl?.trim() || null],
+    [name, location, countryFromLocation(location), input.websiteUrl?.trim() || null, input.reviewState ?? null],
   );
   return rows[0].id;
 }

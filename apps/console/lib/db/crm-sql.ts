@@ -299,3 +299,23 @@ export function nextActionAssignment(kind: CrmActivityKind): string {
                 THEN now()
                 ELSE next_action_at END`;
 }
+
+/**
+ * The review predicate (2026-12-14 spec, Part 3): only `approved`
+ * organisations reach the lists the team works from. Leads an agent adds wait
+ * as `pending`; rejected ones are kept, never deleted.
+ *
+ * Every team list takes it: the due, drifting and closed queues, the funnel and
+ * stalled list, the handoff queue, and the browse list's default view.
+ * platform-api's queue `where` carries the same conjunct; the two must agree.
+ *
+ * Deliberately NOT taken by the organisation detail page (a pending lead must
+ * be readable to be reviewed), by duplicate and uniqueness lookups (a rejected
+ * lead is still a duplicate), or by conversion matching.
+ *
+ * @param alias the organisation table alias in the calling query, or "" when unaliased.
+ */
+export function reviewApproved(alias: string): string {
+  const prefix = alias === "" ? "" : `${alias}.`;
+  return `${prefix}review_state = 'approved'`;
+}

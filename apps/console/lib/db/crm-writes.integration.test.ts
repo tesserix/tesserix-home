@@ -107,6 +107,13 @@ beforeAll(async () => {
     "../../../../platform-api/migrations/0049_crm_opportunities_voided.sql",
   );
   await db.exec(readFileSync(voidedMigrationPath, "utf-8"));
+  // `review_state`, which createOrganisation writes (0060).
+  await db.exec(
+    readFileSync(
+      path.resolve(__dirname, "../../../../platform-api/migrations/0060_crm_review_state.sql"),
+      "utf-8",
+    ),
+  );
 });
 
 afterAll(async () => {

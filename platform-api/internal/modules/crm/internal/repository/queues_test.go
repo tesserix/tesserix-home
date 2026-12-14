@@ -871,3 +871,38 @@ func TestAFilteredQueuePagesOverTheMatchingRowsAlone(t *testing.T) {
 		t.Errorf("walked\n  %v\nwant\n  %v", walked, want)
 	}
 }
+
+// The review holding area (migration 0060): leads awaiting review, and
+// rejected ones, never reach a work queue. The console's reviewApproved
+// (apps/console/lib/db/crm-sql.ts) is the same predicate; the two must agree.
+func TestTheQueuesShowOnlyApprovedLeads(t *testing.T) {
+	w := newWorld(t)
+	for _, name := range []string{"approved", "pending", "rejected"} {
+		w.org(orgSpec{name: name})
+		w.opportunity(oppSpec{org: name, label: name + "-due", nextActionAt: w.ago(day)})
+		w.opportunity(oppSpec{org: name, label: name + "-drifting", lastContactedAt: w.ago(60 * day)})
+	}
+	for _, name := range []string{"pending", "rejected"} {
+		if _, err := w.pool.Exec(w.ctx,
+			`UPDATE crm_organisations SET review_state = $1 WHERE id = $2::uuid`, name, w.orgs[name],
+		); err != nil {
+			t.Fatalf("setting review state %q: %v", name, err)
+		}
+	}
+
+	due, err := repository.Due(w.ctx, w.pool, domain.Filter{}, 50, "")
+	if err != nil {
+		t.Fatalf("Due: %v", err)
+	}
+	if got := labels(due.Opportunities); !equal(got, []string{"approved-due"}) || due.Total != 1 {
+		t.Errorf("Due = %v (total %d), want only approved-due", got, due.Total)
+	}
+
+	drifting, err := repository.Drifting(w.ctx, w.pool, domain.Filter{}, 14, 50, "")
+	if err != nil {
+		t.Fatalf("Drifting: %v", err)
+	}
+	if got := labels(drifting.Opportunities); !equal(got, []string{"approved-drifting"}) || drifting.Total != 1 {
+		t.Errorf("Drifting = %v (total %d), want only approved-drifting", got, drifting.Total)
+	}
+}

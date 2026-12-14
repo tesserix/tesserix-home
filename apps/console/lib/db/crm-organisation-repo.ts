@@ -10,7 +10,7 @@
  * a second copy of that ordering is how they came apart before.
  */
 import { tesserixQuery } from "./tesserix";
-import { type CrmActivityKind, type CrmStage } from "../crm";
+import { type CrmActivityKind, type CrmStage, type ReviewState } from "../crm";
 import { toIso, toIsoRequired } from "./crm-row";
 import { primaryContactOrder } from "./crm-sql";
 
@@ -44,6 +44,11 @@ export interface OrganisationRow {
   convertedLabel: string | null;
   convertedAt: string | null;
   createdAt: string;
+  /** Review holding area (migration 0060): only `approved` reaches the team's lists. */
+  reviewState: ReviewState;
+  reviewReason: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
 }
 
 export interface ContactRow {
@@ -167,9 +172,14 @@ export async function organisationDetail(organisationId: string): Promise<Organi
     converted_label: string | null;
     converted_at: unknown;
     created_at: unknown;
+    review_state: ReviewState;
+    review_reason: string | null;
+    reviewed_by: string | null;
+    reviewed_at: unknown;
   }>(
     `SELECT id, name, website_url, location, country, category, tags,
-            converted_product, converted_label, converted_at, created_at
+            converted_product, converted_label, converted_at, created_at,
+            review_state, review_reason, reviewed_by, reviewed_at
        FROM crm_organisations
       WHERE id = $1`,
     [organisationId],
@@ -282,6 +292,10 @@ export async function organisationDetail(organisationId: string): Promise<Organi
       convertedLabel: org.converted_label,
       convertedAt: toIso(org.converted_at),
       createdAt: toIsoRequired(org.created_at),
+      reviewState: org.review_state,
+      reviewReason: org.review_reason,
+      reviewedBy: org.reviewed_by,
+      reviewedAt: toIso(org.reviewed_at),
     },
     contacts: contactRows.map((row) => ({
       id: row.id,

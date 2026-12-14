@@ -44,6 +44,8 @@ const MIGRATIONS = [
   "0024_crm_contacts_erased_at.sql",
   "0025_crm_organisations_country.sql",
   "0027_crm_contacts_metadata.sql",
+  // `review_state`, which createOrganisation writes (0060).
+  "0060_crm_review_state.sql",
 ];
 
 beforeAll(async () => {

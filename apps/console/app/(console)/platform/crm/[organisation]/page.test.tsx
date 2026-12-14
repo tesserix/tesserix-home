@@ -63,6 +63,10 @@ const DETAIL_WITH_CONTACT = {
     convertedLabel: null,
     convertedProduct: null,
     createdAt: "2026-01-01T00:00:00.000Z",
+    reviewState: "approved",
+    reviewReason: null,
+    reviewedBy: null,
+    reviewedAt: null,
   },
   contacts: [
     // Every nullable field is spelled out despite the `as unknown as` cast
@@ -239,5 +243,68 @@ describe("the derived country on the organisation summary rail", () => {
     await renderOrganisationPage(["read"], { location: "Somewhere", country: "ZZ" });
 
     expect(railValue("Country")).toContain("ZZ");
+  });
+});
+
+// The review holding area (migration 0060): a lead that is not approved says so
+// at the top of its page, with the decision controls, so a reviewer can act.
+describe("the review banner", () => {
+  it("is absent for an approved lead", async () => {
+    await renderOrganisationPage(["read", "crm"]);
+    expect(screen.queryByRole("region", { name: "Review" })).toBeNull();
+  });
+
+  it("shows a pending lead as awaiting review, with approve and reject", async () => {
+    await renderOrganisationPage(["read", "crm"], { reviewState: "pending" });
+    const banner = screen.getByRole("region", { name: "Review" });
+    expect(banner).toHaveTextContent("Awaiting review");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
+  });
+
+  it("shows a rejected lead's reason and who rejected it, and offers to approve it instead", async () => {
+    await renderOrganisationPage(["read", "crm"], {
+      reviewState: "rejected",
+      reviewReason: "Duplicate of Acme",
+      reviewedBy: "agent:claude-audit",
+      reviewedAt: "2026-12-14T02:30:00.000Z",
+    });
+    const banner = screen.getByRole("region", { name: "Review" });
+    expect(banner).toHaveTextContent("Rejected");
+    expect(banner).toHaveTextContent("Duplicate of Acme");
+    expect(banner).toHaveTextContent("agent:claude-audit");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+  });
+
+  it("will not send a rejection until a reason is typed", async () => {
+    const user = userEvent.setup();
+    await renderOrganisationPage(["read", "crm"], { reviewState: "pending" });
+    await user.click(screen.getByRole("button", { name: "Reject" }));
+    const confirm = screen.getByRole("button", { name: "Reject lead" });
+    expect(confirm).toBeDisabled();
+    await user.type(screen.getByLabelText("Reason"), "Not a seller");
+    expect(confirm).toBeEnabled();
+  });
+});
+
+describe("overruling an approval", () => {
+  it("shows who approved a reviewed lead and lets a person reject it instead", async () => {
+    await renderOrganisationPage(["read", "crm"], {
+      reviewState: "approved",
+      reviewedBy: "agent:claude-audit",
+      reviewedAt: "2026-12-14T02:30:00.000Z",
+    });
+    const banner = screen.getByRole("region", { name: "Review" });
+    expect(banner).toHaveTextContent("Approved by agent:claude-audit");
+    expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("offers no review controls to a session without crm", async () => {
+    await renderOrganisationPage(["read"], { reviewState: "pending" });
+    expect(screen.getByRole("region", { name: "Review" })).toHaveTextContent("Awaiting review");
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
   });
 });
