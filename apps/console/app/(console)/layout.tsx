@@ -96,12 +96,17 @@ export default async function ConsoleLayout({
         // thing worse than an unrecorded denial is a denial that turns into a
         // 500 because the log failed. Belt and braces on the path where the
         // cost of being wrong is highest.
-        await recordDeniedAttempt({
-          actor: session?.sub ?? session?.email ?? "unknown",
-          required,
-          target: pathname,
-          kind: "surface",
-        }).catch(() => {});
+        // Only an operator's refusal is recorded. With no session at all this
+        // is an unknown path under a public prefix (`/auth/foo` reaches the
+        // catch-all route), not a person being refused.
+        if (session) {
+          await recordDeniedAttempt({
+            actor: session.sub ?? session.email ?? "unknown",
+            required,
+            target: pathname,
+            kind: "surface",
+          }).catch(() => {});
+        }
         notFound();
       }
       throw cause;
