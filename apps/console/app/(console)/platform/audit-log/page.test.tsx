@@ -609,3 +609,17 @@ describe("upstream failures are visible, not swallowed", () => {
     expect(screen.getByText("Fe3dr")).toBeInTheDocument();
   });
 });
+
+describe("the person and action filters", () => {
+  it("reads only known action families and any person id from the URL", async () => {
+    const { readTimelineFilters } = await import("./page");
+    expect(readTimelineFilters({ actor: "sub-1", action: "keys" })).toEqual({ actor: "sub-1", action: "keys" });
+    expect(readTimelineFilters({ action: "nonsense" })).toEqual({ actor: undefined, action: undefined });
+  });
+
+  it("offers source, person and action in the bar", async () => {
+    const { timelineFilterDescriptors } = await import("./page");
+    const keys = timelineFilterDescriptors([{ value: "sub-1", label: "Mahesh" }]).map((d) => d.key);
+    expect(keys).toEqual(["source", "actor", "action"]);
+  });
+});

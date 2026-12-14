@@ -76,3 +76,71 @@ describe("AuditTimeline's disclosure", () => {
     expect(screen.getByText("Mark8ly")).toBeInTheDocument();
   });
 });
+
+describe("AuditTimeline's plain-words rows", () => {
+  const row: SourcedAuditEntry = {
+    id: "console:9",
+    source: "console",
+    actor: "a1d33d4a-a0c1-70bf-a494-584c35824eb6",
+    action: "crm.organisation.update",
+    target: "Bondi Baker (8b6a7a4a-0000-4000-8000-000000000001)",
+    timestamp: "2026-12-14T09:11:59.168Z",
+  };
+  const described = {
+    "console:9": {
+      actor: "Mahesh",
+      verb: "edited",
+      target: { text: "Bondi Baker", href: "/platform/crm/8b6a7a4a-0000-4000-8000-000000000001" },
+    },
+  };
+
+  it("reads as a sentence with the lead linked", () => {
+    render(<AuditTimeline {...baseProps} entries={[row]} described={described} />);
+    expect(screen.getByText("Mahesh").parentElement).toHaveTextContent("Mahesh edited Bondi Baker");
+    expect(screen.getByRole("link", { name: "Bondi Baker" })).toHaveAttribute(
+      "href",
+      "/platform/crm/8b6a7a4a-0000-4000-8000-000000000001",
+    );
+    expect(screen.queryByText(/a1d33d4a/)).toBeNull();
+  });
+
+  it("shows the time in the reader's zone, keeping the exact instant on <time>", () => {
+    const { container } = render(<AuditTimeline {...baseProps} entries={[row]} described={described} timeZone="Asia/Kolkata" />);
+    const time = container.querySelector("time");
+    expect(time).toHaveAttribute("datetime", "2026-12-14T09:11:59.168Z");
+    expect(time?.textContent).toMatch(/14 Dec 2026.*14:41/);
+  });
+
+  it("falls back to the raw row when no description was supplied", () => {
+    render(<AuditTimeline {...baseProps} entries={[row]} />);
+    expect(screen.getByText(/crm.organisation.update/)).toBeInTheDocument();
+  });
+});
+
+describe("AuditTimeline's first render", () => {
+  const row: SourcedAuditEntry = {
+    id: "console:9",
+    source: "console",
+    actor: "a1d33d4a-a0c1-70bf-a494-584c35824eb6",
+    action: "crm.import",
+    target: "leads.csv",
+    timestamp: "2026-12-14T09:11:59.168Z",
+  };
+
+  it("renders on the server in UTC, so the browser's first render matches it", async () => {
+    const { renderToString } = await import("react-dom/server");
+    const html = renderToString(<AuditTimeline {...baseProps} entries={[row]} />);
+    expect(html).toContain("14 Dec 2026, 09:11");
+  });
+
+  it("names the row in words for assistive technology", () => {
+    render(
+      <AuditTimeline
+        {...baseProps}
+        entries={[{ ...row, metadata: '{"created":1}' }]}
+        described={{ "console:9": { actor: "Mahesh", verb: "imported leads from", target: { text: "leads.csv" } } }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /a1d33d4a/ })).toBeNull();
+  });
+});

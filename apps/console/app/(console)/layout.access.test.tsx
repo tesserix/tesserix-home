@@ -203,6 +203,18 @@ describe("the console access gate", () => {
     });
   });
 
+  // An unknown path under a public prefix (`/auth/foo`) reaches the catch-all
+  // route with no session at all. That is not an operator being refused, and
+  // recording it filled the audit log with "unknown" rows.
+  it("answers not-found without recording a refusal when there is no session", async () => {
+    getCurrentSession.mockResolvedValue(null);
+    checkOperatorCapabilityLive.mockRejectedValue(new CapabilityError("read"));
+
+    await expect(renderAt("/auth/foo")).rejects.toThrow("NEXT_NOT_FOUND");
+
+    expect(recordDeniedAttempt).not.toHaveBeenCalled();
+  });
+
   // The order is load-bearing: notFound() throws to unwind the render, so
   // anything after it never runs.
   it("still answers not-found when the refusal cannot be recorded", async () => {

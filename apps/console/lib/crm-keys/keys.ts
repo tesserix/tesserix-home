@@ -178,3 +178,14 @@ export async function verifyApiKey(
     actor: `${row.owner_email} via Claude`,
   };
 }
+
+/** Display labels for keys named in the audit log ("Muse key txk_AbCdEfGh"). */
+export async function keyLabels(ids: readonly string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids)].filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (unique.length === 0) return new Map();
+  const rows = await tesserixQuery<{ id: string; label: string; key_prefix: string }>(
+    `SELECT id, label, key_prefix FROM crm_api_keys WHERE id = ANY($1::uuid[])`,
+    [unique],
+  );
+  return new Map(rows.map((r) => [r.id, `${r.label} key ${r.key_prefix}`]));
+}
