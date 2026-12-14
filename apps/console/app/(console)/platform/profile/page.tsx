@@ -112,9 +112,9 @@ export default async function ProfilePage() {
             <h2 className="text-sm font-medium">Where this came from</h2>
             {authoritative ? (
               <p className="mt-1 text-[13px] text-muted-foreground">
-                Checked against Zitadel. A grant added or removed there reaches
-                this console within about five minutes — you do not need to
-                sign in again.
+                Checked against {process.env.IDENTITY_PROVIDER === "cognito" ? "Cognito" : "Zitadel"}. A
+                grant added or removed there reaches this console within about
+                five minutes — you do not need to sign in again.
               </p>
             ) : (
               <p className="mt-1 text-[13px] text-muted-foreground">

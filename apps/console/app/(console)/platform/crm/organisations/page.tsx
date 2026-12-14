@@ -483,7 +483,13 @@ export default async function OrganisationsPage({
       <OrganisationsView
         rows={rows}
         state={state}
-        emptyMessage={EMPTY_MESSAGE}
+        emptyMessage={
+          filters.review === "pending"
+            ? "Nothing is awaiting review."
+            : filters.review === "rejected"
+              ? "Nothing has been rejected."
+              : EMPTY_MESSAGE
+        }
         descriptors={ORGANISATION_FILTERS}
         values={toOrganisationFilterValues(filters)}
         total={total}
