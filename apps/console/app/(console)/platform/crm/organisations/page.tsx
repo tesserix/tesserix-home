@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { ESTATE } from "@tesserix/console-core";
+import type { ReviewState } from "@/lib/crm";
 import { ConsolePageHeader } from "@/components/kit/page-header";
 // Imported from `surface-state` and not from `states`: this is a server
 // component, and `states.tsx` is a "use client" module whose exports become
@@ -172,7 +174,47 @@ export function readOrganisationFilters(searchParams: OrganisationsSearchParams)
     filters.hasEmail = true;
   }
 
+  // Only the two review lists are named; anything else is the team's list.
+  if (searchParams.review === "pending" || searchParams.review === "rejected") {
+    filters.review = searchParams.review;
+  }
+
   return filters;
+}
+
+const REVIEW_LISTS: readonly { review: ReviewState; label: string; href: string }[] = [
+  { review: "approved", label: "Organisations", href: "/platform/crm/organisations" },
+  { review: "pending", label: "Awaiting review", href: "/platform/crm/organisations?review=pending" },
+  { review: "rejected", label: "Rejected", href: "/platform/crm/organisations?review=rejected" },
+];
+
+/**
+ * The team's list and the two review lists (migration 0060). Plain page links
+ * with `aria-current`, like the CRM's own view links. Leads an agent adds wait
+ * under "Awaiting review" until the morning audit or a person decides.
+ */
+function ReviewListNav({ active, pendingCount }: { active: ReviewState; pendingCount: number | null }) {
+  return (
+    <nav className="flex gap-1 border-b border-border" aria-label="Review lists">
+      {REVIEW_LISTS.map((list) => (
+        <Link
+          key={list.review}
+          href={list.href}
+          aria-current={active === list.review ? "page" : undefined}
+          className={
+            active === list.review
+              ? "border-b-2 border-foreground px-3 py-2 text-sm font-medium text-foreground"
+              : "border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
+          }
+        >
+          {list.label}
+          {list.review === "pending" && pendingCount ? (
+            <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">{pendingCount}</span>
+          ) : null}
+        </Link>
+      ))}
+    </nav>
+  );
 }
 
 /**
@@ -422,6 +464,12 @@ export default async function OrganisationsPage({
 
   const state = organisationsState({ error, rows, filtered });
 
+  // The badge on "Awaiting review". Best-effort: a failed count hides the badge
+  // and never the page.
+  const pendingCount = await listOrganisations({ review: "pending" }, 1)
+    .then((p) => p.total)
+    .catch(() => null);
+
   return (
     <div className="flex flex-col gap-6">
       <ConsolePageHeader
@@ -429,6 +477,8 @@ export default async function OrganisationsPage({
         description="Every business the CRM knows about, searchable by name, contact, or handle."
         breadcrumbs={[{ label: "CRM", href: "/platform/crm" }, { label: "Organisations" }]}
       />
+
+      <ReviewListNav active={filters.review ?? "approved"} pendingCount={pendingCount} />
 
       <OrganisationsView
         rows={rows}

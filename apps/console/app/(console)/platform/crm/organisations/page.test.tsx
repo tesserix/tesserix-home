@@ -118,6 +118,39 @@ describe("OrganisationsPage", () => {
   // mapping `?import=` to `OrganisationFilter.importId` that link lands on
   // the unfiltered list showing every organisation, which is exactly the
   // "reports 47 created, shows you nothing" dead end #213 exists to close.
+  describe("review lists", () => {
+    it("maps ?review=pending and ?review=rejected to the review filter, and ignores anything else", async () => {
+      listOrganisations.mockResolvedValue(orgPage([]));
+      render(await Page({ searchParams: Promise.resolve({ review: "pending" }) }));
+      expect(listOrganisations.mock.calls[0][0]).toEqual({ review: "pending" });
+
+      listOrganisations.mockClear();
+      render(await Page({ searchParams: Promise.resolve({ review: "rejected" }) }));
+      expect(listOrganisations.mock.calls[0][0]).toEqual({ review: "rejected" });
+
+      listOrganisations.mockClear();
+      render(await Page({ searchParams: Promise.resolve({ review: "nonsense" }) }));
+      expect(listOrganisations.mock.calls[0][0]).toEqual({});
+    });
+
+    it("links the three lists, marks the current one, and counts what awaits review", async () => {
+      listOrganisations.mockImplementation(async (filter: { review?: string }) =>
+        filter.review === "pending" ? orgPage([], { total: 3 }) : orgPage([ORG_ROW]),
+      );
+      render(await Page({ searchParams: Promise.resolve({}) }));
+
+      const nav = screen.getByRole("navigation", { name: "Review lists" });
+      const links = Array.from(nav.querySelectorAll("a"));
+      expect(links.map((a) => a.getAttribute("href"))).toEqual([
+        "/platform/crm/organisations",
+        "/platform/crm/organisations?review=pending",
+        "/platform/crm/organisations?review=rejected",
+      ]);
+      expect(links[0].getAttribute("aria-current")).toBe("page");
+      expect(links[1].textContent).toContain("3");
+    });
+  });
+
   it("maps ?import= to OrganisationFilter.importId", async () => {
     listOrganisations.mockResolvedValue(orgPage([]));
     render(

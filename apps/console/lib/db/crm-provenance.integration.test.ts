@@ -79,6 +79,8 @@ beforeAll(async () => {
     // case below calls to read provenance back, selects `voided_at` and
     // `voided_reason` off every opportunity (#251).
     "0049_crm_opportunities_voided.sql",
+    // `review_state`, which createOrganisation writes (0060).
+    "0060_crm_review_state.sql",
   ]) {
     const migrationPath = path.resolve(__dirname, "../../../../platform-api/migrations", migration);
     await db.exec(readFileSync(migrationPath, "utf-8"));

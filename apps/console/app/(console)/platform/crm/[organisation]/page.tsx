@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getCurrentSession, hasCapability } from "@tesserix/platform-auth";
 import { ESTATE } from "@tesserix/console-core";
 import { DetailLayout } from "@/components/kit/detail-layout";
+import { ReviewBanner } from "./review-banner";
 // From `surface-state`, not `states`: this is a server component, and
 // `states.tsx` is a "use client" module whose exports resolve to client
 // references here. See tickets/[id]/page.tsx for the incident this guards
@@ -137,124 +138,133 @@ export default async function OrganisationDetailPage({
   }
 
   return (
-    <DetailLayout
-      title={organisation.name}
-      breadcrumbs={[
-        { label: "CRM", href: "/platform/crm" },
-        { label: organisation.name },
-      ]}
-      actions={
-        <div className="flex flex-wrap gap-2">
-          {/* Editing is not gated on `hard-delete`: a correction to a name or
-              a website is the ordinary CRM write, and `updateOrganisationAction`
-              sits at `withCrmWrite`'s default capability alongside create. */}
-          <OrganisationEditForm organisation={organisation} />
-          {canHardDelete ? (
-            <DeleteOrganisationButton
-              organisationId={organisation.id}
-              organisationName={organisation.name}
-            />
-          ) : null}
-        </div>
-      }
-      summary={[
-        {
-          label: "Website",
-          value: organisation.websiteUrl ? (
-            <a
-              href={organisation.websiteUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="underline"
-            >
-              {organisation.websiteUrl}
-            </a>
-          ) : (
-            "Not recorded"
-          ),
-        },
-        { label: "Location", value: organisation.location ?? "Not recorded" },
-        {
-          label: "Country",
-          // "Not derived", not the rail's "Not recorded" used above: this
-          // column is computed from `location` by `countryFromLocation`, and
-          // nobody ever fills it in — which is why an absent value reads
-          // "Not derived" rather than the rail's usual "Not recorded":
-          // there was never a field for anyone to leave blank. It covers
-          // both ways the derivation comes back empty — no location to read,
-          // or a location the mapper has no entry for — and the Location row
-          // directly above says which of the two this row is. 208 of the 259
-          // production organisations are in one or the other
-          // (`crm-filters.ts`).
-          value: organisation.country
-            ? (COUNTRY_LABELS[organisation.country] ?? organisation.country)
-            : "Not derived",
-        },
-        {
-          label: "Category",
-          value: organisation.category.length > 0 ? organisation.category.join(", ") : "Not recorded",
-        },
-        {
-          label: "Tags",
-          value: organisation.tags.length > 0 ? organisation.tags.join(", ") : "None",
-        },
-        {
-          label: "Converted",
-          // "No conversion recorded", not "Not converted". A null
-          // `converted_at` covers three different situations — nobody has
-          // asked the product yet, the check failed, and the product
-          // answered no — and only the last of them is "not converted".
-          // `handoff-view.tsx`'s SIGNAL_COPY goes to deliberate trouble to
-          // keep `unknown` and `none` worded apart for exactly this reason;
-          // stating the absence of a record, rather than a negative fact
-          // about the merchant, is what makes this page agree with it.
-          value: organisation.convertedAt
-            ? `${organisation.convertedLabel ?? organisation.convertedProduct ?? "Yes"} · ${new Date(organisation.convertedAt).toLocaleDateString()}`
-            : "No conversion recorded",
-        },
-        { label: "Added", value: new Date(organisation.createdAt).toLocaleString() },
-      ]}
-      tabs={[
-        {
-          id: "activity",
-          label: "Activity",
-          content: (
-            <ActivityTab
-              organisationId={organisation.id}
-              activities={activities}
-              hasMoreActivities={hasMoreActivities}
-              opportunities={opportunities}
-              contacts={contacts}
-              templates={templates}
-            />
-          ),
-        },
-        {
-          id: "contacts",
-          label: "Contacts",
-          content: (
-            <ContactsTab
-              organisationId={organisation.id}
-              organisationName={organisation.name}
-              contacts={contacts}
-              canHardDelete={canHardDelete}
-            />
-          ),
-        },
-        {
-          id: "opportunities",
-          label: "Opportunities",
-          content: (
-            <OpportunitiesTab
-              organisationId={organisation.id}
-              opportunities={opportunities}
-              products={products}
-              canCrm={canCrm}
-            />
-          ),
-        },
-      ]}
-      state={state}
-    />
+    <div className="flex flex-col gap-4">
+      <ReviewBanner
+        organisationId={organisation.id}
+        reviewState={organisation.reviewState}
+        reviewReason={organisation.reviewReason}
+        reviewedBy={organisation.reviewedBy}
+        reviewedAt={organisation.reviewedAt}
+      />
+      <DetailLayout
+        title={organisation.name}
+        breadcrumbs={[
+          { label: "CRM", href: "/platform/crm" },
+          { label: organisation.name },
+        ]}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {/* Editing is not gated on `hard-delete`: a correction to a name or
+                a website is the ordinary CRM write, and `updateOrganisationAction`
+                sits at `withCrmWrite`'s default capability alongside create. */}
+            <OrganisationEditForm organisation={organisation} />
+            {canHardDelete ? (
+              <DeleteOrganisationButton
+                organisationId={organisation.id}
+                organisationName={organisation.name}
+              />
+            ) : null}
+          </div>
+        }
+        summary={[
+          {
+            label: "Website",
+            value: organisation.websiteUrl ? (
+              <a
+                href={organisation.websiteUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                {organisation.websiteUrl}
+              </a>
+            ) : (
+              "Not recorded"
+            ),
+          },
+          { label: "Location", value: organisation.location ?? "Not recorded" },
+          {
+            label: "Country",
+            // "Not derived", not the rail's "Not recorded" used above: this
+            // column is computed from `location` by `countryFromLocation`, and
+            // nobody ever fills it in — which is why an absent value reads
+            // "Not derived" rather than the rail's usual "Not recorded":
+            // there was never a field for anyone to leave blank. It covers
+            // both ways the derivation comes back empty — no location to read,
+            // or a location the mapper has no entry for — and the Location row
+            // directly above says which of the two this row is. 208 of the 259
+            // production organisations are in one or the other
+            // (`crm-filters.ts`).
+            value: organisation.country
+              ? (COUNTRY_LABELS[organisation.country] ?? organisation.country)
+              : "Not derived",
+          },
+          {
+            label: "Category",
+            value: organisation.category.length > 0 ? organisation.category.join(", ") : "Not recorded",
+          },
+          {
+            label: "Tags",
+            value: organisation.tags.length > 0 ? organisation.tags.join(", ") : "None",
+          },
+          {
+            label: "Converted",
+            // "No conversion recorded", not "Not converted". A null
+            // `converted_at` covers three different situations — nobody has
+            // asked the product yet, the check failed, and the product
+            // answered no — and only the last of them is "not converted".
+            // `handoff-view.tsx`'s SIGNAL_COPY goes to deliberate trouble to
+            // keep `unknown` and `none` worded apart for exactly this reason;
+            // stating the absence of a record, rather than a negative fact
+            // about the merchant, is what makes this page agree with it.
+            value: organisation.convertedAt
+              ? `${organisation.convertedLabel ?? organisation.convertedProduct ?? "Yes"} · ${new Date(organisation.convertedAt).toLocaleDateString()}`
+              : "No conversion recorded",
+          },
+          { label: "Added", value: new Date(organisation.createdAt).toLocaleString() },
+        ]}
+        tabs={[
+          {
+            id: "activity",
+            label: "Activity",
+            content: (
+              <ActivityTab
+                organisationId={organisation.id}
+                activities={activities}
+                hasMoreActivities={hasMoreActivities}
+                opportunities={opportunities}
+                contacts={contacts}
+                templates={templates}
+              />
+            ),
+          },
+          {
+            id: "contacts",
+            label: "Contacts",
+            content: (
+              <ContactsTab
+                organisationId={organisation.id}
+                organisationName={organisation.name}
+                contacts={contacts}
+                canHardDelete={canHardDelete}
+              />
+            ),
+          },
+          {
+            id: "opportunities",
+            label: "Opportunities",
+            content: (
+              <OpportunitiesTab
+                organisationId={organisation.id}
+                opportunities={opportunities}
+                products={products}
+                canCrm={canCrm}
+              />
+            ),
+          },
+        ]}
+        state={state}
+      />
+    </div>
   );
 }

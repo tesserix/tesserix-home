@@ -29,6 +29,8 @@ vi.mock("./tesserix", async (importOriginal) => {
     ...actual,
     tesserixQuery: async (sql: string, params: readonly unknown[] = []) =>
       (await dbHolder.db!.query(sql, params as unknown[])).rows,
+    tesserixTx: async <T>(fn: (query: (sql: string, params?: readonly unknown[]) => Promise<unknown[]>) => Promise<T>) =>
+      fn(async (sql, params = []) => (await dbHolder.db!.query(sql, params as unknown[])).rows),
     isDatabaseConfigured: () => true,
   };
 });
@@ -159,5 +161,106 @@ describe("only approved leads reach the team's lists", () => {
       50,
     );
     expectOnlyApproved(new Set(filtered.rows.map((r) => r.id)));
+  });
+});
+
+const { reviewOrganisation, ReviewReasonRequiredError } = await import("./crm-review");
+const { createOrganisation } = await import("./crm-writes");
+
+async function reviewColumns(id: string) {
+  const { rows } = await db.query<{
+    review_state: string;
+    review_reason: string | null;
+    reviewed_by: string | null;
+    reviewed_at: Date | null;
+  }>(`SELECT review_state, review_reason, reviewed_by, reviewed_at FROM crm_organisations WHERE id = $1`, [id]);
+  return rows[0];
+}
+
+async function reviewNotes(id: string) {
+  const { rows } = await db.query<{ actor: string; body: string; metadata: { review?: unknown } }>(
+    `SELECT actor, body, metadata FROM crm_activities WHERE organisation_id = $1 AND kind = 'note' ORDER BY occurred_at`,
+    [id],
+  );
+  return rows;
+}
+
+describe("reviewing a lead", () => {
+  it("approving a pending lead records who and when, notes it, and puts it in the queues", async () => {
+    const id = await seedLead("Pending Co", "pending");
+
+    expect(await reviewOrganisation({ organisationId: id, decision: "approved", actor: "ops@tesserix.app" })).toEqual({
+      from: "pending",
+      to: "approved",
+    });
+
+    const cols = await reviewColumns(id);
+    expect(cols.review_state).toBe("approved");
+    expect(cols.reviewed_by).toBe("ops@tesserix.app");
+    expect(cols.reviewed_at).toBeInstanceOf(Date);
+    const notes = await reviewNotes(id);
+    expect(notes).toHaveLength(1);
+    expect(notes[0].metadata.review).toEqual({ from: "pending", to: "approved", reason: null });
+    expect((await dueOpportunities({}, 50)).rows.map((r) => r.organisationId)).toContain(id);
+  });
+
+  it.each(["", "   "])("refuses to reject with a blank reason (%j), and writes nothing", async (reason) => {
+    const id = await seedLead("Pending Co", "pending");
+
+    await expect(
+      reviewOrganisation({ organisationId: id, decision: "rejected", reason, actor: "ops@tesserix.app" }),
+    ).rejects.toThrow(ReviewReasonRequiredError);
+    expect((await reviewColumns(id)).review_state).toBe("pending");
+    expect(await reviewNotes(id)).toHaveLength(0);
+  });
+
+  it("rejects with a reason, keeps the lead, and lets a person overrule it later", async () => {
+    const id = await seedLead("Dup Co", "pending");
+
+    await reviewOrganisation({
+      organisationId: id,
+      decision: "rejected",
+      reason: "  duplicate of Acme  ",
+      actor: "agent:claude-audit",
+    });
+    expect(await reviewColumns(id)).toMatchObject({ review_state: "rejected", review_reason: "duplicate of Acme" });
+
+    await reviewOrganisation({ organisationId: id, decision: "approved", actor: "ops@tesserix.app" });
+    const notes = await reviewNotes(id);
+    expect(notes.map((n) => n.actor)).toEqual(["agent:claude-audit", "ops@tesserix.app"]);
+    expect(notes[1].metadata.review).toEqual({ from: "rejected", to: "approved", reason: null });
+    expect((await reviewColumns(id)).review_reason).toBeNull();
+  });
+
+  it("refuses an organisation that does not exist", async () => {
+    await expect(
+      reviewOrganisation({
+        organisationId: "11111111-1111-4111-8111-111111111111",
+        decision: "approved",
+        actor: "ops@tesserix.app",
+      }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("creating a lead for review", () => {
+  it("stores pending when asked, approved otherwise", async () => {
+    const held = await createOrganisation({ name: "Muse Find", reviewState: "pending" });
+    const plain = await createOrganisation({ name: "Typed In" });
+
+    expect((await reviewColumns(held.organisationId)).review_state).toBe("pending");
+    expect((await reviewColumns(plain.organisationId)).review_state).toBe("approved");
+  });
+});
+
+describe("the review lists", () => {
+  it("list pending and rejected leads on request, and only those", async () => {
+    const ok = await seedLead("Approved Co", "approved");
+    const held = await seedLead("Pending Co", "pending");
+    const binned = await seedLead("Rejected Co", "rejected");
+
+    expect((await listOrganisations({ review: "pending" }, 50)).rows.map((r) => r.id)).toEqual([held]);
+    expect((await listOrganisations({ review: "rejected" }, 50)).rows.map((r) => r.id)).toEqual([binned]);
+    expect((await listOrganisations({}, 50)).rows.map((r) => r.id)).toEqual([ok]);
   });
 });

@@ -30,6 +30,10 @@ const ORGANISATION: OrganisationRow = {
   convertedLabel: null,
   convertedAt: null,
   createdAt: "2026-01-01T00:00:00.000Z",
+  reviewState: "approved",
+  reviewReason: null,
+  reviewedBy: null,
+  reviewedAt: null,
 };
 
 // Radix marks the rest of the document inert while a modal dialog is open by
