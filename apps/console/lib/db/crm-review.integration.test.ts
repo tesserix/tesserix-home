@@ -264,3 +264,16 @@ describe("the review lists", () => {
     expect((await listOrganisations({}, 50)).rows.map((r) => r.id)).toEqual([ok]);
   });
 });
+
+describe("a decision that changes nothing", () => {
+  it("writes no note and keeps who decided, when the lead is already in that state", async () => {
+    const id = await seedLead("Settled Co", "pending");
+    await reviewOrganisation({ organisationId: id, decision: "approved", actor: "first@tesserix.app" });
+
+    expect(
+      await reviewOrganisation({ organisationId: id, decision: "approved", actor: "second@tesserix.app" }),
+    ).toEqual({ from: "approved", to: "approved" });
+    expect(await reviewNotes(id)).toHaveLength(1);
+    expect((await reviewColumns(id)).reviewed_by).toBe("first@tesserix.app");
+  });
+});

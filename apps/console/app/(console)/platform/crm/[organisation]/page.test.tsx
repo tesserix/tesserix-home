@@ -287,3 +287,24 @@ describe("the review banner", () => {
     expect(confirm).toBeEnabled();
   });
 });
+
+describe("overruling an approval", () => {
+  it("shows who approved a reviewed lead and lets a person reject it instead", async () => {
+    await renderOrganisationPage(["read", "crm"], {
+      reviewState: "approved",
+      reviewedBy: "agent:claude-audit",
+      reviewedAt: "2026-12-14T02:30:00.000Z",
+    });
+    const banner = screen.getByRole("region", { name: "Review" });
+    expect(banner).toHaveTextContent("Approved by agent:claude-audit");
+    expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("offers no review controls to a session without crm", async () => {
+    await renderOrganisationPage(["read"], { reviewState: "pending" });
+    expect(screen.getByRole("region", { name: "Review" })).toHaveTextContent("Awaiting review");
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+  });
+});

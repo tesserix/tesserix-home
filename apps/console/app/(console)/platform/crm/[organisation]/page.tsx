@@ -145,6 +145,7 @@ export default async function OrganisationDetailPage({
         reviewReason={organisation.reviewReason}
         reviewedBy={organisation.reviewedBy}
         reviewedAt={organisation.reviewedAt}
+        canReview={canCrm}
       />
       <DetailLayout
         title={organisation.name}

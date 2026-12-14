@@ -48,6 +48,9 @@ export async function reviewOrganisation(
     if (!from) {
       throw new Error(`reviewOrganisation: organisation ${input.organisationId} not found`);
     }
+    // Already decided this way (a stale tab, two reviewers at once): nothing
+    // changes, so nothing is written and the original decider stays recorded.
+    if (from === input.decision) return { from, to: input.decision };
 
     await query(
       `UPDATE crm_organisations
