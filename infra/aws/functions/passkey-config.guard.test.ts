@@ -24,3 +24,9 @@ describe("the staff pool's WebAuthn settings in sst.config.ts", () => {
     }
   });
 });
+
+describe("the staff pool's sign-in policy", () => {
+  it("lets people sign in with a password or a passkey", () => {
+    expect(config).toContain('args.signInPolicy = { allowedFirstAuthFactors: ["PASSWORD", "WEB_AUTHN"] };');
+  });
+});
