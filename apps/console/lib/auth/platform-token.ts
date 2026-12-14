@@ -20,7 +20,7 @@ import {
   saveTokens,
 } from "./operator-token-store";
 import type { ConsoleOidcConfig } from "./oidc";
-import { getOidcConfig, refreshAccessToken, RefreshRefusedError } from "./oidc";
+import { getOidcConfig, identityProvider, refreshAccessToken, RefreshRefusedError } from "./oidc";
 
 /**
  * The Zitadel access token the console presents to the platform API.
@@ -581,7 +581,12 @@ export async function resolveLiveCapabilities(
   // callback never managed to write one. Nothing to refresh WITH — the refresh
   // token lives in the row that is not there — so there is no revalidation to
   // attempt and the cookie is all that is left.
-  if (stored.outcome === "absent") return unavailable("no-row");
+  // On Cognito a session with no row can never be revalidated (a login whose
+  // row write failed still signs in), so it ends rather than riding a 30-day
+  // cookie. Zitadel keeps the snapshot fallback.
+  if (stored.outcome === "absent") {
+    return identityProvider() === "cognito" ? { source: "ended" } : unavailable("no-row");
+  }
 
   if (stored.capabilities && capabilitiesAreFresh(stored.checkedAt)) {
     return { source: "store", capabilities: stored.capabilities };
@@ -675,9 +680,10 @@ async function revalidateUnderLock(
         return locked.capabilities;
       }
       const refreshToken = locked.refreshToken;
-      // Nothing to ask Zitadel with. The session keeps working until its access
-      // token expires; the gate falls back to the cookie meanwhile.
-      if (!refreshToken) return null;
+      // Nothing to ask the IdP with. On Zitadel the session keeps working until
+      // its access token expires, the gate falling back to the cookie. On
+      // Cognito nothing could ever revalidate it, so it ends (see no-row above).
+      if (!refreshToken) return identityProvider() === "cognito" ? "refused" : null;
 
       const outcome = await withDeadline(
         (async () => {

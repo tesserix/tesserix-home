@@ -82,6 +82,7 @@ vi.mock("@tesserix/platform-auth", async (importOriginal) => {
 
 vi.mock("./oidc", async (importOriginal) => ({
   RefreshRefusedError: (await importOriginal<typeof import("./oidc")>()).RefreshRefusedError,
+  identityProvider: () => state.provider,
   getOidcConfig: () => {
     if (state.configThrows) throw new Error("not configured");
     return {
@@ -449,6 +450,26 @@ describe("a refused refresh (Cognito: expired, revoked, user disabled)", () => {
 describe("offboarding on Cognito", () => {
   beforeEach(() => {
     state.provider = "cognito";
+    vi.stubEnv("IDENTITY_PROVIDER", "cognito");
+    return () => vi.unstubAllEnvs();
+  });
+
+  // A login whose token-row write failed still signs in (mint-session.ts), but
+  // on Cognito it must not then ride the cookie for 30 days unrevalidated.
+  it("a session with no token row ends rather than falling back to the cookie", async () => {
+    const { checkOperatorCapabilityLive, SessionEndedError } = await import("./operator");
+
+    expect(await resolveLiveCapabilities(SESSION)).toEqual({ source: "ended" });
+    await expect(
+      checkOperatorCapabilityLive({ ...SESSION, roles: ["read", "crm"] }, "read", undefined),
+    ).rejects.toThrow(SessionEndedError);
+  });
+
+  it("a row with no refresh token ends: nothing could ever revalidate it", async () => {
+    seedRow({ refreshToken: null, capabilitiesCheckedAt: null });
+
+    expect(await resolveLiveCapabilities(SESSION)).toEqual({ source: "ended" });
+    expect(state.refreshCalls).toBe(0);
   });
 
   it("a refused refresh (user disabled or signed out everywhere) ends the session", async () => {
@@ -458,7 +479,7 @@ describe("offboarding on Cognito", () => {
 
     expect(await resolveLiveCapabilities(SESSION)).toEqual({ source: "ended" });
     await expect(
-      checkOperatorCapabilityLive({ ...SESSION, roles: ["read", "crm"] }, "read", "zitadel"),
+      checkOperatorCapabilityLive({ ...SESSION, roles: ["read", "crm"] }, "read", undefined),
     ).rejects.toThrow(SessionEndedError);
   });
 
@@ -468,7 +489,7 @@ describe("offboarding on Cognito", () => {
     seedRow({ capabilities: ["read", "crm"], capabilitiesCheckedAt: null });
     state.roles = [];
 
-    const gate = checkOperatorCapabilityLive({ ...SESSION, roles: ["read", "crm"] }, "read", "zitadel");
+    const gate = checkOperatorCapabilityLive({ ...SESSION, roles: ["read", "crm"] }, "read", undefined);
     await expect(gate).rejects.toThrow(CapabilityError);
     await expect(gate).rejects.not.toThrow(SessionEndedError);
     expect(state.saved.at(-1)?.capabilities).toEqual([]);
@@ -480,7 +501,7 @@ describe("offboarding on Cognito", () => {
     state.capabilityReadUnavailable = true;
 
     await expect(
-      checkOperatorCapabilityLive({ ...SESSION, roles: ["read", "crm"] }, "crm", "zitadel"),
+      checkOperatorCapabilityLive({ ...SESSION, roles: ["read", "crm"] }, "crm", undefined),
     ).resolves.toBeUndefined();
   });
 });
