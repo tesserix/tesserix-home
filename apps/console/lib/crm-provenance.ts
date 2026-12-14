@@ -190,6 +190,10 @@ export const CONTACT_SOURCE = {
   import: "import",
   /** Typed in by an operator — the manual-create door (`crm-writes.ts`). */
   manual: "manual",
+  /** Found on Instagram by Muse and added through the CRM connector. */
+  muse: "muse",
+  /** Added through the CRM connector by a person's own Claude. */
+  claude: "claude",
 } as const;
 
 export type ContactSource = (typeof CONTACT_SOURCE)[keyof typeof CONTACT_SOURCE];
@@ -197,6 +201,8 @@ export type ContactSource = (typeof CONTACT_SOURCE)[keyof typeof CONTACT_SOURCE]
 const CONTACT_SOURCE_LABELS: Readonly<Record<string, string>> = {
   [CONTACT_SOURCE.import]: "CSV import",
   [CONTACT_SOURCE.manual]: "Added by hand",
+  [CONTACT_SOURCE.muse]: "Found by Muse",
+  [CONTACT_SOURCE.claude]: "Added via Claude",
   instagram_outreach: "Instagram outreach",
 };
 
