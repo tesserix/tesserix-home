@@ -7,7 +7,7 @@
  */
 import { tesserixQuery, tesserixTx } from "./tesserix";
 import { toIso } from "./crm-row";
-import { notVoided, primaryContactOrder } from "./crm-sql";
+import { notVoided, primaryContactOrder, reviewApproved } from "./crm-sql";
 
 /**
  * The handoff queue (Task 10): a won opportunity whose organisation has not
@@ -152,6 +152,7 @@ export async function wonWithoutConversion(limit: number): Promise<HandoffPage> 
           LIMIT 1
        ) c ON true
       WHERE o.stage = 'won'
+        AND ${reviewApproved("g")}
         -- A voided won deal is not waiting to be handed off (#251): the
         -- operator has said it should never have been won, so asking anyone
         -- to find its conversion is asking them to attribute a tenant to a

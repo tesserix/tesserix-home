@@ -21,7 +21,7 @@ import {
 } from "./keyset-cursor";
 import { type CrmStage } from "../crm";
 import { toIso, toIsoRequired } from "./crm-row";
-import { notVoided, primaryContactFollowerClause } from "./crm-sql";
+import { notVoided, primaryContactFollowerClause, reviewApproved } from "./crm-sql";
 
 /**
  * The queue's reads: opportunities due for action, and opportunities that
@@ -147,7 +147,9 @@ function cursorPlaceholders(cursor: KeysetCursor, params: unknown[]): [string, s
  * selectivity — not something this function controls or promises.
  */
 function filterClause(filter: QueueFilter, params: unknown[]): string {
-  const clauses: string[] = [];
+  // First and unconditional: every queue (due, drifting, closed) shows only
+  // reviewed-and-approved leads. Living here means no queue can omit it.
+  const clauses: string[] = [reviewApproved("g")];
   if (filter.product === UNASSIGNED_PRODUCT) {
     // No bound parameter: this is a NULL test, not a comparison. `= NULL`
     // is never true in SQL, which is the bug this branch exists to fix.

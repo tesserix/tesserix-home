@@ -80,6 +80,7 @@ beforeAll(async () => {
   dbHolder.db = db;
   await db.exec(readMigration("0019_crm_schema.sql"));
   await db.exec(readMigration("0049_crm_opportunities_voided.sql"));
+  await db.exec(readMigration("0060_crm_review_state.sql"));
 });
 
 afterAll(async () => {

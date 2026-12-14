@@ -17,12 +17,14 @@ import {
   trimBackwardPage,
   trimForwardPage,
 } from "./keyset-cursor";
+import type { ReviewState } from "../crm";
 import { toIsoRequired } from "./crm-row";
 import {
   notErased,
   notVoided,
   primaryContactFollowerClause,
   primaryContactOrder,
+  reviewApproved,
 } from "./crm-sql";
 
 export interface OrganisationFilter {
@@ -44,6 +46,9 @@ export interface OrganisationFilter {
   followers?: FollowerFilter;
   /** True to require the primary contact to have an email on file. */
   hasEmail?: boolean;
+  /** Which review list: `approved` (the default, the team's list), or the
+   *  `pending` / `rejected` review lists. */
+  review?: ReviewState;
 }
 
 export interface OrganisationListRow {
@@ -119,7 +124,15 @@ export interface OrganisationPage {
  * need updating in two places.
  */
 function organisationFilterClauses(filter: OrganisationFilter, params: unknown[]): string[] {
+  // The review view comes first: the default (approved) is the team's list;
+  // the review lists ask for pending or rejected explicitly.
   const clauses: string[] = [];
+  if (!filter.review || filter.review === "approved") {
+    clauses.push(reviewApproved("g"));
+  } else {
+    params.push(filter.review);
+    clauses.push(`g.review_state = $${params.length}`);
+  }
 
   if (filter.search) {
     // Escape backslash first so it doesn't double-escape what follows,

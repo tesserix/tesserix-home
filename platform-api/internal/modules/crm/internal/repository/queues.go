@@ -419,7 +419,10 @@ func cursorKey(q queue) paging.Key[domain.Opportunity] {
 // them first keeps the statement readable as "this queue, narrowed" rather
 // than as an undifferentiated conjunction.
 func where(q queue, filter domain.Filter, args *[]any) (string, error) {
-	clauses := []string{q.predicate(args)}
+	// Only reviewed-and-approved leads reach a work queue (migration 0060). The
+	// console's reviewApproved (apps/console/lib/db/crm-sql.ts) is the same
+	// predicate; the two implementations must agree.
+	clauses := []string{q.predicate(args), "g.review_state = 'approved'"}
 	filters, err := filterClauses(filter, args)
 	if err != nil {
 		return "", err

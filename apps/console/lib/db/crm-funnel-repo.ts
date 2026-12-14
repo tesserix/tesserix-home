@@ -1,5 +1,5 @@
 import { CRM_STAGES, type CrmStage } from "../crm";
-import { notVoided } from "./crm-sql";
+import { notVoided, reviewApproved } from "./crm-sql";
 import { tesserixQuery } from "./tesserix";
 
 /**
@@ -92,7 +92,9 @@ interface RawStalledRow {
 const COUNTS_SQL = `
   SELECT o.stage::text AS stage, count(*)::text AS count
     FROM crm_opportunities o
+    JOIN crm_organisations g ON g.id = o.organisation_id
    WHERE ${notVoided("o")}
+     AND ${reviewApproved("g")}
    GROUP BY o.stage
 `;
 
@@ -137,6 +139,7 @@ const STALLED_SQL = `
        LIMIT 1
     ) a ON true
    WHERE o.stage NOT IN ('won', 'lost')
+     AND ${reviewApproved("g")}
      AND ${notVoided("o")}
    ORDER BY since ASC, o.id ASC
    LIMIT $1
