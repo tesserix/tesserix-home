@@ -19,6 +19,7 @@ const MIGRATIONS = [
   "0027_crm_contacts_metadata.sql",
   "0049_crm_opportunities_voided.sql",
   "0060_crm_review_state.sql",
+  "0062_crm_connector.sql",
 ];
 
 const dbHolder = vi.hoisted(() => ({ db: undefined as PGlite | undefined }));
@@ -244,6 +245,16 @@ describe("reviewing a lead", () => {
 });
 
 describe("creating a lead for review", () => {
+  it("records which key added a lead, and nothing for a console add", async () => {
+    const byMuse = await createOrganisation({ name: "Muse Find", reviewState: "pending", addedBy: "agent:muse" });
+    const typed = await createOrganisation({ name: "Typed In" });
+    const addedBy = async (id: string) =>
+      (await db.query<{ added_by: string | null }>(`SELECT added_by FROM crm_organisations WHERE id = $1`, [id])).rows[0]
+        .added_by;
+    expect(await addedBy(byMuse.organisationId)).toBe("agent:muse");
+    expect(await addedBy(typed.organisationId)).toBeNull();
+  });
+
   it("stores pending when asked, approved otherwise", async () => {
     const held = await createOrganisation({ name: "Muse Find", reviewState: "pending" });
     const plain = await createOrganisation({ name: "Typed In" });

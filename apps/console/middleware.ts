@@ -114,6 +114,9 @@ const MACHINE_AUTH_PATHS: ReadonlyArray<string> = [
   "/api/v1/plan-catalog/",
   "/api/v1/promo-catalog",
   "/api/v1/promo-catalog/",
+  // The CRM connector: authenticated by a CRM key (lib/crm-keys), not a session.
+  "/api/mcp",
+  "/api/mcp/",
 ];
 
 function isMachineAuthPath(pathname: string): boolean {

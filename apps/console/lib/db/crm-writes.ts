@@ -149,6 +149,9 @@ export interface CreateOrganisationInput {
   /** `pending` for a lead an agent adds (it waits in the review holding area);
    *  omitted means the column default, `approved` (migration 0060). */
   reviewState?: ReviewState;
+  /** The key principal that created the row (`agent:muse`, `<email> via
+   *  Claude`); omitted for console, import and intake rows (migration 0062). */
+  addedBy?: string;
 }
 
 export interface CreateContactInput {
@@ -289,10 +292,17 @@ async function insertOrganisation(
   // just a derived read of it.
   const location = input.location?.trim() || null;
   const rows = await query<{ id: string }>(
-    `INSERT INTO crm_organisations (name, location, country, website_url, review_state)
-     VALUES ($1, $2, $3, $4, COALESCE($5, 'approved'))
+    `INSERT INTO crm_organisations (name, location, country, website_url, review_state, added_by)
+     VALUES ($1, $2, $3, $4, COALESCE($5, 'approved'), $6)
      RETURNING id`,
-    [name, location, countryFromLocation(location), input.websiteUrl?.trim() || null, input.reviewState ?? null],
+    [
+      name,
+      location,
+      countryFromLocation(location),
+      input.websiteUrl?.trim() || null,
+      input.reviewState ?? null,
+      input.addedBy ?? null,
+    ],
   );
   return rows[0].id;
 }

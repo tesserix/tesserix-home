@@ -50,6 +50,12 @@ describe("evaluateCsrf", () => {
     expect(d.blocked).toBe(true);
   });
 
+  it("allows the CRM connector, which authenticates by key and never by cookie", () => {
+    expect(evaluateCsrf(req({ path: "/api/mcp" })).blocked).toBe(false);
+    expect(evaluateCsrf(req({ path: "/api/mcp/" })).blocked).toBe(false);
+    expect(evaluateCsrf(req({ path: "/api/mcpx" })).blocked).toBe(true);
+  });
+
   it("still allows /api/internal/ (existing exemption)", () => {
     expect(evaluateCsrf(req({ path: "/api/internal/tickets" })).blocked).toBe(false);
   });

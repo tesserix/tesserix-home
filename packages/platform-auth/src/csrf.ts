@@ -86,6 +86,11 @@ export function evaluateCsrf(
   if (request.nextUrl.pathname.startsWith("/api/internal/")) {
     return { blocked: false };
   }
+  // The CRM connector authenticates by its own key and never reads the
+  // session cookie, so a cross-site request riding a cookie gains nothing.
+  if (request.nextUrl.pathname === "/api/mcp" || request.nextUrl.pathname === "/api/mcp/") {
+    return { blocked: false };
+  }
   // Bearer-authenticated requests (the native mobile admin app) are not
   // cookie-based, so CSRF — a cookie-riding-attack defense — does not apply.
   // Exempt ONLY when there is no session cookie: a real mobile request carries
