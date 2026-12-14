@@ -147,6 +147,74 @@ export default $config({
     });
     const issuer = $interpolate`https://cognito-idp.${region}.amazonaws.com/${pool.id}`;
     const managedLoginDomain = `https://${domainPrefix}.auth.${region}.amazoncognito.com`;
+
+    // ─── Claude's connector (OAuth for /api/mcp) ────────────────────────
+    // Claude (Duet, the apps, Claude Code) signs people in with its published Client ID
+    // Metadata Document; the CIMD policy below maps those URLs to this public client, so
+    // nobody registers a client. Same pre-token trigger as the console: tokens carry the
+    // person's capabilities, and the connector narrows them to the CRM.
+    const connectorClient = new aws.cognito.UserPoolClient("ClaudeConnector", {
+      name: "Claude connector",
+      userPoolId: pool.id,
+      generateSecret: false,
+      supportedIdentityProviders: ["COGNITO"],
+      allowedOauthFlows: ["code"],
+      allowedOauthFlowsUserPoolClient: true,
+      allowedOauthScopes: ["openid", "email", "profile"],
+      // CIMD sign-ins take their redirect URIs from Claude's metadata document (which carries
+      // Claude Code's loopback ones); the client itself needs only the hosted apps' callback.
+      callbackUrls: ["https://claude.ai/api/mcp/auth_callback"],
+      // Rotation needs REFRESH_TOKEN_AUTH off (refresh goes through /oauth2/token); an empty
+      // list would mean Cognito's defaults, which include it. SRP is password + MFA only.
+      explicitAuthFlows: ["ALLOW_USER_SRP_AUTH"],
+      tokenValidityUnits: { accessToken: "minutes", idToken: "minutes", refreshToken: "days" },
+      accessTokenValidity: 15,
+      idTokenValidity: 15,
+      refreshTokenValidity: 30,
+      // Public clients must rotate refresh tokens (OAuth 2.1, which MCP adopts).
+      refreshTokenRotation: { feature: "ENABLED", retryGracePeriodSeconds: 10 },
+      enableTokenRevocation: true,
+      preventUserExistenceErrors: "ENABLED",
+    }, { dependsOn: [domain] });
+    // Claude asks for a token bound to the connector's URL (RFC 8707 `resource`); Cognito redeems
+    // such a code only when the URL is a registered resource server. The console requires the
+    // resulting `aud` (apps/console/lib/crm-keys/oauth.ts).
+    new aws.cognito.ResourceServer("ClaudeConnectorResource", {
+      userPoolId: pool.id,
+      identifier: "https://console.tesserix.app/api/mcp",
+      name: "Tesserix CRM connector",
+    });
+    new aws.cognito.ManagedLoginBranding("ClaudeConnectorBranding", {
+      userPoolId: pool.id,
+      clientId: connectorClient.id,
+      useCognitoProvidedValues: true,
+    });
+    const cimdPolicy = new sst.aws.Function("CimdPolicy", {
+      handler: "functions/cimd-policy.handler",
+      architecture: "arm64",
+      permissions: [
+        {
+          actions: ["cognito-idp:ListCIMDPolicies", "cognito-idp:CreateCIMDPolicy", "cognito-idp:UpdateCIMDPolicy"],
+          resources: [pool.arn],
+        },
+      ],
+    });
+    new aws.lambda.Invocation(
+      "CimdPolicyRun",
+      {
+        functionName: cimdPolicy.name,
+        input: $jsonStringify({ userPoolId: pool.id, clientId: connectorClient.id }),
+        // Re-applied when the client changes or the function (its URLs included) does.
+        triggers: {
+          clientId: connectorClient.id,
+          code: (await import("node:crypto"))
+            .createHash("sha256")
+            .update((await import("node:fs")).readFileSync(`${$cli.paths.root}/functions/cimd-policy.ts`))
+            .digest("hex"),
+        },
+      },
+      { dependsOn: [cimdPolicy] },
+    );
     // ─── Platform: shared inputs ────────────────────────────────────────
     const { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, MARK8LY_ADMIN, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } = await import("./iam");
     // One switch for console → mark8ly federation: on once MARK8LY_ADMIN.url is filled in (iam.ts).
@@ -313,6 +381,8 @@ export default $config({
         COGNITO_DOMAIN: managedLoginDomain,
         // Personal CRM keys read their owner's groups live (lib/crm-keys/owner.ts).
         COGNITO_USER_POOL_ID: pool.id,
+        // Access tokens from Claude's connector client are accepted at /api/mcp.
+        CLAUDE_CONNECTOR_CLIENT_ID: connectorClient.id,
         PLATFORM_API_SIGV4: "true",
         ...dbEnv,
         ...asLambdaSsm(consoleSecrets),

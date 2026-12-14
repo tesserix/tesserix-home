@@ -21,26 +21,42 @@ const CACHE_MS = 60_000;
  * Cognito round trip and a removed person's key stops within a minute.
  * Failures are not cached: the next call asks again.
  */
-export function cognitoOwnerCapabilities(
+/** A key or token owner as Cognito knows them right now. */
+export interface OwnerRecord {
+  email: string | null;
+  capabilities: Capability[];
+}
+
+export type OwnerLookup = (sub: string) => Promise<OwnerRecord | null>;
+
+/**
+ * Live lookup with a 60 s per-owner cache, so a burst of calls costs one
+ * Cognito round trip and a removed person's key stops within a minute.
+ * Failures are not cached: the next call asks again.
+ */
+export function cognitoOwner(
   client: Pick<CognitoIdentityProviderClient, "send"> = defaultClient(),
   userPoolId: string | undefined = process.env.COGNITO_USER_POOL_ID,
   now: () => number = Date.now,
-): OwnerCapabilities {
-  const cache = new Map<string, { at: number; capabilities: Capability[] }>();
+): OwnerLookup {
+  const cache = new Map<string, { at: number; record: OwnerRecord }>();
   return async (sub) => {
     const hit = cache.get(sub);
-    if (hit && now() - hit.at < CACHE_MS) return hit.capabilities;
+    if (hit && now() - hit.at < CACHE_MS) return hit.record;
     if (!userPoolId) return null;
     try {
-      // The pool's usernames are emails; `sub` is accepted as the username too.
+      // The pool's usernames are the users' subs (email is a sign-in alias).
       const user = await client.send(new AdminGetUserCommand({ UserPoolId: userPoolId, Username: sub }));
       if (!user.Enabled) return null;
       const groups = await client.send(
         new AdminListGroupsForUserCommand({ UserPoolId: userPoolId, Username: sub }),
       );
-      const capabilities = capabilitiesForGroups((groups.Groups ?? []).map((g) => g.GroupName ?? ""));
-      cache.set(sub, { at: now(), capabilities });
-      return capabilities;
+      const record: OwnerRecord = {
+        email: user.UserAttributes?.find((a) => a.Name === "email")?.Value ?? null,
+        capabilities: capabilitiesForGroups((groups.Groups ?? []).map((g) => g.GroupName ?? "")),
+      };
+      cache.set(sub, { at: now(), record });
+      return record;
     } catch (cause) {
       console.warn("[crm-keys] could not read the key owner from Cognito; refusing", {
         sub,
@@ -49,6 +65,16 @@ export function cognitoOwnerCapabilities(
       return null;
     }
   };
+}
+
+/** Capabilities only, for personal keys (whose email is stored with the key). */
+export function cognitoOwnerCapabilities(
+  client?: Pick<CognitoIdentityProviderClient, "send">,
+  userPoolId?: string,
+  now?: () => number,
+): OwnerCapabilities {
+  const lookup = cognitoOwner(client, userPoolId, now);
+  return async (sub) => (await lookup(sub))?.capabilities ?? null;
 }
 
 let shared: CognitoIdentityProviderClient | undefined;
@@ -62,4 +88,11 @@ let sharedLookup: OwnerCapabilities | undefined;
 export function defaultOwnerCapabilities(): OwnerCapabilities {
   sharedLookup ??= cognitoOwnerCapabilities();
   return sharedLookup;
+}
+
+let sharedOwner: OwnerLookup | undefined;
+/** The process-wide owner lookup (one cache per Lambda instance). */
+export function defaultOwner(): OwnerLookup {
+  sharedOwner ??= cognitoOwner();
+  return sharedOwner;
 }

@@ -49,3 +49,18 @@ describe("a personal key owner's live capabilities", () => {
     expect(await lookup("sub-1")).toBeNull();
   });
 });
+
+describe("the owner record", () => {
+  it("carries the owner's email alongside their capabilities", async () => {
+    const send = vi.fn(async (command: unknown) =>
+      command instanceof AdminGetUserCommand
+        ? { Enabled: true, UserAttributes: [{ Name: "email", Value: "ops@tesserix.app" }] }
+        : { Groups: [{ GroupName: "crm-editor" }] },
+    );
+    const { cognitoOwner } = await import("./owner");
+    expect(await cognitoOwner({ send } as never, "pool")("sub-1")).toEqual({
+      email: "ops@tesserix.app",
+      capabilities: ["read", "crm"],
+    });
+  });
+});

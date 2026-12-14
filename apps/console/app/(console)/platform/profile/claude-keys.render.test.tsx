@@ -50,3 +50,12 @@ describe("ClaudeKeys", () => {
     expect(screen.getByText(/mcp-remote/)).toHaveTextContent("txk_fresh-key");
   });
 });
+
+describe("connecting Claude with OAuth", () => {
+  it("tells people how to add the connector in Duet and the Claude apps", () => {
+    render(<ClaudeKeys keys={[]} />);
+    const line = screen.getByText(/Claude Duet, desktop and web/).closest("p");
+    expect(line).toHaveTextContent("https://console.tesserix.app/api/mcp");
+    expect(line).toHaveTextContent("sign-in method OAuth");
+  });
+});
