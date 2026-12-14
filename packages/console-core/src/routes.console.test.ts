@@ -149,6 +149,8 @@ describe("console-native surfaces record no apps/web path", () => {
     //   - mark8ly.signupSessions: the same, one level down. The rows
     //     behind the funnel's counts come from a federated read (#447) that
     //     postdates apps/web entirely.
+    //   - platform.agentKeys: keys for the CRM connector's agents (Muse, the
+    //     morning audit), which postdate apps/web entirely.
     //   - platform.profile: the operator's own record. apps/web had no such
     //     page — capabilities did not exist as a vocabulary until #261, so
     //     there was nothing for it to show.
@@ -167,6 +169,7 @@ describe("console-native surfaces record no apps/web path", () => {
       "mark8ly.users",
       "platform.profile",
       "platform.auditLog",
+      "platform.agentKeys",
       "mark8ly.billing",
       "mark8ly.billingCatalog",
       "mark8ly.signups",

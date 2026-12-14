@@ -249,7 +249,13 @@ describe("platformNav", () => {
           ["Do-not-contact", "platform.crmSuppressions"],
         ],
       ],
-      ["Admin", [["Audit log", "platform.auditLog"]]],
+      [
+        "Admin",
+        [
+          ["Audit log", "platform.auditLog"],
+          ["Agent keys", "platform.agentKeys"],
+        ],
+      ],
     ]);
   });
 });

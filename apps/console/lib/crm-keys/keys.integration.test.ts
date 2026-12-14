@@ -3,6 +3,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
+import type { Capability } from "@tesserix/platform-auth";
 
 const MIGRATION = path.resolve(__dirname, "../../../../platform-api/migrations/0061_crm_api_keys.sql");
 
@@ -59,7 +60,7 @@ describe("the keys table", () => {
 });
 
 const OPS = { sub: "sub-ops", email: "ops@tesserix.app" };
-const crmOwner = async () => ["read", "crm"] as const;
+const crmOwner = async (): Promise<Capability[]> => ["read", "crm"];
 
 describe("issuing a key", () => {
   it("returns a txk_ key once and stores only its hash and prefix", async () => {

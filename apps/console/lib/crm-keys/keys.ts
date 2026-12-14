@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { hasCapability, type Capability } from "@tesserix/platform-auth";
 import { tesserixQuery } from "../db/tesserix";
+import { isAgentId, AGENTS, type AgentId, type KeyRow } from "./agents";
 import { defaultOwnerCapabilities, type OwnerCapabilities } from "./owner";
 
 /**
@@ -17,15 +18,7 @@ import { defaultOwnerCapabilities, type OwnerCapabilities } from "./owner";
  *   read from Cognito on use, so removing or demoting the person stops the key.
  */
 
-export const AGENTS = {
-  muse: { label: "Muse" },
-  "claude-audit": { label: "Claude audit" },
-} as const;
-export type AgentId = keyof typeof AGENTS;
-
-export function isAgentId(value: string): value is AgentId {
-  return Object.hasOwn(AGENTS, value);
-}
+export { AGENTS, isAgentId, type AgentId, type KeyRow } from "./agents";
 
 export type KeyPrincipal =
   | { kind: "agent"; keyId: string; agent: AgentId; actor: `agent:${AgentId}` }
@@ -38,17 +31,6 @@ export type KeyPrincipal =
       actor: string;
     };
 
-export interface KeyRow {
-  id: string;
-  kind: "agent" | "personal";
-  agent: AgentId | null;
-  ownerEmail: string | null;
-  label: string;
-  prefix: string;
-  createdBy: string;
-  createdAt: Date;
-  lastUsedAt: Date | null;
-}
 
 const KEY_PATTERN = /^txk_[A-Za-z0-9_-]{43}$/;
 const PREFIX_LENGTH = 12;
