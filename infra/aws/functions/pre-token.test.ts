@@ -31,6 +31,16 @@ describe("pre-token", () => {
   it.each([["not-super-admin"], ["super-admin-x", "marketing"]])("group names are matched exactly: %j", async (...g) => {
     expect(claims(await handler(event(g.flat() as string[])))).toEqual({ capabilities: [], super_admin: false });
   });
+  it("crm-editor gets read and crm only", async () => {
+    const e = await handler(event(["crm-editor"]));
+    expect(claims(e)).toEqual({ capabilities: ["read", "crm"], super_admin: false });
+    expect(e.response.claimsAndScopeOverrideDetails?.idTokenGeneration?.claimsToAddOrOverride).toEqual({ super_admin: false });
+  });
+  it("super-admin plus crm-editor gets every operator capability", async () => {
+    expect(claims(await handler(event(["crm-editor", "super-admin"])))).toEqual(
+      claims(await handler(event(["super-admin"]))),
+    );
+  });
   it("returns the same event and tolerates a missing groupConfiguration", async () => {
     const e = event();
     expect(await handler(e)).toBe(e);

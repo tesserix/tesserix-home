@@ -102,6 +102,12 @@ export default $config({
       description: "Tesserix staff with every console capability",
     });
 
+    new aws.cognito.UserGroup("CrmEditor", {
+      userPoolId: pool.id,
+      name: "crm-editor",
+      description: "Social media team: the CRM only (no import, delete or bulk send)",
+    });
+
     if (preSignUpRole) {
       new aws.iam.RolePolicy("StaffPreSignUpPolicy", {
         role: preSignUpRole.id,
