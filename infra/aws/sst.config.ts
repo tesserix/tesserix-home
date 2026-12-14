@@ -372,6 +372,12 @@ export default $config({
         viewerRequest: {
           injection: `if (event.request.headers.authorization) { event.request.headers["x-forwarded-authorization"] = { value: event.request.headers.authorization.value }; }`,
         },
+        // Lambda function URLs rename a response's WWW-Authenticate to
+        // x-amzn-remapped-www-authenticate. Restore it, so the CRM connector's 401 carries the
+        // standard OAuth pointer that MCP clients read (resource_metadata=…).
+        viewerResponse: {
+          injection: `var remapped = event.response.headers["x-amzn-remapped-www-authenticate"]; if (remapped) { event.response.headers["www-authenticate"] = { value: remapped.value }; delete event.response.headers["x-amzn-remapped-www-authenticate"]; }`,
+        },
       },
       vpc,
       server: { architecture: "arm64", layers: [ssmLayer] },
