@@ -3,6 +3,11 @@ import type { KeyPrincipal } from "@/lib/crm-keys/keys";
 
 const verifyApiKey = vi.fn();
 vi.mock("@/lib/crm-keys/keys", () => ({ verifyApiKey: (...a: unknown[]) => verifyApiKey(...a) }));
+const verifyConnectorToken = vi.fn();
+vi.mock("@/lib/crm-keys/oauth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/crm-keys/oauth")>()),
+  verifyConnectorToken: (...a: unknown[]) => verifyConnectorToken(...a),
+}));
 const runTool = vi.fn();
 const consumeWrite = vi.fn();
 vi.mock("@/lib/crm-connector/tools", async (importOriginal) => ({
@@ -135,6 +140,37 @@ describe("POST /api/mcp", () => {
     const { body } = await call(MUSE, "tools/call", { name: "review_lead", arguments: { organisationId: "x", decision: "approved" } });
     expect(runTool).not.toHaveBeenCalled();
     expect(body.error ?? body.result?.isError).toBeTruthy();
+  });
+});
+
+describe("OAuth at /api/mcp", () => {
+  it("points an unauthenticated caller at the sign-in metadata", async () => {
+    const res = await POST(rpc("tools/list", {}, 1, null));
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toBe(
+      'Bearer resource_metadata="https://console.tesserix.app/.well-known/oauth-protected-resource/api/mcp", scope="openid email profile"',
+    );
+  });
+
+  it("checks a non-key bearer as an OAuth token, and a txk_ bearer as a key", async () => {
+    verifyConnectorToken.mockResolvedValue(PERSON);
+    const res = await POST(rpc("tools/list", {}, 1, "eyJhbGciOi.payload.sig"));
+    expect(res.status).toBe(200);
+    expect(verifyConnectorToken).toHaveBeenCalledWith("eyJhbGciOi.payload.sig");
+    expect(verifyApiKey).not.toHaveBeenCalled();
+
+    verifyConnectorToken.mockClear();
+    verifyApiKey.mockResolvedValue(MUSE);
+    await POST(rpc("tools/list", {}, 1, "txk_test"));
+    expect(verifyApiKey).toHaveBeenCalledWith("txk_test");
+    expect(verifyConnectorToken).not.toHaveBeenCalled();
+  });
+
+  it("answers an expired or wrong token with the same 401 pointer", async () => {
+    verifyConnectorToken.mockResolvedValue(null);
+    const res = await POST(rpc("tools/list", {}, 1, "eyJ.bad.token"));
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toContain("resource_metadata=");
   });
 });
 

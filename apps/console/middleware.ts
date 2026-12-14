@@ -45,7 +45,9 @@ const DEV_AUTH_BYPASS = process.env.NEXT_PUBLIC_DEV_AUTH_BYPASS === "true";
 // for the same reason `/auth` is: it cannot require the session it exists to
 // create. Zitadel appends `/login` to the configured base URI, which is why
 // the path is this and not something under `/auth`.
-const PUBLIC_PATHS: ReadonlyArray<string> = ["/auth", "/login"];
+// `/.well-known`: OAuth discovery for the CRM connector, fetched by Claude with
+// no session (app/.well-known). Unknown paths under it still answer not-found.
+const PUBLIC_PATHS: ReadonlyArray<string> = ["/auth", "/login", "/.well-known"];
 
 // `/_next` is handled by the caller, before this is ever reached — it is not a
 // public path, it is not a page at all. Keeping it out of here means the check

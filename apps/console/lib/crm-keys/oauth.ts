@@ -5,6 +5,7 @@ import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { hasCapability, type Capability } from "@tesserix/platform-auth";
 import type { KeyPrincipal } from "./keys";
 import { defaultOwner, type OwnerLookup } from "./owner";
+import { RESOURCE_URL } from "./oauth-resource";
 
 /**
  * OAuth at the CRM connector: Claude (Duet, the apps, Claude Code) signs a
@@ -15,7 +16,7 @@ import { defaultOwner, type OwnerLookup } from "./owner";
  * disabled or without `crm`, recorded as "<email> via Claude".
  */
 
-export const RESOURCE_URL = "https://console.tesserix.app/api/mcp";
+export { RESOURCE_URL } from "./oauth-resource";
 
 const CLAUDE_CIMD_CLIENTS = new Set([
   "https://claude.ai/oauth/mcp-oauth-client-metadata",

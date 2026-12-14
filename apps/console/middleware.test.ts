@@ -364,3 +364,16 @@ describe("the CRM connector path", () => {
     expect(res.status).toBe(200);
   });
 });
+
+// OAuth discovery for the CRM connector is fetched by Claude with no session.
+describe("the OAuth discovery documents", () => {
+  it.each([
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/api/mcp",
+    "/.well-known/oauth-authorization-server",
+  ])("are public: %s", async (pathname) => {
+    const res = await middleware(req(`${BASE}${pathname}`));
+    expect(verifySession).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+  });
+});

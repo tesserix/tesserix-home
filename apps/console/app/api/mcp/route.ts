@@ -2,6 +2,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { verifyApiKey, type KeyPrincipal } from "@/lib/crm-keys/keys";
 import { presentedKey } from "@/lib/crm-keys/presented";
+import { verifyConnectorToken } from "@/lib/crm-keys/oauth";
+import { WWW_AUTHENTICATE } from "@/lib/crm-keys/discovery";
 import { consumeWrite } from "@/lib/crm-connector/rate-limit";
 import {
   TOOL_DESCRIPTIONS,
@@ -25,8 +27,11 @@ import {
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+
+/** No or bad credential: 401 with the pointer that starts Claude's OAuth sign-in. */
+const unauthorized = () => json(401, { error: "invalid or missing CRM key" }, { "www-authenticate": WWW_AUTHENTICATE });
 
 const text = (value: unknown) => [{ type: "text" as const, text: JSON.stringify(value) }];
 
@@ -64,16 +69,17 @@ async function run(principal: KeyPrincipal, tool: ToolName, args: unknown) {
 
 export async function POST(request: Request): Promise<Response> {
   const key = presentedKey(request.headers);
-  if (!key) return json(401, { error: "invalid or missing CRM key" });
+  if (!key) return unauthorized();
 
   let principal: KeyPrincipal | null;
   try {
-    principal = await verifyApiKey(key);
+    // A CRM key (Muse, the audit, a pasted personal key) or a Claude OAuth token.
+    principal = key.startsWith("txk_") ? await verifyApiKey(key) : await verifyConnectorToken(key);
   } catch (cause) {
     console.error("[crm-connector] could not verify a key", { cause: cause instanceof Error ? cause.message : String(cause) });
     return json(503, { error: "the CRM is unavailable; try again shortly" });
   }
-  if (!principal) return json(401, { error: "invalid or missing CRM key" });
+  if (!principal) return unauthorized();
 
   const server = serverFor(principal);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
