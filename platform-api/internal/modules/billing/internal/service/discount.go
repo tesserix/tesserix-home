@@ -74,7 +74,7 @@ func (s *Service) discount(
 	path := discountPath + productID + "/discount"
 	if operation == "remove" {
 		// POST .../discount/remove and not DELETE .../discount: both verbs
-		// carry a body, the request is HMAC-signed over a hash of that body,
+		// carry a body, the request is SigV4-signed over a hash of that body,
 		// and an intermediary is permitted to drop a DELETE's — which would
 		// surface as a 401 and read as an authentication fault. mark8ly#772
 		// made the same change on its side for the same reason.

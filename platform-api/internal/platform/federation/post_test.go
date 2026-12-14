@@ -14,72 +14,6 @@ import (
 
 func postOpts() PostOptions { return PostOptions{IdempotencyKey: "idem-1"} }
 
-// TestPostSignsTheBodyItSends is the property a GET cannot exercise: the body
-// hash is one of the eight canonical fields, so a client that signed an empty
-// body and sent a real one would 401 on every write.
-func TestPostSignsTheBodyItSends(t *testing.T) {
-	const secret = "shh"
-	body := []byte(`{"reason_code":"fraud"}`)
-	var verified bool
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		received, err := io.ReadAll(r.Body)
-		if err != nil {
-			t.Fatalf("reading body: %v", err)
-		}
-		want, err := Sign(secret, SignatureInput{
-			Method:     r.Method,
-			Path:       r.URL.Path,
-			RawQuery:   r.URL.RawQuery,
-			Body:       received,
-			Timestamp:  r.Header.Get("X-Platform-Timestamp"),
-			Nonce:      r.Header.Get("X-Platform-Nonce"),
-			Operator:   r.Header.Get("X-Platform-Operator"),
-			Capability: r.Header.Get("X-Platform-Capability"),
-		})
-		if err != nil {
-			t.Errorf("server-side Sign: %v", err)
-		}
-		verified = want == r.Header.Get("X-Platform-Signature")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"data":{"changed":true}}`))
-	}))
-	defer srv.Close()
-
-	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: secret}}}}), srv.Client())
-
-	if _, err := c.Post(context.Background(), "mark8ly", "/admin/tenants/t1/suspend", body, operator(), postOpts()); err != nil {
-		t.Fatalf("Post: %v", err)
-	}
-	if !verified {
-		t.Error("the signature did not cover the body that was sent")
-	}
-}
-
-// A signature captured from one payload must not verify against another. This
-// is the reason the scheme hashes the body at all, so it is pinned here rather
-// than assumed from the vector fixtures.
-func TestPostSignatureDoesNotTransferToADifferentBody(t *testing.T) {
-	const secret = "shh"
-	in := SignatureInput{
-		Method: "POST", Path: "/admin/tenants/t1/suspend",
-		Body:      []byte(`{"reason_code":"fraud"}`),
-		Timestamp: "1755859200", Nonce: "n", Operator: "op", Capability: "platform",
-	}
-	first, err := Sign(secret, in)
-	if err != nil {
-		t.Fatalf("Sign: %v", err)
-	}
-	in.Body = []byte(`{"reason_code":"abuse"}`)
-	second, err := Sign(secret, in)
-	if err != nil {
-		t.Fatalf("Sign: %v", err)
-	}
-	if first == second {
-		t.Fatal("two different bodies produced the same signature")
-	}
-}
-
 func TestPostSendsTheIdempotencyKeyAndContentType(t *testing.T) {
 	var gotKey, gotType string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +24,7 @@ func TestPostSendsTheIdempotencyKeyAndContentType(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: "s"}}}}), srv.Client())
+	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL}}}}), srv.Client())
 
 	if _, err := c.Post(context.Background(), "mark8ly", "/x", []byte(`{}`), operator(), PostOptions{IdempotencyKey: "k-42"}); err != nil {
 		t.Fatalf("Post: %v", err)
@@ -113,7 +47,7 @@ func TestPostRefusesWithoutAnIdempotencyKey(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: "s"}}}}), srv.Client())
+	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL}}}}), srv.Client())
 
 	_, err := c.Post(context.Background(), "mark8ly", "/x", []byte(`{}`), operator(), PostOptions{})
 	if !errors.Is(err, ErrIdempotencyKeyRequired) {
@@ -128,7 +62,7 @@ func TestPostRefusesToCallWithoutAnOperator(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: "s"}}}}), srv.Client())
+	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL}}}}), srv.Client())
 
 	if _, err := c.Post(context.Background(), "mark8ly", "/x", []byte(`{}`), Operator{}, postOpts()); err == nil {
 		t.Fatal("a write without an operator must be refused")
@@ -153,7 +87,7 @@ func TestPostSurfacesTheStatusOnANonSuccess(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: "s"}}}}), srv.Client())
+	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL}}}}), srv.Client())
 
 	_, err := c.Post(context.Background(), "mark8ly", "/x", []byte(`{}`), operator(), postOpts())
 	if err == nil {
@@ -167,33 +101,6 @@ func TestPostSurfacesTheStatusOnANonSuccess(t *testing.T) {
 
 // A nil body must hash as the empty string, exactly as a GET does — otherwise
 // a bodyless POST signs differently on each side.
-func TestPostWithNoBodyHashesAsEmpty(t *testing.T) {
-	const secret = "shh"
-	var verified bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		received, _ := io.ReadAll(r.Body)
-		want, _ := Sign(secret, SignatureInput{
-			Method: r.Method, Path: r.URL.Path, RawQuery: r.URL.RawQuery, Body: received,
-			Timestamp:  r.Header.Get("X-Platform-Timestamp"),
-			Nonce:      r.Header.Get("X-Platform-Nonce"),
-			Operator:   r.Header.Get("X-Platform-Operator"),
-			Capability: r.Header.Get("X-Platform-Capability"),
-		})
-		verified = want == r.Header.Get("X-Platform-Signature")
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer srv.Close()
-
-	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: secret}}}}), srv.Client())
-
-	if _, err := c.Post(context.Background(), "mark8ly", "/x", nil, operator(), postOpts()); err != nil {
-		t.Fatalf("Post: %v", err)
-	}
-	if !verified {
-		t.Error("a nil body did not sign as the empty string")
-	}
-}
-
 func TestPostReturnsTheResponseBody(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -201,7 +108,7 @@ func TestPostReturnsTheResponseBody(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: "s"}}}}), srv.Client())
+	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL}}}}), srv.Client())
 
 	got, err := c.Post(context.Background(), "mark8ly", "/x", []byte(`{}`), operator(), postOpts())
 	if err != nil {
@@ -231,7 +138,7 @@ func TestPostAppliesTheClientTimeout(t *testing.T) {
 
 	hc := srv.Client()
 	hc.Timeout = 2 * time.Second
-	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: "s"}}}}), hc)
+	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL}}}}), hc)
 
 	if _, err := c.Post(context.Background(), "mark8ly", "/x", []byte(`{}`), operator(), postOpts()); err != nil {
 		t.Fatalf("Post: %v", err)
@@ -248,7 +155,7 @@ func TestPostCarriesTheProductsErrorCode(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: "s"}}}}), srv.Client())
+	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL}}}}), srv.Client())
 
 	_, err := c.Post(context.Background(), "mark8ly", "/x", []byte(`{}`), operator(), postOpts())
 	code, ok := ErrorCode(err)
@@ -268,7 +175,7 @@ func TestPostDoesNotExposeTheProductsFreeTextMessage(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: "s"}}}}), srv.Client())
+	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL}}}}), srv.Client())
 
 	_, err := c.Post(context.Background(), "mark8ly", "/x", []byte(`{}`), operator(), postOpts())
 	if strings.Contains(err.Error(), secret) {
@@ -285,7 +192,7 @@ func TestPostWithAnUnparseableErrorBodyStillFails(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: "s"}}}}), srv.Client())
+	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL}}}}), srv.Client())
 
 	_, err := c.Post(context.Background(), "mark8ly", "/x", []byte(`{}`), operator(), postOpts())
 	if err == nil {
@@ -297,43 +204,26 @@ func TestPostWithAnUnparseableErrorBodyStillFails(t *testing.T) {
 }
 
 // Put is Post's sibling and shares its guard rails through Client.write. The
-// tests below pin the three properties that would silently break if the two
-// verbs ever stopped sharing that path: the method actually sent, the
-// idempotency refusal, and the signature covering the body.
+// tests below pin the properties that would silently break if the two verbs
+// ever stopped sharing that path: the method actually sent, the body carried,
+// and the idempotency refusal.
 
-func TestPutSendsThePutMethodAndSignsItsBody(t *testing.T) {
-	const secret = "shh"
+func TestPutSendsThePutMethodAndItsBody(t *testing.T) {
 	body := []byte(`{"subject":"Order {{.OrderNumber}}"}`)
 	var gotMethod string
-	var verified bool
+	var gotBody []byte
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotMethod = r.Method
-		received, err := io.ReadAll(r.Body)
-		if err != nil {
+		var err error
+		if gotBody, err = io.ReadAll(r.Body); err != nil {
 			t.Fatalf("reading body: %v", err)
 		}
-		// The method is one of the eight canonical fields, so a client that
-		// signed "POST" and sent a PUT would 401 with nothing local to see.
-		want, err := Sign(secret, SignatureInput{
-			Method:     r.Method,
-			Path:       r.URL.Path,
-			RawQuery:   r.URL.RawQuery,
-			Body:       received,
-			Timestamp:  r.Header.Get("X-Platform-Timestamp"),
-			Nonce:      r.Header.Get("X-Platform-Nonce"),
-			Operator:   r.Header.Get("X-Platform-Operator"),
-			Capability: r.Header.Get("X-Platform-Capability"),
-		})
-		if err != nil {
-			t.Errorf("server-side Sign: %v", err)
-		}
-		verified = want == r.Header.Get("X-Platform-Signature")
 		_, _ = w.Write([]byte(`{"data":{"key":"orderdoc_invoice"}}`))
 	}))
 	defer srv.Close()
 
-	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: secret}}}}), srv.Client())
+	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL}}}}), srv.Client())
 
 	if _, err := c.Put(context.Background(), "mark8ly",
 		"/admin/email-templates/orderdoc_invoice", body, operator(), postOpts()); err != nil {
@@ -342,8 +232,8 @@ func TestPutSendsThePutMethodAndSignsItsBody(t *testing.T) {
 	if gotMethod != http.MethodPut {
 		t.Errorf("method = %q, want PUT — the product routes on it and would 404", gotMethod)
 	}
-	if !verified {
-		t.Error("the signature did not cover the PUT it sent")
+	if string(gotBody) != string(body) {
+		t.Errorf("body = %q, want %q", gotBody, body)
 	}
 }
 
@@ -354,7 +244,7 @@ func TestPutRefusesWithoutAnIdempotencyKey(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: "s"}}}}), srv.Client())
+	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL}}}}), srv.Client())
 
 	_, err := c.Put(context.Background(), "mark8ly", "/x", []byte(`{}`), operator(), PostOptions{})
 	if !errors.Is(err, ErrIdempotencyKeyRequired) {
@@ -369,7 +259,7 @@ func TestPutCarriesTheProductsErrorCode(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: "s"}}}}), srv.Client())
+	c := NewClient(NewRegistry([]Product{{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: srv.URL}}}}), srv.Client())
 
 	_, err := c.Put(context.Background(), "mark8ly", "/x", []byte(`{}`), operator(), postOpts())
 	code, ok := ErrorCode(err)

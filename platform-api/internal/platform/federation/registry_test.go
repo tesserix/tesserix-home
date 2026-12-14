@@ -8,7 +8,7 @@ import (
 
 func TestRegistryGetReturnsAConfiguredProduct(t *testing.T) {
 	r := NewRegistry([]Product{
-		{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: "http://m", Secret: "s"}}},
+		{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: "http://m"}}},
 	})
 
 	got, ok := r.Get("mark8ly")
@@ -30,8 +30,8 @@ func TestRegistryGetFailsClosedOnUnknownProduct(t *testing.T) {
 
 func TestSlugsAreSortedSoFanOutIsDeterministic(t *testing.T) {
 	r := NewRegistry([]Product{
-		{Slug: "kora", Services: []Service{{Name: "kora", BaseURL: "http://k", Secret: "s"}}},
-		{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: "http://m", Secret: "s"}}},
+		{Slug: "kora", Services: []Service{{Name: "kora", BaseURL: "http://k"}}},
+		{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: "http://m"}}},
 	})
 
 	got := r.Slugs()
@@ -44,9 +44,7 @@ func TestLoadRegistryReadsOnlyDeclaredProducts(t *testing.T) {
 	env := map[string]string{
 		"FEDERATION_PRODUCTS":         "mark8ly",
 		"FEDERATION_MARK8LY_BASE_URL": "http://m",
-		"FEDERATION_MARK8LY_SECRET":   "s",
 		"FEDERATION_KORA_BASE_URL":    "http://k",
-		"FEDERATION_KORA_SECRET":      "s",
 	}
 	r, err := LoadRegistry(func(k string) string { return env[k] })
 	if err != nil {
@@ -69,41 +67,6 @@ func TestLoadRegistryRefusesADeclaredProductWithNoBaseURL(t *testing.T) {
 	}
 }
 
-// A declared product with no SECRET is exactly as fatal as one with no
-// BASE_URL, and the failure it prevents is worse. Client.Get sends
-// `X-Internal-Auth: <secret>` unconditionally, so an empty one is an
-// UNAUTHENTICATED federated call that still carries operator identity headers
-// — a typo in FEDERATION_MARK8LY_SECRET silently downgrading the one client
-// whose entire purpose is carrying signed operator identity.
-func TestLoadRegistryRefusesADeclaredProductWithNoSecret(t *testing.T) {
-	env := map[string]string{
-		"FEDERATION_PRODUCTS":         "mark8ly",
-		"FEDERATION_MARK8LY_BASE_URL": "http://m",
-	}
-
-	_, err := LoadRegistry(func(k string) string { return env[k] })
-	if err == nil {
-		t.Fatal("a declared product with no secret must be a startup error — an empty X-Internal-Auth is an unauthenticated federation call, not a degraded one")
-	}
-	if !strings.Contains(err.Error(), "FEDERATION_MARK8LY_SECRET") {
-		t.Errorf("err = %v, want it to name the env var that is empty", err)
-	}
-}
-
-// A whitespace-only secret is an empty one. It is what a here-doc or a
-// mis-quoted Kubernetes secret produces, and it must not read as configured.
-func TestLoadRegistryRefusesABlankSecret(t *testing.T) {
-	env := map[string]string{
-		"FEDERATION_PRODUCTS":         "mark8ly",
-		"FEDERATION_MARK8LY_BASE_URL": "http://m",
-		"FEDERATION_MARK8LY_SECRET":   "   ",
-	}
-
-	if _, err := LoadRegistry(func(k string) string { return env[k] }); err == nil {
-		t.Fatal("a whitespace-only secret must be refused: it reaches the wire as an empty X-Internal-Auth")
-	}
-}
-
 // A repeated slug used to collapse silently into the registry's map — last
 // declaration wins, and which declaration that is depends on the order someone
 // typed an env var in. This file is the estate's blast-radius control; a
@@ -112,7 +75,6 @@ func TestLoadRegistryRefusesADuplicateSlug(t *testing.T) {
 	env := map[string]string{
 		"FEDERATION_PRODUCTS":         "mark8ly,mark8ly",
 		"FEDERATION_MARK8LY_BASE_URL": "http://m",
-		"FEDERATION_MARK8LY_SECRET":   "s",
 	}
 
 	_, err := LoadRegistry(func(k string) string { return env[k] })
@@ -126,9 +88,9 @@ func TestLoadRegistryRefusesADuplicateSlug(t *testing.T) {
 
 func TestSlugsServingReturnsOnlyProductsDeclaringThatEntity(t *testing.T) {
 	r := NewRegistry([]Product{
-		{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: "http://m", Secret: "s", Entities: []string{"tenants"}}}},
-		{Slug: "kora", Services: []Service{{Name: "kora", BaseURL: "http://k", Secret: "s", Entities: []string{"users", "foods"}}}},
-		{Slug: "quiet", Services: []Service{{Name: "quiet", BaseURL: "http://q", Secret: "s"}}},
+		{Slug: "mark8ly", Services: []Service{{Name: "mark8ly", BaseURL: "http://m", Entities: []string{"tenants"}}}},
+		{Slug: "kora", Services: []Service{{Name: "kora", BaseURL: "http://k", Entities: []string{"users", "foods"}}}},
+		{Slug: "quiet", Services: []Service{{Name: "quiet", BaseURL: "http://q"}}},
 	})
 	if got := r.SlugsServing("tenants"); len(got) != 1 || got[0] != "mark8ly" {
 		t.Errorf("SlugsServing(tenants) = %v, want [mark8ly]", got)
@@ -145,8 +107,8 @@ func TestSlugsServingReturnsOnlyProductsDeclaringThatEntity(t *testing.T) {
 
 func TestSlugsServingIsSorted(t *testing.T) {
 	r := NewRegistry([]Product{
-		{Slug: "zeta", Services: []Service{{Name: "zeta", BaseURL: "http://z", Secret: "s", Entities: []string{"tenants"}}}},
-		{Slug: "alpha", Services: []Service{{Name: "alpha", BaseURL: "http://a", Secret: "s", Entities: []string{"tenants"}}}},
+		{Slug: "zeta", Services: []Service{{Name: "zeta", BaseURL: "http://z", Entities: []string{"tenants"}}}},
+		{Slug: "alpha", Services: []Service{{Name: "alpha", BaseURL: "http://a", Entities: []string{"tenants"}}}},
 	})
 	got := r.SlugsServing("tenants")
 	if len(got) != 2 || got[0] != "alpha" || got[1] != "zeta" {
@@ -158,7 +120,6 @@ func TestLoadRegistryReadsDeclaredEntities(t *testing.T) {
 	env := map[string]string{
 		"FEDERATION_PRODUCTS":         "mark8ly",
 		"FEDERATION_MARK8LY_BASE_URL": "http://m",
-		"FEDERATION_MARK8LY_SECRET":   "s",
 		"FEDERATION_MARK8LY_ENTITIES": " tenants , users ",
 	}
 	r, err := LoadRegistry(func(k string) string { return env[k] })
@@ -171,13 +132,12 @@ func TestLoadRegistryReadsDeclaredEntities(t *testing.T) {
 	}
 }
 
-// Entities is OPTIONAL, unlike BASE_URL and SECRET: a product that federates
+// Entities is OPTIONAL, unlike BASE_URL: a product that federates
 // audit logs but serves no entity type is a normal configuration, not an error.
 func TestLoadRegistryAcceptsAProductWithNoEntities(t *testing.T) {
 	env := map[string]string{
 		"FEDERATION_PRODUCTS":         "mark8ly",
 		"FEDERATION_MARK8LY_BASE_URL": "http://m",
-		"FEDERATION_MARK8LY_SECRET":   "s",
 	}
 	r, err := LoadRegistry(func(k string) string { return env[k] })
 	if err != nil {
@@ -196,7 +156,6 @@ func TestLoadRegistryLegacySingleServiceShapeIsUnchanged(t *testing.T) {
 	env := map[string]string{
 		"FEDERATION_PRODUCTS":       "kora",
 		"FEDERATION_KORA_BASE_URL":  "http://k/",
-		"FEDERATION_KORA_SECRET":    "s",
 		"FEDERATION_KORA_ENTITIES":  "users,foods",
 		"FEDERATION_KORA_ENDPOINTS": "billing",
 	}
@@ -215,9 +174,6 @@ func TestLoadRegistryLegacySingleServiceShapeIsUnchanged(t *testing.T) {
 	if svc.BaseURL != "http://k" {
 		t.Errorf("BaseURL = %q, want the trailing slash trimmed", svc.BaseURL)
 	}
-	if svc.Secret != "s" {
-		t.Errorf("Secret = %q, want %q", svc.Secret, "s")
-	}
 	if got := p.Entities(); len(got) != 2 || got[0] != "foods" || got[1] != "users" {
 		t.Errorf("Entities() = %v, want [foods users] (sorted)", got)
 	}
@@ -234,10 +190,8 @@ func TestLoadRegistryParsesMultipleServices(t *testing.T) {
 		"FEDERATION_MARK8LY_SERVICES":                 "marketplace-api,platform-api",
 		"FEDERATION_MARK8LY_DEFAULT_SERVICE":          "marketplace-api",
 		"FEDERATION_MARK8LY_MARKETPLACE_API_BASE_URL": "http://marketplace",
-		"FEDERATION_MARK8LY_MARKETPLACE_API_SECRET":   "s1",
 		"FEDERATION_MARK8LY_MARKETPLACE_API_ENTITIES": "tenants",
 		"FEDERATION_MARK8LY_PLATFORM_API_BASE_URL":    "http://platform/api/v1/platform",
-		"FEDERATION_MARK8LY_PLATFORM_API_SECRET":      "s2",
 		"FEDERATION_MARK8LY_PLATFORM_API_ENDPOINTS":   "billing",
 	}
 	r, err := LoadRegistry(func(k string) string { return env[k] })
@@ -256,15 +210,15 @@ func TestLoadRegistryParsesMultipleServices(t *testing.T) {
 		byName[svc.Name] = svc
 	}
 	mp, ok := byName["marketplace-api"]
-	if !ok || mp.BaseURL != "http://marketplace" || mp.Secret != "s1" {
-		t.Errorf("marketplace-api = %+v, want BaseURL http://marketplace, Secret s1", mp)
+	if !ok || mp.BaseURL != "http://marketplace" {
+		t.Errorf("marketplace-api = %+v, want BaseURL http://marketplace", mp)
 	}
 	if len(mp.Entities) != 1 || mp.Entities[0] != "tenants" {
 		t.Errorf("marketplace-api.Entities = %v, want [tenants]", mp.Entities)
 	}
 	pa, ok := byName["platform-api"]
-	if !ok || pa.BaseURL != "http://platform/api/v1/platform" || pa.Secret != "s2" {
-		t.Errorf("platform-api = %+v, want BaseURL http://platform/api/v1/platform, Secret s2", pa)
+	if !ok || pa.BaseURL != "http://platform/api/v1/platform" {
+		t.Errorf("platform-api = %+v, want BaseURL http://platform/api/v1/platform", pa)
 	}
 	if len(pa.Endpoints) != 1 || pa.Endpoints[0] != "billing" {
 		t.Errorf("platform-api.Endpoints = %v, want [billing]", pa.Endpoints)
@@ -277,31 +231,12 @@ func TestLoadRegistryParsesMultipleServices(t *testing.T) {
 // without knowing which service it is.
 func TestLoadRegistryRefusesAServiceWithNoBaseURL(t *testing.T) {
 	env := map[string]string{
-		"FEDERATION_PRODUCTS":                    "mark8ly",
-		"FEDERATION_MARK8LY_SERVICES":            "platform-api",
-		"FEDERATION_MARK8LY_PLATFORM_API_SECRET": "s",
+		"FEDERATION_PRODUCTS":         "mark8ly",
+		"FEDERATION_MARK8LY_SERVICES": "platform-api",
 	}
 	_, err := LoadRegistry(func(k string) string { return env[k] })
 	if err == nil {
 		t.Fatal("a declared service with no base URL must be a startup error, not a silent skip")
-	}
-	if !strings.Contains(err.Error(), "mark8ly") || !strings.Contains(err.Error(), "platform-api") {
-		t.Errorf("err = %v, want it to name both the product and the service", err)
-	}
-}
-
-// Exactly the same failure mode, one field over. Client.do sends the secret
-// as an HMAC key unconditionally — an empty one signs nothing, and the
-// far end's 401 carries no hint that the cause was local configuration.
-func TestLoadRegistryRefusesAServiceWithNoSecret(t *testing.T) {
-	env := map[string]string{
-		"FEDERATION_PRODUCTS":                      "mark8ly",
-		"FEDERATION_MARK8LY_SERVICES":              "platform-api",
-		"FEDERATION_MARK8LY_PLATFORM_API_BASE_URL": "http://platform",
-	}
-	_, err := LoadRegistry(func(k string) string { return env[k] })
-	if err == nil {
-		t.Fatal("a declared service with no secret must be a startup error")
 	}
 	if !strings.Contains(err.Error(), "mark8ly") || !strings.Contains(err.Error(), "platform-api") {
 		t.Errorf("err = %v, want it to name both the product and the service", err)
@@ -321,10 +256,8 @@ func TestTwoServicesMayShareAnEndpointAndBothAreReturned(t *testing.T) {
 		"FEDERATION_MARK8LY_SERVICES":                  "platform-api,marketplace-api",
 		"FEDERATION_MARK8LY_DEFAULT_SERVICE":           "platform-api",
 		"FEDERATION_MARK8LY_PLATFORM_API_BASE_URL":     "http://platform",
-		"FEDERATION_MARK8LY_PLATFORM_API_SECRET":       "s1",
 		"FEDERATION_MARK8LY_PLATFORM_API_ENDPOINTS":    "email-templates",
 		"FEDERATION_MARK8LY_MARKETPLACE_API_BASE_URL":  "http://marketplace",
-		"FEDERATION_MARK8LY_MARKETPLACE_API_SECRET":    "s2",
 		"FEDERATION_MARK8LY_MARKETPLACE_API_ENDPOINTS": "email-templates",
 	}
 	r, err := LoadRegistry(func(k string) string { return env[k] })
@@ -354,8 +287,8 @@ func TestTwoServicesMayShareAnEndpointAndBothAreReturned(t *testing.T) {
 func TestTwoServicesMayShareAnEntityAndBothAreReturned(t *testing.T) {
 	r := NewRegistry([]Product{
 		{Slug: "mark8ly", Services: []Service{
-			{Name: "platform-api", BaseURL: "http://p", Secret: "s1", Entities: []string{"tenants"}},
-			{Name: "marketplace-api", BaseURL: "http://m", Secret: "s2", Entities: []string{"tenants"}},
+			{Name: "platform-api", BaseURL: "http://p", Entities: []string{"tenants"}},
+			{Name: "marketplace-api", BaseURL: "http://m", Entities: []string{"tenants"}},
 		}},
 	})
 
@@ -374,7 +307,6 @@ func TestLoadRegistryRefusesADuplicateServiceName(t *testing.T) {
 		"FEDERATION_PRODUCTS":                      "mark8ly",
 		"FEDERATION_MARK8LY_SERVICES":              "platform-api,platform-api",
 		"FEDERATION_MARK8LY_PLATFORM_API_BASE_URL": "http://platform",
-		"FEDERATION_MARK8LY_PLATFORM_API_SECRET":   "s",
 	}
 	_, err := LoadRegistry(func(k string) string { return env[k] })
 	if err == nil {
@@ -387,7 +319,7 @@ func TestLoadRegistryRefusesADuplicateServiceName(t *testing.T) {
 
 // The env for a product is deployed before this code (k8s-first): there is
 // necessarily a window where the chart carries both SERVICES and the old
-// product-level BASE_URL/SECRET. That must not fail — it must warn, ignore
+// product-level BASE_URL. That must not fail — it must warn, ignore
 // the product-level values, and use the per-service ones.
 func TestLoadRegistryWarnsAndIgnoresProductLevelKeysWhenServicesIsPresent(t *testing.T) {
 	var logged strings.Builder
@@ -398,10 +330,8 @@ func TestLoadRegistryWarnsAndIgnoresProductLevelKeysWhenServicesIsPresent(t *tes
 	env := map[string]string{
 		"FEDERATION_PRODUCTS":                      "mark8ly",
 		"FEDERATION_MARK8LY_BASE_URL":              "http://old",
-		"FEDERATION_MARK8LY_SECRET":                "old-secret",
 		"FEDERATION_MARK8LY_SERVICES":              "platform-api",
 		"FEDERATION_MARK8LY_PLATFORM_API_BASE_URL": "http://new",
-		"FEDERATION_MARK8LY_PLATFORM_API_SECRET":   "new-secret",
 	}
 	r, err := LoadRegistry(func(k string) string { return env[k] })
 	if err != nil {
@@ -409,12 +339,70 @@ func TestLoadRegistryWarnsAndIgnoresProductLevelKeysWhenServicesIsPresent(t *tes
 	}
 
 	p, _ := r.Get("mark8ly")
-	if len(p.Services) != 1 || p.Services[0].BaseURL != "http://new" || p.Services[0].Secret != "new-secret" {
+	if len(p.Services) != 1 || p.Services[0].BaseURL != "http://new" {
 		t.Fatalf("Services = %+v, want the per-service keys to win, not the ignored product-level ones", p.Services)
 	}
 
 	out := logged.String()
-	if !strings.Contains(out, "FEDERATION_MARK8LY_BASE_URL") || !strings.Contains(out, "FEDERATION_MARK8LY_SECRET") {
+	if !strings.Contains(out, "FEDERATION_MARK8LY_BASE_URL") {
 		t.Errorf("expected a warning naming the ignored product-level vars, got: %s", out)
+	}
+}
+
+// Shared-secret auth is gone. A SECRET still in the env means someone expects
+// requests to be secret-signed, so it fails startup instead of being ignored — in either
+// config shape, and even beside AUTH=iam.
+func TestLoadRegistryRefusesALeftoverSecret(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"product level": {
+			map[string]string{"FEDERATION_PRODUCTS": "mark8ly", "FEDERATION_MARK8LY_BASE_URL": "http://m", "FEDERATION_MARK8LY_SECRET": "s"},
+			"FEDERATION_MARK8LY_SECRET",
+		},
+		"product level beside AUTH=iam": {
+			map[string]string{"FEDERATION_PRODUCTS": "mark8ly", "FEDERATION_MARK8LY_BASE_URL": "http://m", "FEDERATION_MARK8LY_AUTH": "iam", "FEDERATION_MARK8LY_SECRET": "s"},
+			"FEDERATION_MARK8LY_SECRET",
+		},
+		"service level": {
+			map[string]string{
+				"FEDERATION_PRODUCTS": "mark8ly", "FEDERATION_MARK8LY_SERVICES": "platform-api",
+				"FEDERATION_MARK8LY_PLATFORM_API_BASE_URL": "http://p", "FEDERATION_MARK8LY_PLATFORM_API_SECRET": "s",
+			},
+			"FEDERATION_MARK8LY_PLATFORM_API_SECRET",
+		},
+		"product level beside SERVICES": {
+			map[string]string{
+				"FEDERATION_PRODUCTS": "mark8ly", "FEDERATION_MARK8LY_SERVICES": "platform-api",
+				"FEDERATION_MARK8LY_PLATFORM_API_BASE_URL": "http://p", "FEDERATION_MARK8LY_SECRET": "s",
+			},
+			"FEDERATION_MARK8LY_SECRET",
+		},
+	} {
+		_, err := LoadRegistry(func(k string) string { return tc.env[k] })
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want a startup error naming %s", name, err, tc.want)
+		}
+	}
+}
+
+// AUTH is no longer a choice: a stale "iam" is tolerated so a deployed env
+// still boots, anything else (notably the removed "shared-secret") is refused.
+func TestLoadRegistryAcceptsOnlyAStaleAuthIAM(t *testing.T) {
+	load := func(auth string) error {
+		env := map[string]string{"FEDERATION_PRODUCTS": "mark8ly", "FEDERATION_MARK8LY_BASE_URL": "http://m", "FEDERATION_MARK8LY_AUTH": auth}
+		_, err := LoadRegistry(func(k string) string { return env[k] })
+		return err
+	}
+	for _, ok := range []string{"", "iam"} {
+		if err := load(ok); err != nil {
+			t.Errorf("AUTH=%q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"shared-secret", "jwt"} {
+		if err := load(bad); err == nil || !strings.Contains(err.Error(), "FEDERATION_MARK8LY_AUTH") {
+			t.Errorf("AUTH=%q: err = %v, want a startup error naming FEDERATION_MARK8LY_AUTH", bad, err)
+		}
 	}
 }

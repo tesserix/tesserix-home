@@ -7,7 +7,7 @@
 // CONNECTING TO ANOTHER PRODUCT'S DATABASE and then pinging an internal HTTP
 // endpoint to evict the send path's cache. The console has no such credential
 // and should not acquire one: it reaches every product the same way, through
-// this service and the HMAC-signed federation contract. The rows stay where
+// this service and the IAM-authenticated federation contract. The rows stay where
 // they are — mark8ly owns them — and only the transport changes.
 //
 // # What it is not

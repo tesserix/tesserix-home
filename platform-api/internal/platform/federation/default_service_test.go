@@ -22,7 +22,7 @@ func TestPlainGetOnASingleServiceProductIsUnchangedByDefaultService(t *testing.T
 	defer srv.Close()
 
 	c := NewClient(NewRegistry([]Product{
-		{Slug: "kora", Services: []Service{{Name: "kora", BaseURL: srv.URL, Secret: "s"}}},
+		{Slug: "kora", Services: []Service{{Name: "kora", BaseURL: srv.URL}}},
 	}), srv.Client())
 
 	if _, err := c.Get(context.Background(), "kora", "/admin/audit-logs", operator()); err != nil {
@@ -59,8 +59,8 @@ func TestPlainGetOnAMultiServiceProductRoutesToTheDefaultService(t *testing.T) {
 		{
 			Slug: "mark8ly",
 			Services: []Service{
-				{Name: "marketplace-api", BaseURL: marketplace.URL, Secret: "s1"},
-				{Name: "platform-api", BaseURL: platform.URL, Secret: "s2"},
+				{Name: "marketplace-api", BaseURL: marketplace.URL},
+				{Name: "platform-api", BaseURL: platform.URL},
 			},
 			DefaultService: "marketplace-api",
 		},
@@ -107,9 +107,7 @@ func TestAuditLogsRegressionOnMark8lyShapedTwoServiceProduct(t *testing.T) {
 			"FEDERATION_MARK8LY_SERVICES":                 "marketplace-api,platform-api",
 			"FEDERATION_MARK8LY_DEFAULT_SERVICE":          "marketplace-api",
 			"FEDERATION_MARK8LY_MARKETPLACE_API_BASE_URL": marketplace.URL,
-			"FEDERATION_MARK8LY_MARKETPLACE_API_SECRET":   "s1",
 			"FEDERATION_MARK8LY_PLATFORM_API_BASE_URL":    platform.URL,
-			"FEDERATION_MARK8LY_PLATFORM_API_SECRET":      "s2",
 		}
 		return env[k]
 	})
@@ -138,9 +136,7 @@ func TestLoadRegistryRefusesAMultiServiceProductWithNoDefaultService(t *testing.
 		"FEDERATION_PRODUCTS":                         "mark8ly",
 		"FEDERATION_MARK8LY_SERVICES":                 "marketplace-api,platform-api",
 		"FEDERATION_MARK8LY_MARKETPLACE_API_BASE_URL": "http://marketplace",
-		"FEDERATION_MARK8LY_MARKETPLACE_API_SECRET":   "s1",
 		"FEDERATION_MARK8LY_PLATFORM_API_BASE_URL":    "http://platform",
-		"FEDERATION_MARK8LY_PLATFORM_API_SECRET":      "s2",
 	}
 	_, err := LoadRegistry(func(k string) string { return env[k] })
 	if err == nil {
@@ -163,9 +159,7 @@ func TestLoadRegistryRefusesADefaultServiceNamingAnUnknownService(t *testing.T) 
 		"FEDERATION_MARK8LY_SERVICES":                 "marketplace-api,platform-api",
 		"FEDERATION_MARK8LY_DEFAULT_SERVICE":          "platform-apiv2",
 		"FEDERATION_MARK8LY_MARKETPLACE_API_BASE_URL": "http://marketplace",
-		"FEDERATION_MARK8LY_MARKETPLACE_API_SECRET":   "s1",
 		"FEDERATION_MARK8LY_PLATFORM_API_BASE_URL":    "http://platform",
-		"FEDERATION_MARK8LY_PLATFORM_API_SECRET":      "s2",
 	}
 	_, err := LoadRegistry(func(k string) string { return env[k] })
 	if err == nil {
@@ -184,7 +178,6 @@ func TestLoadRegistrySingleServiceProductDoesNotRequireDefaultService(t *testing
 	env := map[string]string{
 		"FEDERATION_PRODUCTS":      "kora",
 		"FEDERATION_KORA_BASE_URL": "http://k",
-		"FEDERATION_KORA_SECRET":   "s",
 	}
 	r, err := LoadRegistry(func(k string) string { return env[k] })
 	if err != nil {
@@ -219,8 +212,8 @@ func TestExplicitSelectorStillResolvesAndStillFailsClosedWithDefaultServiceSet(t
 		{
 			Slug: "mark8ly",
 			Services: []Service{
-				{Name: "marketplace-api", BaseURL: marketplace.URL, Secret: "s1", Endpoints: []string{"outbox", "email-templates"}},
-				{Name: "platform-api", BaseURL: platform.URL, Secret: "s2", Endpoints: []string{"billing", "email-templates"}},
+				{Name: "marketplace-api", BaseURL: marketplace.URL, Endpoints: []string{"outbox", "email-templates"}},
+				{Name: "platform-api", BaseURL: platform.URL, Endpoints: []string{"billing", "email-templates"}},
 			},
 			DefaultService: "marketplace-api",
 		},

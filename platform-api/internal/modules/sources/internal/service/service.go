@@ -61,10 +61,10 @@ type Service struct {
 
 // New takes the declarations as plain maps rather than []federation.Product.
 //
-// Not a stylistic choice: federation.Product carries the product's HMAC
-// Secret, and this module's entire job is to marshal what it is given into a
-// JSON response. Taking a type that cannot hold a secret is what makes leaking
-// one impossible here rather than merely unlikely.
+// Not a stylistic choice: federation.Product carries each service's
+// base URL, and this module's entire job is to marshal what it is given into a
+// JSON response. Taking a type that cannot hold one is what makes leaking it
+// impossible here rather than merely unlikely.
 func New(endpoints, entities map[string][]string) *Service {
 	return &Service{endpoints: endpoints, entities: entities}
 }

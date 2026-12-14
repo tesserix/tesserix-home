@@ -73,9 +73,9 @@ import (
 // as two empty objects, not as an error.
 //
 // They are plain maps rather than []federation.Product on purpose. Product
-// carries the HMAC Secret, and this module's whole job is to marshal what it
-// is given into a response — taking a type that cannot hold a secret is what
-// makes leaking one impossible here rather than merely unlikely. It is the
+// carries each service's base URL, and this module's whole job is to marshal what it
+// is given into a response — taking a type that cannot hold one is what
+// makes leaking it impossible here rather than merely unlikely. It is the
 // same reason the entities module takes a map instead of the registry.
 type Config struct {
 	// Endpoints is each product's FEDERATION_<SLUG>_ENDPOINTS.

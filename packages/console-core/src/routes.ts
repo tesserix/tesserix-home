@@ -299,7 +299,7 @@ export const ROUTES = {
   // to it are separate questions, and conflating the two is what an earlier
   // draft of this plan got wrong: apps/web holds a cross-database grant and
   // writes mark8ly's tables directly, while the console reaches every other
-  // product's records through platform-api's HMAC-signed federation fan-out and
+  // product's records through platform-api's IAM-authenticated federation fan-out and
   // has no connection to any product database at all. The cluster says so —
   // `deployment/console` carries none of the six `MARK8LY_DB_*` vars the old
   // admin has. This surface reads the federated

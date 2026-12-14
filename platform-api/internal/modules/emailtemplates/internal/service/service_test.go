@@ -28,7 +28,7 @@ func build(t *testing.T, slugs []string) *service.Service {
 	t.Cleanup(srv.Close)
 
 	fed := federation.NewClient(federation.NewRegistry([]federation.Product{
-		{Slug: "mark8ly", Services: []federation.Service{{Name: "mark8ly", BaseURL: srv.URL, Secret: "s", Endpoints: []string{"email-templates"}}}}}), srv.Client())
+		{Slug: "mark8ly", Services: []federation.Service{{Name: "mark8ly", BaseURL: srv.URL, Endpoints: []string{"email-templates"}}}}}), srv.Client())
 	return service.New(fed, slugs, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
@@ -129,12 +129,12 @@ func buildTwoServices(t *testing.T, marketplace, platform *stubServer) *service.
 		{
 			Slug: "mark8ly",
 			Services: []federation.Service{
-				{Name: "marketplace-api", BaseURL: marketplace.URL, Secret: "s1", Endpoints: []string{"email-templates"}},
-				{Name: "platform-api", BaseURL: platform.URL, Secret: "s2", Endpoints: []string{"email-templates"}},
+				{Name: "marketplace-api", BaseURL: marketplace.URL, Endpoints: []string{"email-templates"}},
+				{Name: "platform-api", BaseURL: platform.URL, Endpoints: []string{"email-templates"}},
 			},
 			DefaultService: "marketplace-api",
 		},
-	}), nil)
+	}), http.DefaultClient)
 	return service.New(fed, []string{"mark8ly"}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 

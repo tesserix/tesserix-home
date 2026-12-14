@@ -65,7 +65,7 @@ export function emailTemplatesState(input: EmailTemplatesStateInput): SurfaceSta
  * reached these rows by CONNECTING TO MARK8LY'S DATABASE and pinging an
  * internal endpoint to evict the send path's cache. This page reaches them the
  * way the console reaches everything else — platform-api's `emailtemplates`
- * module over HMAC-signed federation — and the console holds no mark8ly
+ * module over IAM-signed federation — and the console holds no mark8ly
  * credential at all.
  *
  * # The read is not gated here beyond the route gate

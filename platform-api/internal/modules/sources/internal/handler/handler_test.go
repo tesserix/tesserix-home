@@ -161,9 +161,9 @@ func TestAnEmptyEstateRendersEmptyObjectsAndNotNull(t *testing.T) {
 	}
 }
 
-// This route reports CONFIGURATION, and the registry holds each product's HMAC
-// secret next to its declarations. The secret must not be reachable from the
-// response under any key.
+// This route reports CONFIGURATION, and the registry holds each service's
+// coordinates next to its declarations. Nothing but the declarations may be
+// reachable from the response under any key.
 func TestTheResponseCarriesNoSecret(t *testing.T) {
 	got := serve(t).get(route)
 	if strings.Contains(got.raw, "secret") || strings.Contains(got.raw, "Secret") {
