@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
+import { createRemoteJWKSet, errors, jwtVerify, type JWTPayload } from "jose";
 import { hasCapability, type Capability } from "@tesserix/platform-auth";
 import type { KeyPrincipal } from "./keys";
 import { defaultOwner, type OwnerLookup } from "./owner";
@@ -48,16 +48,23 @@ export async function verifyConnectorToken(
   let payload: JWTPayload;
   try {
     payload = await (deps.verify ?? verifyWithCognito)(token);
-  } catch {
-    return null;
+  } catch (cause) {
+    // A bad token (expired, forged, malformed) is refused. Anything else —
+    // Cognito's keys unreachable — is thrown, so the caller answers 503 and
+    // Claude retries instead of discarding the person's sign-in.
+    if (cause instanceof errors.JOSEError && !(cause instanceof errors.JWKSTimeout)) return null;
+    throw cause;
   }
   if (payload.token_use !== "access" || typeof payload.sub !== "string") return null;
   const clientId = payload.client_id;
   const fromClaude =
     typeof clientId === "string" && (clientId === connectorClientId || CLAUDE_CIMD_CLIENTS.has(clientId));
   if (!fromClaude || !connectorClientId) return null;
+  // Claude always asks for a token bound to this resource (RFC 8707), and
+  // Cognito sets it as `aud`; a token without it came another way (SRP, a
+  // direct /authorize) and is refused.
   const aud = payload.aud;
-  if (aud !== undefined && !(Array.isArray(aud) ? aud.includes(RESOURCE_URL) : aud === RESOURCE_URL)) return null;
+  if (!(Array.isArray(aud) ? aud.includes(RESOURCE_URL) : aud === RESOURCE_URL)) return null;
 
   const owner = await (deps.owner ?? defaultOwner())(payload.sub);
   if (!owner || !owner.email || !hasCapability(owner.capabilities, "crm")) return null;

@@ -161,8 +161,9 @@ export default $config({
       allowedOauthFlows: ["code"],
       allowedOauthFlowsUserPoolClient: true,
       allowedOauthScopes: ["openid", "email", "profile"],
-      // CIMD takes the redirect URIs from Claude's metadata document; these are the same values.
-      callbackUrls: ["https://claude.ai/api/mcp/auth_callback", "http://localhost/callback", "http://127.0.0.1/callback"],
+      // CIMD sign-ins take their redirect URIs from Claude's metadata document (which carries
+      // Claude Code's loopback ones); the client itself needs only the hosted apps' callback.
+      callbackUrls: ["https://claude.ai/api/mcp/auth_callback"],
       // Rotation needs REFRESH_TOKEN_AUTH off (refresh goes through /oauth2/token); an empty
       // list would mean Cognito's defaults, which include it. SRP is password + MFA only.
       explicitAuthFlows: ["ALLOW_USER_SRP_AUTH"],
@@ -175,6 +176,14 @@ export default $config({
       enableTokenRevocation: true,
       preventUserExistenceErrors: "ENABLED",
     }, { dependsOn: [domain] });
+    // Claude asks for a token bound to the connector's URL (RFC 8707 `resource`); Cognito redeems
+    // such a code only when the URL is a registered resource server. The console requires the
+    // resulting `aud` (apps/console/lib/crm-keys/oauth.ts).
+    new aws.cognito.ResourceServer("ClaudeConnectorResource", {
+      userPoolId: pool.id,
+      identifier: "https://console.tesserix.app/api/mcp",
+      name: "Tesserix CRM connector",
+    });
     new aws.cognito.ManagedLoginBranding("ClaudeConnectorBranding", {
       userPoolId: pool.id,
       clientId: connectorClient.id,
@@ -195,7 +204,14 @@ export default $config({
       {
         functionName: cimdPolicy.name,
         input: $jsonStringify({ userPoolId: pool.id, clientId: connectorClient.id }),
-        triggers: { clientId: connectorClient.id, policy: "claude-v1" },
+        // Re-applied when the client changes or the function (its URLs included) does.
+        triggers: {
+          clientId: connectorClient.id,
+          code: (await import("node:crypto"))
+            .createHash("sha256")
+            .update((await import("node:fs")).readFileSync(`${$cli.paths.root}/functions/cimd-policy.ts`))
+            .digest("hex"),
+        },
       },
       { dependsOn: [cimdPolicy] },
     );

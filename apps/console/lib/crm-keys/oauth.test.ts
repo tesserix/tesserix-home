@@ -3,7 +3,7 @@ import type { JWTPayload } from "jose";
 import { RESOURCE_URL, uuidFromSub, verifyConnectorToken } from "./oauth";
 
 const CONNECTOR = "connector-client-1";
-const base: JWTPayload = { sub: "sub-ops", token_use: "access", client_id: CONNECTOR };
+const base: JWTPayload = { sub: "sub-ops", token_use: "access", client_id: CONNECTOR, aud: RESOURCE_URL };
 const owner = (record: { email: string | null; capabilities: string[] } | null) => vi.fn(async () => record as never);
 const run = (payload: JWTPayload | Error, ownerRecord: Parameters<typeof owner>[0] = { email: "ops@tesserix.app", capabilities: ["read", "crm", "hard-delete"] }) =>
   verifyConnectorToken("a.b.c", {
@@ -31,6 +31,17 @@ describe("Claude's OAuth token at the connector", () => {
     expect(await run({ ...base, client_id: "https://claude.ai/oauth/mcp-oauth-client-metadata" })).not.toBeNull();
   });
 
+  it("requires the token to be bound to this resource", async () => {
+    const { aud: _drop, ...unbound } = base;
+    expect(await run(unbound)).toBeNull();
+  });
+
+  it("throws when Cognito's keys cannot be fetched, so the caller retries instead of signing in again", async () => {
+    const { errors } = await import("jose");
+    await expect(run(new errors.JWKSTimeout())).rejects.toThrow();
+    await expect(run(new TypeError("fetch failed"))).rejects.toThrow();
+  });
+
   it("refuses the console's own session token, an id token, and a token for another resource", async () => {
     expect(await run({ ...base, client_id: "console-client" })).toBeNull();
     expect(await run({ ...base, token_use: "id" })).toBeNull();
@@ -38,7 +49,10 @@ describe("Claude's OAuth token at the connector", () => {
   });
 
   it("refuses a token that fails verification, without throwing", async () => {
-    expect(await run(new Error("JWTExpired"))).toBeNull();
+    const { errors } = await import("jose");
+    expect(await run(new errors.JWTExpired("expired", {}))).toBeNull();
+    expect(await run(new errors.JWSSignatureVerificationFailed())).toBeNull();
+    expect(await run(new errors.JWSInvalid())).toBeNull();
   });
 
   it("refuses when the owner is gone, disabled or has no CRM access", async () => {
