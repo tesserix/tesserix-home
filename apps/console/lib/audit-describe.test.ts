@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SourcedAuditEntry } from "./audit";
-import { describeEntry, sentence } from "./audit-describe";
+import { ACTION_VERBS, describeEntry, sentence } from "./audit-describe";
 
 const ORG = "8b6a7a4a-0000-4000-8000-000000000001";
 const KEY_ID = "00000000-0000-4000-8000-0000000000aa";
@@ -35,7 +35,7 @@ describe("an audit row in plain words", () => {
 
   it("marks a refusal as a warning and shows the path as text", () => {
     const d = describeEntry(row("capability.refused.surface", "/platform/agent-keys"), actors, keys);
-    expect(sentence(d)).toBe("Mahesh was refused /platform/agent-keys");
+    expect(sentence(d)).toBe("Mahesh was refused access to /platform/agent-keys");
     expect(d.severity).toBe("warning");
     expect(d.target?.href).toBeUndefined();
   });
@@ -76,7 +76,31 @@ describe("an audit row in plain words", () => {
 
   it("shows a short id for an actor it could not resolve", () => {
     expect(say(row("crm.import", "leads.csv", "zitadel-386377229942128837"))).toBe(
-      "zitadel-386377229942128837 imported leads leads.csv",
+      "zitadel-386377229942128837 imported leads from leads.csv",
     );
+  });
+});
+
+describe("review fixes", () => {
+  it("links only targets that are a lead's own id", () => {
+    for (const action of ["crm.contact.update", "crm.stage.change", "crm.opportunity.void", "crm.outreach.dm", "crm.organisation.delete"]) {
+      expect(describeEntry(row(action, ORG), actors, keys).target?.href, action).toBeUndefined();
+    }
+    for (const action of ["crm.organisation.update", "crm.conversion.link", "crm.connector.update_lead"]) {
+      expect(describeEntry(row(action, ORG), actors, keys).target?.href, action).toBe(`/platform/crm/${ORG}`);
+    }
+  });
+
+  it("reads naturally", () => {
+    expect(say(row("crm.suppression.add", "x@y.com"))).toBe("Mahesh added x@y.com to do-not-contact");
+    expect(say(row("crm.import", "leads.csv (legitimate_interests)"))).toBe("Mahesh imported leads from leads.csv (legitimate_interests)");
+    expect(say(row("capability.refused.surface", "/platform/x"))).toBe("Mahesh was refused access to /platform/x");
+    expect(say(row("order.status_changed", undefined, "demo@mark8ly.com", "mark8ly"))).toBe("demo@mark8ly.com changed order status");
+  });
+
+  it("has verbs for the billing entitlement actions", () => {
+    for (const action of ["billing.entitlements.seed", "billing.entitlements.seed.refused", "billing.entitlements.parity.run", "billing.catalog.publish.refused"]) {
+      expect(ACTION_VERBS[action], action).toBeDefined();
+    }
   });
 });

@@ -21,12 +21,14 @@ describe("who an audit row names", () => {
     expect(unnamed.get(SUB)?.label).toBe("m@tesserix.app");
   });
 
-  it.each([
-    ["unknown to Cognito", async () => null],
-    ["Cognito failing", async () => Promise.reject(new Error("throttled"))],
-  ])("labels an id %s as a former account, never failing", async (_name, lookup) => {
-    const map = await resolveActors([SUB], { lookup });
+  it("labels an id Cognito does not know as a former account", async () => {
+    const map = await resolveActors([SUB], { lookup: async () => null });
     expect(map.get(SUB)?.label).toBe("Former account (a1d33d4a)");
+  });
+
+  it("shows a neutral short id when Cognito fails, never calling a current colleague former", async () => {
+    const map = await resolveActors([SUB], { lookup: async () => Promise.reject(new Error("throttled")) });
+    expect(map.get(SUB)?.label).toBe("a1d33d4a");
   });
 
   it("looks each distinct id up once", async () => {

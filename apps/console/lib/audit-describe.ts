@@ -35,9 +35,9 @@ export const ACTION_VERBS: Readonly<Record<string, string>> = {
   "crm.next_action.set": "scheduled a follow-up on",
   "crm.activity.log": "logged activity on",
   "crm.outreach.dm": "sent a DM to",
-  "crm.import": "imported leads",
-  "crm.suppression.add": "added to do-not-contact",
-  "crm.suppression.remove": "removed from do-not-contact",
+  "crm.import": "imported leads from",
+  "crm.suppression.add": "added {target} to do-not-contact",
+  "crm.suppression.remove": "removed {target} from do-not-contact",
   "crm.template.create": "created a DM template",
   "crm.template.archive": "archived a DM template",
   "crm.product.set": "set the product on",
@@ -60,22 +60,30 @@ export const ACTION_VERBS: Readonly<Record<string, string>> = {
   "billing.promo.coupon.mint": "issued a promo coupon",
   "billing.tenant.override.mint": "granted a tenant price override",
   "billing.tenant.override.retire": "retired a tenant price override",
+  "billing.catalog.publish.refused": "was refused publishing the plan catalog",
+  "billing.entitlements.seed": "seeded plan entitlements",
+  "billing.entitlements.seed.refused": "was refused seeding plan entitlements",
+  "billing.entitlements.parity.run": "ran the entitlements parity check",
 };
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const LEAD_ACTIONS = /^crm\.(organisation|contact|opportunity|stage|next_action|activity|outreach|product|conversion|connector)\./;
+/** Actions whose recorded id IS the lead's (organisation) id, so a link lands.
+ *  Contact and deal actions record their own id; a deleted lead has no page. */
+const LINKS_TO_LEAD = /^crm\.(organisation\.(create|update|review)|conversion\.link|connector\.)/;
 
-/** `branding.updated` → "updated branding"; `a.b_c` → "a b c". */
+/** `branding.updated` → "updated branding"; `order.status_changed` → "changed order status". */
 function humanise(action: string): string {
-  const parts = action.split(".").map((p) => p.replace(/[_-]+/g, " "));
-  const last = parts[parts.length - 1];
-  if (parts.length > 1 && /ed$/.test(last)) return [last, ...parts.slice(0, -1)].join(" ");
-  return parts.join(" ");
+  const parts = action.split(".").flatMap((p) => p.split(/[_-]+/));
+  const verbAt = parts.findIndex((p, i) => i > 0 && /ed$/.test(p));
+  if (verbAt < 0) return parts.join(" ");
+  const verb = parts[verbAt];
+  return [verb, ...parts.filter((_, i) => i !== verbAt)].join(" ");
 }
 
 function verbFor(action: string): string {
   if (ACTION_VERBS[action]) return ACTION_VERBS[action];
-  if (action.startsWith("capability.refused")) return "was refused";
+  if (action.startsWith("capability.refused")) return "was refused access to";
   return humanise(action);
 }
 
@@ -91,7 +99,8 @@ function targetFor(
   const id = raw.match(UUID)?.[0];
   if (id && LEAD_ACTIONS.test(action)) {
     const name = raw.replace(id, "").replace(/[()\s]+$/, "").trim();
-    return { text: name || "a lead", href: `/platform/crm/${id}` };
+    if (LINKS_TO_LEAD.test(action)) return { text: name || "a lead", href: `/platform/crm/${id}` };
+    return { text: name || "a lead" };
   }
   // A bare id from a product: shortened, never a guessed link.
   if (id && raw === id) return { text: id.slice(0, 8) };
@@ -103,11 +112,14 @@ export function describeEntry(
   actors: ReadonlyMap<string, ActorLabelLike>,
   keys: ReadonlyMap<string, string>,
 ): DescribedEntry {
-  const described: DescribedEntry = {
-    actor: actors.get(entry.actor)?.label ?? entry.actor,
-    verb: verbFor(entry.action),
-    target: targetFor(entry.action, entry.target ?? undefined, keys),
-  };
+  let verb = verbFor(entry.action);
+  let target = targetFor(entry.action, entry.target ?? undefined, keys);
+  // A verb with a {target} slot carries the target inside it.
+  if (verb.includes("{target}")) {
+    verb = verb.replace("{target}", target?.text ?? "an entry");
+    target = undefined;
+  }
+  const described: DescribedEntry = { actor: actors.get(entry.actor)?.label ?? entry.actor, verb, target };
   if (entry.action.startsWith("capability.refused")) described.severity = "warning";
   return described;
 }

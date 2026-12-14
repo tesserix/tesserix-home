@@ -7,6 +7,7 @@ import {
   CalloutDescription,
   CalloutTitle,
 } from "@tesserix/web";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import {
@@ -163,8 +164,12 @@ function toViewerEntries(
   return entries.map(({ metadata, ...entry }) => {
     const at = new Date(entry.timestamp);
     const valid = !Number.isNaN(at.getTime());
+    const words = described?.[entry.id];
     return {
       ...entry,
+      // The viewer also builds each row's accessible name from these, so they
+      // carry the words, not the raw sub and action key.
+      ...(words ? { actor: words.actor, action: words.verb, target: words.target?.text } : {}),
       // Shown in the reader's zone; the exact instant stays on <time dateTime>.
       timestamp: valid ? format.format(at) : entry.timestamp,
       dateTime: valid ? at.toISOString() : undefined,
@@ -213,6 +218,12 @@ export function AuditTimeline({
   timeZone,
 }: AuditTimelineProps) {
   const { set, clear } = useUrlFilters(descriptors);
+  // The server renders in UTC; switching to the reader's zone after mount keeps
+  // the first client render identical to the server's (no hydration mismatch).
+  const [zone, setZone] = useState<string | undefined>(timeZone ?? "UTC");
+  useEffect(() => {
+    if (!timeZone) setZone(undefined);
+  }, [timeZone]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -267,7 +278,7 @@ export function AuditTimeline({
           hidden. */}
       {state.kind === "ready" ? (
         <AuditLogViewer
-          entries={toViewerEntries(entries, described, timeZone)}
+          entries={toViewerEntries(entries, described, zone)}
           emptyMessage={emptyMessage}
           renderSource={renderSource}
           renderSummary={renderSummary(described)}

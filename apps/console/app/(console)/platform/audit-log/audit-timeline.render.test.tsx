@@ -116,3 +116,31 @@ describe("AuditTimeline's plain-words rows", () => {
     expect(screen.getByText(/crm.organisation.update/)).toBeInTheDocument();
   });
 });
+
+describe("AuditTimeline's first render", () => {
+  const row: SourcedAuditEntry = {
+    id: "console:9",
+    source: "console",
+    actor: "a1d33d4a-a0c1-70bf-a494-584c35824eb6",
+    action: "crm.import",
+    target: "leads.csv",
+    timestamp: "2026-12-14T09:11:59.168Z",
+  };
+
+  it("renders on the server in UTC, so the browser's first render matches it", async () => {
+    const { renderToString } = await import("react-dom/server");
+    const html = renderToString(<AuditTimeline {...baseProps} entries={[row]} />);
+    expect(html).toContain("14 Dec 2026, 09:11");
+  });
+
+  it("names the row in words for assistive technology", () => {
+    render(
+      <AuditTimeline
+        {...baseProps}
+        entries={[{ ...row, metadata: '{"created":1}' }]}
+        described={{ "console:9": { actor: "Mahesh", verb: "imported leads from", target: { text: "leads.csv" } } }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /a1d33d4a/ })).toBeNull();
+  });
+});

@@ -48,7 +48,9 @@ export async function resolveActors(
       const hit = useCache ? cache.get(actor) : undefined;
       if (hit && Date.now() - hit.at < CACHE_MS) return out.set(actor, hit.value);
       const found = await withTimeout(lookup(actor)).catch(() => undefined);
-      if (found === undefined) return out.set(actor, former(actor)); // failed: not cached
+      // A failed lookup says nothing about the person: a neutral short id,
+      // not "Former account", and not cached.
+      if (found === undefined) return out.set(actor, { label: actor.slice(0, 8) });
       const value = found ? { label: found.name || found.email || former(actor).label, email: found.email } : former(actor);
       if (useCache) cache.set(actor, { at: Date.now(), value });
       return out.set(actor, value);
@@ -58,10 +60,11 @@ export async function resolveActors(
 }
 
 function withTimeout<T>(promise: Promise<T>): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((_, reject) => setTimeout(() => reject(new Error("timeout")), LOOKUP_TIMEOUT_MS)),
-  ]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("timeout")), LOOKUP_TIMEOUT_MS);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 let client: CognitoIdentityProviderClient | undefined;
