@@ -198,11 +198,16 @@ of the surfaces they do hold. The shell is not a surface.
 `/platform/uptime`, `/kora`, `/kora/ai-metrics`, `/kora/foods`, `/kora/users`,
 `/mark8ly/migration-fast-path`
 
-### `crm` — 6 surfaces
+### `crm` — 5 surfaces
 
-`/platform/crm`, `/platform/crm/import`, `/platform/crm/organisations`,
+`/platform/crm`, `/platform/crm/organisations`,
 `/platform/crm/suppressions`, `/platform/crm/templates`,
 `/platform/lead-templates`
+
+### `crm-import` — 1 surface
+
+`/platform/crm-import` (CSV import, preview and commit). Held by super-admin;
+the `crm-editor` group (`read` + `crm`) does not hold it.
 
 ### `billing` — 2 surfaces
 

@@ -28,15 +28,15 @@ import { committedDisplayCounts } from "./counts";
  *
  * `commitImportAction` goes through `withCrmWrite` (Ruling 17) exactly like
  * every other CRM write — session check, `checkOperatorCapabilityLive(session,
- * "read")`, `auditedOperation` under `action: "crm.import"`, error mapping.
+ * "crm-import")`, `auditedOperation` under `action: "crm.import"`, error mapping.
  *
  * `previewImportAction` deliberately does NOT: `previewImport` writes
  * nothing (see crm-repo.ts's module comment), and an operator can trigger a
  * preview repeatedly while adjusting a CSV before committing — routing that
  * through `auditedOperation` would fill the audit trail with rows about a
  * look, not a change, which is exactly the accountability signal
- * `auditedOperation` exists to keep meaningful. It still requires console
- * entry, checked the same way ticket actions that don't write do
+ * `auditedOperation` exists to keep meaningful. It still requires
+ * `crm-import`, checked the same way ticket actions that don't write do
  * (`platform/tickets/[id]/actions.ts`'s `runTicketAction`).
  *
  * Both actions cap the batch at `MAX_IMPORT_ROWS`, before either the
@@ -64,9 +64,10 @@ export async function previewImportAction(rows: ImportRow[]): Promise<PreviewImp
   }
   try {
     const session = await getCurrentSession();
-    // A preview of up to 500 contacts is CRM data. It sat on `read` — the
-    // console entry ticket — which is the case #261 opens with.
-    await checkOperatorCapabilityLive(session, "crm");
+    // A preview runs up to 500 rows past the existing, suppressed and erased
+    // checks: a bulk read, so it needs `crm-import` like the commit (#261 is
+    // why it left `read`; CRM editors hold `crm` but not this).
+    await checkOperatorCapabilityLive(session, "crm-import");
     const preview = await previewImport(rows);
     return { ok: true, preview };
   } catch (cause) {

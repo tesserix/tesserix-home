@@ -90,13 +90,22 @@ const COMMIT_RESULT = {
 
 describe("previewImportAction", () => {
   it("previews under console entry and returns the counts", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     vi.mocked(previewImport).mockResolvedValue(PREVIEW);
 
     const result = await previewImportAction([{ email: "ava@example.com" }]);
 
     expect(result).toEqual({ ok: true, preview: PREVIEW });
     expect(previewImport).toHaveBeenCalledWith([{ email: "ava@example.com" }]);
+  });
+
+  it("refuses a CRM editor (crm without crm-import): a preview is a bulk read", async () => {
+    signIn(["read", "crm"]);
+
+    const result = await previewImportAction([{ email: "ava@example.com" }]);
+
+    expect(result.ok).toBe(false);
+    expect(previewImport).not.toHaveBeenCalled();
   });
 
   it("refuses without console entry", async () => {
@@ -115,7 +124,7 @@ describe("previewImportAction", () => {
   // `auditedOperation` — no audit row, no tesserixQuery call at all, for a
   // dry run an operator can trigger repeatedly while adjusting a CSV.
   it("never touches tesserixQuery — a preview is not an audited write", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     vi.mocked(previewImport).mockResolvedValue(PREVIEW);
 
     await previewImportAction([{ email: "ava@example.com" }]);
@@ -124,7 +133,7 @@ describe("previewImportAction", () => {
   });
 
   it("maps a database error to a generic message, not the raw text", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     vi.mocked(previewImport).mockRejectedValue(new Error("connection terminated"));
 
     const result = await previewImportAction([{ email: "ava@example.com" }]);
@@ -137,7 +146,7 @@ describe("previewImportAction", () => {
   // learn. No stack, no log line, nothing to grep — the failure was
   // undiagnosable from outside the process that raised it.
   it("logs the cause it refuses to show, so the failure can be diagnosed", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     const error = new Error("connection terminated");
     vi.mocked(previewImport).mockRejectedValue(error);
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -156,7 +165,7 @@ describe("previewImportAction", () => {
   // that produced it, so the contact details must not follow the error into
   // it.
   it("keeps row data out of that log line", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     vi.mocked(previewImport).mockRejectedValue(new Error("boom"));
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -194,7 +203,7 @@ describe("previewImportAction", () => {
   // store "we felt like it" in the column a subject-access request is
   // answered from.
   it("refuses a batch with no declared lawful basis, and writes nothing", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     const result = await commitImportAction([{ email: "ava@example.com" }], "");
 
     expect(result.ok).toBe(false);
@@ -204,7 +213,7 @@ describe("previewImportAction", () => {
   });
 
   it("refuses free text as a lawful basis, and writes nothing", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     const result = await commitImportAction([{ email: "ava@example.com" }], "we felt like it");
 
     expect(result.ok).toBe(false);
@@ -214,7 +223,7 @@ describe("previewImportAction", () => {
   });
 
   it("refuses the pre-migration marker, which existing rows may hold but no new batch may claim", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     const result = await commitImportAction(
       [{ email: "ava@example.com" }],
       "not_recorded_pre_migration",
@@ -233,7 +242,7 @@ describe("previewImportAction", () => {
   });
 
   it("accepts a file at exactly MAX_IMPORT_ROWS", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     vi.mocked(previewImport).mockResolvedValue(PREVIEW);
 
     const result = await previewImportAction(manyRows(MAX_IMPORT_ROWS));
