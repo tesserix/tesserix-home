@@ -140,9 +140,10 @@ function getSecretKey(): Uint8Array {
 }
 
 const TOKEN_LIFETIME_SECONDS = 7 * 24 * 60 * 60; // 7 days
-// Cognito's refresh token lives 12 h (infra/aws/sst.config.ts); a session that
-// outlived it could no longer be revalidated, so offboarding would not reach it.
-const COGNITO_TOKEN_LIFETIME_SECONDS = 12 * 60 * 60;
+// Matches Cognito's 30-day refresh token (infra/aws/sst.config.ts): a session
+// that outlived it could no longer be revalidated. Offboarding is bounded by the
+// 5-minute capability revalidation, not by this.
+const COGNITO_TOKEN_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 
 function sessionLifetimeSeconds(): number {
   return process.env.IDENTITY_PROVIDER === "cognito"

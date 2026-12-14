@@ -444,7 +444,7 @@ function isExpiring(expiresAt: Date | undefined): boolean {
  * Only the prune sweep reads it, and the safe direction is the opposite of
  * `isExpiring`'s: an unknown session expiry must NOT read as "already expired",
  * or the next prune would delete a live session's tokens. It falls back to the
- * cookie's own 7-day lifetime, which is the longest the session could be.
+ * longest a session cookie can live: 30 days on Cognito, 7 on Zitadel.
  */
 function sessionExpiry(exp: number | undefined): Date {
   if (!exp || !Number.isFinite(exp)) {
@@ -453,9 +453,10 @@ function sessionExpiry(exp: number | undefined): Date {
   return new Date(exp * 1000);
 }
 
-/** The `tx_session` lifetime, per ADR-003 D8. Mirrored rather than imported
- *  because it is only a fallback for a claim that is always present. */
-const SESSION_LIFETIME_SECONDS = 7 * 24 * 60 * 60;
+/** The longest `tx_session` lifetime (Cognito's 30 days; Zitadel's is 7, per
+ *  ADR-003 D8). Mirrored rather than imported because it is only a fallback
+ *  for a claim that is always present. */
+const SESSION_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 
 // =========================================================================
 // LIVE CAPABILITIES (tesserix-home#285)

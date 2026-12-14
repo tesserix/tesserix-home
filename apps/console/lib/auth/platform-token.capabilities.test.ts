@@ -484,3 +484,16 @@ describe("offboarding on Cognito", () => {
     ).resolves.toBeUndefined();
   });
 });
+
+describe("the token row's session expiry", () => {
+  it("falls back to the longest session (30 days) when the cookie carries no exp", async () => {
+    // The prune sweep deletes rows past session_expires_at; a fallback shorter
+    // than a real session would delete a live session's tokens.
+    seedRow({ capabilitiesCheckedAt: null });
+
+    await resolveLiveCapabilities({ ...SESSION, exp: undefined });
+
+    const expiresAt = (state.row?.[SID] as Row).sessionExpiresAt.getTime();
+    expect(Math.abs(expiresAt - (Date.now() + 30 * 24 * HOUR))).toBeLessThan(60_000);
+  });
+});

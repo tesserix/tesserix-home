@@ -226,7 +226,7 @@ export async function exchangeCode(
  */
 /**
  * Cognito refused a refresh outright (`invalid_grant`): the refresh token has
- * expired (12 h), was revoked, or the user is disabled. Under Cognito that is
+ * expired (30 days), was revoked, or the user is disabled. Under Cognito that is
  * the end of the session, not a fault to ride out on the cookie. Thrown only
  * on the Cognito path; Zitadel keeps returning null.
  */
