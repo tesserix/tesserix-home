@@ -9,7 +9,9 @@ import {
 } from "@tesserix/platform-auth";
 
 import { ensureSsmEnv } from "@tesserix/aws-runtime/ssm-env";
-import { isInternal, requiresCapability } from "@/lib/internal-access";
+import { capabilityForPath } from "@tesserix/console-core";
+import { enforcesRouteCapabilities, isInternal, requiresCapability } from "@/lib/internal-access";
+import { checkOperatorCapabilityLive } from "@/lib/auth/operator";
 import { identityProvider } from "@/lib/auth/oidc";
 import {
   CONSOLE_PATHNAME_HEADER,
@@ -270,16 +272,31 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     return forbidden(request);
   }
 
+  // Soft navigations: the App Router fetches only the changed segment, so the
+  // (console) layout — and its live capability gate — does not re-render. Gate
+  // them here against the same live store; any refusal answers 404, which the
+  // client router turns into a full page load, where the layout signs out an
+  // ended session or answers not-found and records the attempt. Full page
+  // loads are left to the layout so the check is not paid twice.
+  if (
+    request.headers.get("rsc") === "1" &&
+    enforcesRouteCapabilities() &&
+    !(await checkOperatorCapabilityLive(session, capabilityForPath(consoleGatePathname(pathname))).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    return new NextResponse(null, { status: 404 });
+  }
+
   // Forward the path so the console layout can gate on it (#262).
   //
   // A Next.js server LAYOUT receives no pathname — there is no prop and no
   // API for it — so the capability gate cannot resolve which surface is being
-  // requested without this. It is set here rather than the gate moving into
-  // middleware because middleware holds only the session cookie, whose roles
-  // are up to seven days old; the layout can consult the live capability
-  // store, which is the authority every write already uses (#285). Enforcing
-  // on the cookie would leave a revoked operator reading restricted surfaces
-  // for a week while their writes were already refused.
+  // requested without this. Full page loads are gated in the layout rather
+  // than here because it can render not-found and record the refusal; both
+  // gates consult the live capability store, never the cookie's roles (up to
+  // 30 days old on Cognito), the authority every write already uses (#285).
   //
   // Request header, not response: it travels INTO the render and never
   // reaches the browser.

@@ -295,11 +295,11 @@ describe("session lifetime", () => {
     }
   });
 
-  it("is capped at Cognito's 12 h refresh-token lifetime under Cognito", async () => {
+  it("is Cognito's 30-day refresh-token lifetime under Cognito", async () => {
     vi.stubEnv("IDENTITY_PROVIDER", "cognito");
     try {
-      expect(sessionCookieOptions().maxAge).toBe(12 * 3600);
-      expect(await lifetime()).toBe(12 * 3600);
+      expect(sessionCookieOptions().maxAge).toBe(30 * 24 * 3600);
+      expect(await lifetime()).toBe(30 * 24 * 3600);
     } finally {
       vi.unstubAllEnvs();
     }

@@ -11,7 +11,14 @@ vi.mock("@tesserix/platform-auth", async (importOriginal) => ({
 const ssm = vi.hoisted(() => ({ ensureSsmEnv: vi.fn() }));
 vi.mock("@tesserix/aws-runtime/ssm-env", () => ssm);
 
-import { verifySession } from "@tesserix/platform-auth";
+const live = vi.hoisted(() => ({ checkOperatorCapabilityLive: vi.fn() }));
+vi.mock("./lib/auth/operator", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./lib/auth/operator")>()),
+  checkOperatorCapabilityLive: live.checkOperatorCapabilityLive,
+}));
+
+import { CapabilityError, verifySession } from "@tesserix/platform-auth";
+import { SessionEndedError } from "./lib/auth/operator";
 import { middleware } from "./middleware";
 import { CONSOLE_PATHNAME_HEADER } from "./lib/auth/console-pathname";
 
@@ -293,5 +300,57 @@ describe("on AWS (SSM_ENV set)", () => {
     expect(verifySession).not.toHaveBeenCalled(); // no cookie: redirected before verification
     expect(ssm.ensureSsmEnv).toHaveBeenCalledTimes(2);
     vi.unstubAllEnvs();
+  });
+});
+
+// Soft navigations (App Router RSC fetches) re-render only the changed segment,
+// so the (console) layout's live capability gate does not run on them. The
+// middleware gates them; a refusal answers 404, which the client router turns
+// into a full page load where the layout signs out or answers not-found.
+describe("soft navigations get the live capability gate", () => {
+  beforeEach(() => {
+    vi.stubEnv("IDENTITY_PROVIDER", "cognito");
+    vi.mocked(verifySession).mockResolvedValue({
+      sub: "op-1",
+      email: "ops@tesserix.app",
+      sid: "sid-1",
+      roles: ["read", "crm"],
+    } as never);
+    return () => vi.unstubAllEnvs();
+  });
+
+  const soft = (path: string) =>
+    req(`${BASE}${path}`, { headers: { authorization: "Bearer session-jwe", rsc: "1" } });
+
+  it("answers 404 when the live check refuses the surface", async () => {
+    live.checkOperatorCapabilityLive.mockRejectedValue(new CapabilityError("support"));
+    const res = await middleware(soft("/platform/tickets"));
+    expect(res.status).toBe(404);
+    expect(live.checkOperatorCapabilityLive).toHaveBeenCalledWith(
+      expect.objectContaining({ sub: "op-1" }),
+      "support",
+    );
+  });
+
+  it("answers 404 when Cognito has ended the session", async () => {
+    live.checkOperatorCapabilityLive.mockRejectedValue(new SessionEndedError("crm"));
+    expect((await middleware(soft("/platform/crm"))).status).toBe(404);
+  });
+
+  it("answers 404 when the check fails unexpectedly, leaving the layout to decide", async () => {
+    live.checkOperatorCapabilityLive.mockRejectedValue(new Error("db down"));
+    expect((await middleware(soft("/platform/crm"))).status).toBe(404);
+  });
+
+  it("lets an allowed soft navigation through", async () => {
+    live.checkOperatorCapabilityLive.mockResolvedValue(undefined);
+    const res = await middleware(soft("/platform/crm"));
+    expect(res.status).toBe(200);
+    expect(live.checkOperatorCapabilityLive).toHaveBeenCalledWith(expect.anything(), "crm");
+  });
+
+  it("leaves a full page load to the layout gate", async () => {
+    await middleware(req(`${BASE}/platform/crm`, { headers: { authorization: "Bearer session-jwe" } }));
+    expect(live.checkOperatorCapabilityLive).not.toHaveBeenCalled();
   });
 });

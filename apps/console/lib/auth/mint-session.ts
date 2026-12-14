@@ -22,7 +22,7 @@ import { accessTokenExpiresAt, saveTokens } from "./operator-token-store";
  * Turning verified tokens into a console session — the ONE path every sign-in
  * takes, whether the tokens came from `/auth/callback`'s code exchange or from
  * the console's own Cognito sign-in (`cognito-signin.ts`). Verification,
- * admission on `read`, the 12 h lifetime and the encrypted token store are
+ * admission on `read`, the session lifetime and the encrypted token store are
  * therefore identical by construction, not by two copies agreeing.
  */
 

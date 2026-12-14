@@ -51,6 +51,9 @@ const state = vi.hoisted(() => ({
   roles: ["crm"] as string[] | null,
   rolesCalls: 0,
   configThrows: false,
+  /** Which IdP `getOidcConfig` reports; Cognito verifies with `verifyCognitoAccessToken`. */
+  provider: "zitadel" as "zitadel" | "cognito",
+  cognitoVerifyCalls: 0,
   /** Set to make the refresh refused the way Cognito refuses a disabled user. */
   refreshRefused: false,
   saved: [] as OperatorTokensInput[],
@@ -69,11 +72,17 @@ vi.mock("@tesserix/platform-auth", async (importOriginal) => {
       state.rolesCalls += 1;
       return state.roles;
     },
+    // Cognito's verifier answers the same way: the capabilities claim, or null.
+    verifyCognitoAccessToken: async () => {
+      state.cognitoVerifyCalls += 1;
+      return state.roles;
+    },
   };
 });
 
 vi.mock("./oidc", async (importOriginal) => ({
   RefreshRefusedError: (await importOriginal<typeof import("./oidc")>()).RefreshRefusedError,
+  identityProvider: () => state.provider,
   getOidcConfig: () => {
     if (state.configThrows) throw new Error("not configured");
     return {
@@ -81,6 +90,7 @@ vi.mock("./oidc", async (importOriginal) => ({
       clientId: "c",
       clientSecret: "s",
       projectId: "project-1",
+      provider: state.provider,
     };
   },
   refreshAccessToken: async () => {
@@ -207,6 +217,8 @@ beforeEach(() => {
   state.rolesCalls = 0;
   state.roles = ["crm"];
   state.configThrows = false;
+  state.provider = "zitadel";
+  state.cognitoVerifyCalls = 0;
   state.refreshRefused = false;
   state.saved = [];
   txChain = Promise.resolve();
@@ -429,5 +441,80 @@ describe("a refused refresh (Cognito: expired, revoked, user disabled)", () => {
     await expect(
       checkOperatorCapabilityLive({ ...SESSION, roles: ["read", "crm"] }, "crm", "zitadel"),
     ).rejects.toThrow(SessionEndedError);
+  });
+});
+
+// 30-day sessions (2026-12-14 spec, Part 1a) rest on these: the cookie may be
+// a month old, but on Cognito a removed or demoted user is refused within one
+// revalidation interval.
+describe("offboarding on Cognito", () => {
+  beforeEach(() => {
+    state.provider = "cognito";
+    vi.stubEnv("IDENTITY_PROVIDER", "cognito");
+    return () => vi.unstubAllEnvs();
+  });
+
+  // A login whose token-row write failed still signs in (mint-session.ts), but
+  // on Cognito it must not then ride the cookie for 30 days unrevalidated.
+  it("a session with no token row ends rather than falling back to the cookie", async () => {
+    const { checkOperatorCapabilityLive, SessionEndedError } = await import("./operator");
+
+    expect(await resolveLiveCapabilities(SESSION)).toEqual({ source: "ended" });
+    await expect(
+      checkOperatorCapabilityLive({ ...SESSION, roles: ["read", "crm"] }, "read", undefined),
+    ).rejects.toThrow(SessionEndedError);
+  });
+
+  it("a row with no refresh token ends: nothing could ever revalidate it", async () => {
+    seedRow({ refreshToken: null, capabilitiesCheckedAt: null });
+
+    expect(await resolveLiveCapabilities(SESSION)).toEqual({ source: "ended" });
+    expect(state.refreshCalls).toBe(0);
+  });
+
+  it("a refused refresh (user disabled or signed out everywhere) ends the session", async () => {
+    const { checkOperatorCapabilityLive, SessionEndedError } = await import("./operator");
+    seedRow({ capabilities: ["read", "crm"], capabilitiesCheckedAt: null });
+    state.refreshRefused = true;
+
+    expect(await resolveLiveCapabilities(SESSION)).toEqual({ source: "ended" });
+    await expect(
+      checkOperatorCapabilityLive({ ...SESSION, roles: ["read", "crm"] }, "read", undefined),
+    ).rejects.toThrow(SessionEndedError);
+  });
+
+  it("a refresh whose token carries no capabilities refuses the gate, whatever the cookie holds", async () => {
+    const { checkOperatorCapabilityLive, SessionEndedError } = await import("./operator");
+    const { CapabilityError } = await import("@tesserix/platform-auth");
+    seedRow({ capabilities: ["read", "crm"], capabilitiesCheckedAt: null });
+    state.roles = [];
+
+    const gate = checkOperatorCapabilityLive({ ...SESSION, roles: ["read", "crm"] }, "read", undefined);
+    await expect(gate).rejects.toThrow(CapabilityError);
+    await expect(gate).rejects.not.toThrow(SessionEndedError);
+    expect(state.saved.at(-1)?.capabilities).toEqual([]);
+    expect(state.cognitoVerifyCalls).toBe(1);
+  });
+
+  it("only an unavailable store falls back to the cookie snapshot", async () => {
+    const { checkOperatorCapabilityLive } = await import("./operator");
+    state.capabilityReadUnavailable = true;
+
+    await expect(
+      checkOperatorCapabilityLive({ ...SESSION, roles: ["read", "crm"] }, "crm", undefined),
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe("the token row's session expiry", () => {
+  it("falls back to the longest session (30 days) when the cookie carries no exp", async () => {
+    // The prune sweep deletes rows past session_expires_at; a fallback shorter
+    // than a real session would delete a live session's tokens.
+    seedRow({ capabilitiesCheckedAt: null });
+
+    await resolveLiveCapabilities({ ...SESSION, exp: undefined });
+
+    const expiresAt = (state.row?.[SID] as Row).sessionExpiresAt.getTime();
+    expect(Math.abs(expiresAt - (Date.now() + 30 * 24 * HOUR))).toBeLessThan(60_000);
   });
 });

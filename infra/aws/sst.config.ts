@@ -339,10 +339,12 @@ export default $config({
           args.allowedOauthFlowsUserPoolClient = true;
           args.allowedOauthScopes = ["openid", "email", "profile"];
           args.logoutUrls = [`${origin}/login`, $interpolate`${consoleCdnUrl}/login`];
-          args.tokenValidityUnits = { accessToken: "minutes", idToken: "minutes", refreshToken: "hours" };
+          // 30-day sessions (matching COGNITO_TOKEN_LIFETIME_SECONDS in platform-auth); offboarding
+          // is bounded by the console's 5-minute capability revalidation, which refreshes against this.
+          args.tokenValidityUnits = { accessToken: "minutes", idToken: "minutes", refreshToken: "days" };
           args.accessTokenValidity = 15;
           args.idTokenValidity = 15;
-          args.refreshTokenValidity = 12;
+          args.refreshTokenValidity = 30;
           args.preventUserExistenceErrors = "ENABLED";
           args.enableTokenRevocation = true;
         },
