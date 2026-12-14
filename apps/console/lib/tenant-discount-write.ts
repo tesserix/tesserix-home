@@ -230,7 +230,7 @@ function apiMessage(error: PlatformApiError): string | undefined {
 function discountPath(tenantId: string, operation: TenantDiscountOperation): string {
   const base = `/v1/billing/tenants/${encodeURIComponent(tenantId)}/discount`;
   // POST .../discount/remove rather than DELETE .../discount: both verbs carry
-  // a body, the federated hop is HMAC-signed over a hash of that body, and an
+  // a body, the federated hop is signed over a hash of that body, and an
   // intermediary is permitted to drop a DELETE's — which would surface as a
   // 401 and read as an authentication fault (`service/discount.go:75-80`).
   return operation === "remove" ? `${base}/remove` : base;

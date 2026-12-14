@@ -146,7 +146,7 @@ func subjectsKey(slug string) string {
 
 // Validate refuses a declared product that ended up with no subject, from
 // either PRODUCT_SCOPE_<SLUG>_SUBJECTS or IAM_PRINCIPALS. As strict as
-// FEDERATION_<SLUG>_SECRET, for the same reason: a product named but given no
+// FEDERATION_<SLUG>_BASE_URL, for the same reason: a product named but given no
 // subject is a typo, and its runtime symptom would be "this product's caller
 // is never scoped", which reads as a bad token rather than a bad env var.
 func (r *Registry) Validate() error {

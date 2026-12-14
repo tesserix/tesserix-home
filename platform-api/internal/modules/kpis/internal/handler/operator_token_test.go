@@ -71,9 +71,9 @@ func TestOperatorTokenReachesFederationFromTheRequest(t *testing.T) {
 	t.Cleanup(product.Close)
 	// The product's own client stands in for the SigV4 one: signing is
 	// federation's concern, and this test is about the token's path.
-	fed := federation.NewIAMClient(federation.NewRegistry([]federation.Product{
-		{Slug: productSlug, Services: []federation.Service{{Name: productSlug, BaseURL: product.URL, Auth: federation.AuthIAM}}}}),
-		product.Client(), product.Client())
+	fed := federation.NewClient(federation.NewRegistry([]federation.Product{
+		{Slug: productSlug, Services: []federation.Service{{Name: productSlug, BaseURL: product.URL}}}}),
+		product.Client())
 
 	mux := http.NewServeMux()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))

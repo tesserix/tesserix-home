@@ -41,7 +41,7 @@ func svc(t *testing.T, body string, types map[string][]string) (*Service, *strin
 	// GetForEntity (client.go) resolves nothing for a type this test's `types`
 	// map says the product serves.
 	fed := federation.NewClient(federation.NewRegistry([]federation.Product{
-		{Slug: "kora", Services: []federation.Service{{Name: "kora", BaseURL: srv.URL, Secret: "s", Entities: types["kora"]}}}}), srv.Client())
+		{Slug: "kora", Services: []federation.Service{{Name: "kora", BaseURL: srv.URL, Entities: types["kora"]}}}}), srv.Client())
 	return New(fed, types, testLogger()), &asked
 }
 

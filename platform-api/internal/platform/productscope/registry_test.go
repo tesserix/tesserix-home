@@ -77,7 +77,7 @@ func TestNoDeclarationMeansAnEmptyRegistryRatherThanAnError(t *testing.T) {
 }
 
 func TestADeclaredProductWithNoSubjectsIsRefusedAtBoot(t *testing.T) {
-	// Same reasoning as FEDERATION_<SLUG>_SECRET: a product named in the
+	// Same reasoning as FEDERATION_<SLUG>_BASE_URL: a product named in the
 	// declaration but given no subject is a typo, not a configuration. It
 	// would present at runtime as "this product's machine is never scoped",
 	// which reads as a token problem rather than a config one.

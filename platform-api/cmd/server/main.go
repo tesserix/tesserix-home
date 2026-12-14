@@ -196,8 +196,8 @@ func run(log *slog.Logger) error {
 	httpx.RegisterModule(mux, verifier, "sources", func(m *http.ServeMux) {
 		// Built here rather than inside the module for the same reason the
 		// entities block above is: the module never sees the registry. That
-		// matters more here than there — federation.Product carries the HMAC
-		// Secret, and this is the one module whose entire job is to marshal
+		// matters more here than there — federation.Product carries service
+		// coordinates, and this is the one module whose entire job is to marshal
 		// what it is handed into a response.
 		endpoints := make(map[string][]string)
 		entities := make(map[string][]string)
@@ -349,23 +349,23 @@ func run(log *slog.Logger) error {
 	return nil
 }
 
-// federationClient builds the shared federation client. When any service is
-// AuthIAM it also builds the SigV4-signing client those services are called
-// through — with this process's own AWS role; HMAC services keep the plain one.
+// federationClient builds the shared federation client. When any product is
+// configured it builds the SigV4-signing client the services are called
+// through — with this process's own AWS role.
 func federationClient(ctx context.Context, reg *federation.Registry) (*federation.Client, error) {
-	if !reg.UsesIAM() {
+	if len(reg.Slugs()) == 0 {
 		return federation.NewClient(reg, nil), nil
 	}
 	awsCfg, err := awsconfig.LoadDefaultConfig(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("federation: loading AWS config for iam services: %w", err)
+		return nil, fmt.Errorf("federation: loading AWS config: %w", err)
 	}
 	if awsCfg.Region == "" {
-		return nil, errors.New("federation: an iam service is configured but no AWS region is set")
+		return nil, errors.New("federation: a product is configured but no AWS region is set")
 	}
 	signed := &http.Client{
 		Timeout:   8 * time.Second,
 		Transport: federation.NewSigV4Transport(http.DefaultTransport, awsCfg.Credentials, awsCfg.Region),
 	}
-	return federation.NewIAMClient(reg, nil, signed), nil
+	return federation.NewClient(reg, signed), nil
 }

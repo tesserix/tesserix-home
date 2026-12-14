@@ -95,10 +95,10 @@ func sanitize(err error) string {
 		return "more than one service answers for this product"
 	}
 	// Kept apart from "product misconfigured" because it is not always
-	// config: an empty secret is, but a newline in the operator identity or a
-	// dead entropy source is not, and sending an operator to check the wrong
-	// thing costs more than the extra arm does. Still a fixed string — an
-	// error from Sign can quote a field value back.
+	// config: a missing SigV4 client is a wiring
+	// problem in this process, not something an operator can fix by checking a
+	// product's coordinates, and sending them to check the wrong thing costs
+	// more than the extra arm does. Still a fixed string.
 	if errors.Is(err, ErrSigning) {
 		return "request could not be signed"
 	}

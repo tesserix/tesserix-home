@@ -25,7 +25,7 @@ func TestGetForEndpointIsByteIdenticalToGetOnASingleServiceProduct(t *testing.T)
 
 	c := NewClient(NewRegistry([]Product{
 		{Slug: "kora", Services: []Service{{
-			Name: "kora", BaseURL: srv.URL, Secret: "s",
+			Name: "kora", BaseURL: srv.URL,
 			Endpoints: []string{"outbox"}, Entities: []string{"tenants"},
 		}}},
 	}), srv.Client())
@@ -63,8 +63,8 @@ func TestGetForEndpointResolvesToTheDeclaringServiceOfAMultiServiceProduct(t *te
 
 	c := NewClient(NewRegistry([]Product{
 		{Slug: "mark8ly", Services: []Service{
-			{Name: "marketplace-api", BaseURL: marketplace.URL, Secret: "s1", Endpoints: []string{"outbox", "billing"}},
-			{Name: "platform-api", BaseURL: platform.URL, Secret: "s2", Endpoints: []string{"email-templates"}},
+			{Name: "marketplace-api", BaseURL: marketplace.URL, Endpoints: []string{"outbox", "billing"}},
+			{Name: "platform-api", BaseURL: platform.URL, Endpoints: []string{"email-templates"}},
 		}},
 	}), marketplace.Client())
 
@@ -83,7 +83,7 @@ func TestGetForEndpointResolvesToTheDeclaringServiceOfAMultiServiceProduct(t *te
 func TestGetForEndpointFailsClosedOnZeroMatches(t *testing.T) {
 	c := NewClient(NewRegistry([]Product{
 		{Slug: "mark8ly", Services: []Service{
-			{Name: "marketplace-api", BaseURL: "http://unused", Secret: "s1", Endpoints: []string{"outbox"}},
+			{Name: "marketplace-api", BaseURL: "http://unused", Endpoints: []string{"outbox"}},
 		}},
 	}), http.DefaultClient)
 
@@ -113,8 +113,8 @@ func TestGetForEndpointFailsClosedOnMultipleMatches(t *testing.T) {
 
 	c := NewClient(NewRegistry([]Product{
 		{Slug: "mark8ly", Services: []Service{
-			{Name: "marketplace-api", BaseURL: srv.URL, Secret: "s1", Endpoints: []string{"email-templates"}},
-			{Name: "platform-api", BaseURL: srv.URL, Secret: "s2", Endpoints: []string{"email-templates"}},
+			{Name: "marketplace-api", BaseURL: srv.URL, Endpoints: []string{"email-templates"}},
+			{Name: "platform-api", BaseURL: srv.URL, Endpoints: []string{"email-templates"}},
 		}},
 	}), srv.Client())
 
@@ -135,8 +135,8 @@ func TestGetForEndpointFailsClosedOnMultipleMatches(t *testing.T) {
 func TestGetForEntityResolvesAndFailsClosedTheSameWay(t *testing.T) {
 	c := NewClient(NewRegistry([]Product{
 		{Slug: "mark8ly", Services: []Service{
-			{Name: "marketplace-api", BaseURL: "http://unused-1", Secret: "s1", Entities: []string{"tenants"}},
-			{Name: "platform-api", BaseURL: "http://unused-2", Secret: "s2", Entities: []string{"users"}},
+			{Name: "marketplace-api", BaseURL: "http://unused-1", Entities: []string{"tenants"}},
+			{Name: "platform-api", BaseURL: "http://unused-2", Entities: []string{"users"}},
 		}},
 	}), http.DefaultClient)
 
@@ -162,8 +162,8 @@ func TestGetForEntityResolvesAndFailsClosedTheSameWay(t *testing.T) {
 func TestPlainGetStillFailsClosedOnAMultiServiceProductWithNoSelector(t *testing.T) {
 	c := NewClient(NewRegistry([]Product{
 		{Slug: "mark8ly", Services: []Service{
-			{Name: "marketplace-api", BaseURL: "http://unused-1", Secret: "s1"},
-			{Name: "platform-api", BaseURL: "http://unused-2", Secret: "s2"},
+			{Name: "marketplace-api", BaseURL: "http://unused-1"},
+			{Name: "platform-api", BaseURL: "http://unused-2"},
 		}},
 	}), http.DefaultClient)
 
@@ -180,8 +180,8 @@ func TestPlainGetStillFailsClosedOnAMultiServiceProductWithNoSelector(t *testing
 func TestPostForEndpointAndPutForEndpointAlsoFailClosedOnAmbiguity(t *testing.T) {
 	reg := NewRegistry([]Product{
 		{Slug: "mark8ly", Services: []Service{
-			{Name: "marketplace-api", BaseURL: "http://unused-1", Secret: "s1", Endpoints: []string{"email-templates"}},
-			{Name: "platform-api", BaseURL: "http://unused-2", Secret: "s2", Endpoints: []string{"email-templates"}},
+			{Name: "marketplace-api", BaseURL: "http://unused-1", Endpoints: []string{"email-templates"}},
+			{Name: "platform-api", BaseURL: "http://unused-2", Endpoints: []string{"email-templates"}},
 		}},
 	})
 	c := NewClient(reg, http.DefaultClient)
@@ -207,7 +207,7 @@ func TestFanOutResolvesPerSlugWithTheGivenSelector(t *testing.T) {
 
 	c := NewClient(NewRegistry([]Product{
 		{Slug: "mark8ly", Services: []Service{
-			{Name: "marketplace-api", BaseURL: srv.URL, Secret: "s", Endpoints: []string{"outbox"}},
+			{Name: "marketplace-api", BaseURL: srv.URL, Endpoints: []string{"outbox"}},
 		}},
 	}), srv.Client())
 
@@ -233,8 +233,8 @@ func TestFanOutReportsAmbiguityAsAFailureNotAPanicOrSilentPick(t *testing.T) {
 
 	c := NewClient(NewRegistry([]Product{
 		{Slug: "mark8ly", Services: []Service{
-			{Name: "marketplace-api", BaseURL: srv.URL, Secret: "s1", Endpoints: []string{"email-templates"}},
-			{Name: "platform-api", BaseURL: srv.URL, Secret: "s2", Endpoints: []string{"email-templates"}},
+			{Name: "marketplace-api", BaseURL: srv.URL, Endpoints: []string{"email-templates"}},
+			{Name: "platform-api", BaseURL: srv.URL, Endpoints: []string{"email-templates"}},
 		}},
 	}), srv.Client())
 
@@ -266,8 +266,8 @@ func TestFanOutServicesCallsEveryMatchAndMergesNothingItself(t *testing.T) {
 
 	c := NewClient(NewRegistry([]Product{
 		{Slug: "mark8ly", Services: []Service{
-			{Name: "marketplace-api", BaseURL: marketplace.URL, Secret: "s1", Endpoints: []string{"email-templates"}},
-			{Name: "platform-api", BaseURL: platform.URL, Secret: "s2", Endpoints: []string{"email-templates"}},
+			{Name: "marketplace-api", BaseURL: marketplace.URL, Endpoints: []string{"email-templates"}},
+			{Name: "platform-api", BaseURL: platform.URL, Endpoints: []string{"email-templates"}},
 		}},
 	}), marketplace.Client())
 
@@ -300,7 +300,7 @@ func TestFanOutServicesCallsEveryMatchAndMergesNothingItself(t *testing.T) {
 func TestFanOutServicesFailsClosedOnZeroMatches(t *testing.T) {
 	c := NewClient(NewRegistry([]Product{
 		{Slug: "mark8ly", Services: []Service{
-			{Name: "marketplace-api", BaseURL: "http://unused", Secret: "s1", Endpoints: []string{"outbox"}},
+			{Name: "marketplace-api", BaseURL: "http://unused", Endpoints: []string{"outbox"}},
 		}},
 	}), http.DefaultClient)
 
@@ -327,8 +327,8 @@ func TestFanOutServicesRunsConcurrently(t *testing.T) {
 
 	c := NewClient(NewRegistry([]Product{
 		{Slug: "mark8ly", Services: []Service{
-			{Name: "a", BaseURL: srv.URL, Secret: "s1", Endpoints: []string{"x"}},
-			{Name: "b", BaseURL: srv.URL, Secret: "s2", Endpoints: []string{"x"}},
+			{Name: "a", BaseURL: srv.URL, Endpoints: []string{"x"}},
+			{Name: "b", BaseURL: srv.URL, Endpoints: []string{"x"}},
 		}},
 	}), srv.Client())
 

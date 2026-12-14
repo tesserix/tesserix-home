@@ -533,17 +533,15 @@ export default $config({
       [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.marketplaceAdmin), ["read-plan-catalog", "read-promo-catalog"]],
       [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.backendTask), ["read-plan-catalog", "read-promo-catalog"]],
     ];
-    // Both services sit behind mark8ly's one IAM function URL (no trailing slash, no _SECRET: the registry rejects iam + SECRET).
+    // Both services sit behind mark8ly's one IAM function URL (no trailing slash). Federation is IAM-only: the registry takes no _AUTH and refuses a _SECRET.
     const mark8lyFederationEnv = (u: string) => ({
       FEDERATION_PRODUCTS: "mark8ly",
       FEDERATION_MARK8LY_SERVICES: "marketplace-api,platform-api",
       FEDERATION_MARK8LY_DEFAULT_SERVICE: "marketplace-api",
       FEDERATION_MARK8LY_MARKETPLACE_API_BASE_URL: `${u}/api/v1/platform`,
-      FEDERATION_MARK8LY_MARKETPLACE_API_AUTH: "iam",
       FEDERATION_MARK8LY_MARKETPLACE_API_ENTITIES: "tenants,users",
       FEDERATION_MARK8LY_MARKETPLACE_API_ENDPOINTS: "outbox,onboarding,billing,inbox,conversions,email-templates",
       FEDERATION_MARK8LY_PLATFORM_API_BASE_URL: `${u}/platform/api/v1/platform`,
-      FEDERATION_MARK8LY_PLATFORM_API_AUTH: "iam",
       FEDERATION_MARK8LY_PLATFORM_API_ENDPOINTS: "email-templates",
     });
     const apiSecrets = { TESSERIX_DB_PASSWORD: "db/app-password", CRM_ERASURE_HASH_KEY: "crm/erasure-hash-key" };
