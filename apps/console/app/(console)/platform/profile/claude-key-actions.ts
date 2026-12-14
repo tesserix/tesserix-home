@@ -17,13 +17,14 @@ const MAX_LABEL = 60;
 export async function issuePersonalKeyAction(
   label: string,
 ): Promise<{ ok: true; key: string } | { ok: false; message: string }> {
+  if (typeof label !== "string") return { ok: false, message: "Give the key a name." };
   const trimmed = label.trim() || "Claude";
   if (trimmed.length > MAX_LABEL) return { ok: false, message: `Keep the name under ${MAX_LABEL} characters.` };
   const result = await withCrmWrite(
     "personal key",
     { capability: "crm" },
     (actor) => issuePersonalKey({ sub: actor.sub, email: actor.email }, trimmed),
-    () => ({ action: "crm.key.issue", summary: { keys: 1 } }),
+    (issued) => ({ action: "crm.key.issue", summary: { keys: 1 }, target: issued.id }),
   );
   if (!result.ok) return result;
   revalidatePath(PATH);

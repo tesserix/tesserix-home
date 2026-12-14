@@ -23,4 +23,6 @@ export interface KeyRow {
   createdBy: string;
   createdAt: Date;
   lastUsedAt: Date | null;
+  /** Personal keys lapse after 90 days; agent keys have no expiry. */
+  expiresAt: Date | null;
 }

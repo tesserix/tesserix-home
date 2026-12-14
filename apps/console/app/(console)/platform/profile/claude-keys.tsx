@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Callout, CalloutDescription, Input, Label } from "@tesserix/web";
+import { Button, Input, Label } from "@tesserix/web";
 import type { KeyRow } from "@/lib/crm-keys/agents";
 import { issuePersonalKeyAction, revokePersonalKeyAction } from "./claude-key-actions";
 
@@ -75,6 +75,7 @@ export function ClaudeKeys({ keys }: { keys: readonly KeyRow[] }) {
               <span className="font-mono text-muted-foreground">{k.prefix}…</span>
               <span className="text-muted-foreground">
                 {k.lastUsedAt ? `Last used ${k.lastUsedAt.toLocaleString()}` : "Never used"}
+                {k.expiresAt ? ` · expires ${k.expiresAt.toLocaleDateString()}` : ""}
               </span>
               <Button
                 size="sm"
@@ -107,24 +108,25 @@ export function ClaudeKeys({ keys }: { keys: readonly KeyRow[] }) {
       </div>
 
       {fresh ? (
-        <Callout>
-          <CalloutDescription>
-            <span className="block">Copy it now. You won&apos;t see this key again.</span>
-            <span className="mt-3 block text-[13px] font-medium">Claude Code</span>
-            <code className="mt-1 block break-all rounded bg-muted px-2 py-1 font-mono text-xs">
-              {claudeCodeCommand(fresh)}
-            </code>
-            <span className="mt-3 block text-[13px] font-medium">
-              Claude desktop app (add to claude_desktop_config.json)
-            </span>
-            <pre className="mt-1 overflow-x-auto rounded bg-muted px-2 py-1 font-mono text-xs">
-              {desktopConfig(fresh)}
-            </pre>
-            <Button className="mt-3" size="sm" variant="outline" onClick={() => setFresh(null)}>
+        <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+          <p className="text-[13px]">
+            Copy it now. You won&apos;t see this key again. It works for 90 days.
+          </p>
+          <p className="text-[13px] font-medium">Claude Code</p>
+          <code className="block break-all rounded bg-muted px-2 py-1 font-mono text-xs">
+            {claudeCodeCommand(fresh)}
+          </code>
+          <p className="text-[13px] font-medium">Claude desktop app (add to claude_desktop_config.json)</p>
+          <pre className="overflow-x-auto rounded bg-muted px-2 py-1 font-mono text-xs">{desktopConfig(fresh)}</pre>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => void navigator.clipboard?.writeText(fresh)}>
+              Copy key
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setFresh(null)}>
               Done
             </Button>
-          </CalloutDescription>
-        </Callout>
+          </div>
+        </div>
       ) : null}
 
       {error ? <p className="text-[13px] text-destructive">{error}</p> : null}

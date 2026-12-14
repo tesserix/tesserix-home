@@ -142,3 +142,35 @@ describe("revoking a key", () => {
     expect(await revokeKey(agent.id, "ops@tesserix.app", "sub-ops")).toBe(false);
   });
 });
+
+describe("personal key limits", () => {
+  it("expire after 90 days; agent keys do not", async () => {
+    const personal = await issuePersonalKey(OPS, "Claude");
+    const agent = await issueAgentKey("muse", "ops@tesserix.app");
+    const { rows } = await db.query<{ kind: string; days: number | null }>(
+      `SELECT kind, round(extract(epoch FROM expires_at - created_at) / 86400)::int AS days FROM crm_api_keys`,
+    );
+    expect(rows.find((r) => r.kind === "personal")?.days).toBe(90);
+    expect(rows.find((r) => r.kind === "agent")?.days).toBeNull();
+
+    await db.query(`UPDATE crm_api_keys SET expires_at = now() - interval '1 second' WHERE id = $1`, [personal.id]);
+    expect(await verifyApiKey(personal.key, { ownerCapabilities: crmOwner })).toBeNull();
+    expect(await listKeys({ ownerSub: "sub-ops" })).toHaveLength(0);
+    expect(await verifyApiKey(agent.key)).not.toBeNull();
+  });
+
+  it("reach the CRM only, even for an owner who holds more", async () => {
+    const { key } = await issuePersonalKey(OPS, "Claude");
+    const principal = await verifyApiKey(key, {
+      ownerCapabilities: async () => ["read", "crm", "hard-delete", "rotate-credentials", "platform"],
+    });
+    expect(principal && principal.kind === "personal" ? principal.capabilities : null).toEqual(["read", "crm"]);
+  });
+
+  it("are not marked used when the owner check refuses them", async () => {
+    const { key } = await issuePersonalKey(OPS, "Claude");
+    await verifyApiKey(key, { ownerCapabilities: async () => ["read"] });
+    const { rows } = await db.query<{ last_used_at: Date | null }>(`SELECT last_used_at FROM crm_api_keys`);
+    expect(rows[0].last_used_at).toBeNull();
+  });
+});

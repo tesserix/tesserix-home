@@ -21,7 +21,7 @@ export async function issueAgentKeyAction(
     `agent:${agent}`,
     { capability: "rotate-credentials" },
     (actor) => issueAgentKey(agent, actor.email),
-    () => ({ action: "crm.key.issue", summary: { keys: 1 } }),
+    (issued) => ({ action: "crm.key.issue", summary: { keys: 1 }, target: issued.id }),
   );
   if (!result.ok) return result;
   revalidatePath(PATH);

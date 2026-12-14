@@ -33,6 +33,9 @@ export type KeyPrincipal =
 
 
 const KEY_PATTERN = /^txk_[A-Za-z0-9_-]{43}$/;
+/** A personal key lapses after this many days; the person creates a new one. */
+export const PERSONAL_KEY_DAYS = 90;
+const PERSONAL_KEY_CAPABILITIES: readonly Capability[] = ["read", "crm"];
 const PREFIX_LENGTH = 12;
 
 function hashKey(key: string): string {
@@ -63,8 +66,8 @@ export async function issuePersonalKey(
 ): Promise<{ id: string; key: string; prefix: string }> {
   const { key, prefix, hash } = newKey();
   const rows = await tesserixQuery<{ id: string }>(
-    `INSERT INTO crm_api_keys (kind, owner_sub, owner_email, label, key_prefix, key_hash, created_by)
-     VALUES ('personal', $1, $2, $3, $4, $5, $2) RETURNING id`,
+    `INSERT INTO crm_api_keys (kind, owner_sub, owner_email, label, key_prefix, key_hash, created_by, expires_at)
+     VALUES ('personal', $1, $2, $3, $4, $5, $2, now() + interval '${PERSONAL_KEY_DAYS} days') RETURNING id`,
     [owner.sub, owner.email, label, prefix, hash],
   );
   return { id: rows[0].id, key, prefix };
@@ -98,10 +101,12 @@ export async function listKeys(filter: { kind: "agent" } | { ownerSub: string })
     created_by: string;
     created_at: Date;
     last_used_at: Date | null;
+    expires_at: Date | null;
   }>(
-    `SELECT id, kind, agent, owner_email, label, key_prefix, created_by, created_at, last_used_at
+    `SELECT id, kind, agent, owner_email, label, key_prefix, created_by, created_at, last_used_at, expires_at
        FROM crm_api_keys
       WHERE revoked_at IS NULL
+        AND (expires_at IS NULL OR expires_at > now())
         AND ${"kind" in filter ? "kind = 'agent'" : "kind = 'personal' AND owner_sub = $1"}
       ORDER BY created_at DESC`,
     "kind" in filter ? [] : [filter.ownerSub],
@@ -116,6 +121,7 @@ export async function listKeys(filter: { kind: "agent" } | { ownerSub: string })
     createdBy: r.created_by,
     createdAt: new Date(r.created_at),
     lastUsedAt: r.last_used_at ? new Date(r.last_used_at) : null,
+    expiresAt: r.expires_at ? new Date(r.expires_at) : null,
   }));
 }
 
@@ -140,30 +146,35 @@ export async function verifyApiKey(
     `SELECT id, kind, agent, owner_sub, owner_email,
             (last_used_at IS NULL OR last_used_at < now() - interval '1 minute') AS stale
        FROM crm_api_keys
-      WHERE key_hash = $1 AND revoked_at IS NULL`,
+      WHERE key_hash = $1 AND revoked_at IS NULL
+        AND (expires_at IS NULL OR expires_at > now())`,
     [hashKey(raw)],
   );
   const row = rows[0];
   if (!row) return null;
-  // Recorded at most once a minute, so a busy key is not a write per call.
-  if (row.stale) {
-    await tesserixQuery(`UPDATE crm_api_keys SET last_used_at = now() WHERE id = $1`, [row.id]);
-  }
+  // Recorded at most once a minute, and only for a key that is accepted.
+  const touch = async () => {
+    if (row.stale) await tesserixQuery(`UPDATE crm_api_keys SET last_used_at = now() WHERE id = $1`, [row.id]);
+  };
 
   if (row.kind === "agent") {
     if (!row.agent || !isAgentId(row.agent)) return null;
+    await touch();
     return { kind: "agent", keyId: row.id, agent: row.agent, actor: `agent:${row.agent}` };
   }
 
   if (!row.owner_sub || !row.owner_email) return null;
   const capabilities = await (deps.ownerCapabilities ?? defaultOwnerCapabilities())(row.owner_sub);
   if (!capabilities || !hasCapability(capabilities, "crm")) return null;
+  await touch();
   return {
     kind: "personal",
     keyId: row.id,
     ownerSub: row.owner_sub,
     ownerEmail: row.owner_email,
-    capabilities,
+    // The CRM only, whatever else the owner holds: a key in a chat client
+    // must never carry hard-delete, credentials or another surface.
+    capabilities: capabilities.filter((c) => PERSONAL_KEY_CAPABILITIES.includes(c)),
     actor: `${row.owner_email} via Claude`,
   };
 }

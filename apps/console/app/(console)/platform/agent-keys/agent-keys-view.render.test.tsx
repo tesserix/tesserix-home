@@ -23,6 +23,7 @@ const KEYS = [
     createdBy: "ops@tesserix.app",
     createdAt: new Date("2026-12-14T00:00:00Z"),
     lastUsedAt: null,
+    expiresAt: null,
   },
 ];
 

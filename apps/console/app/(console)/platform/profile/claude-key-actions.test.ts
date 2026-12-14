@@ -59,6 +59,12 @@ describe("personal Claude keys", () => {
     expect(vi.mocked(issuePersonalKey).mock.calls.at(-1)?.[1]).toBe("Claude");
   });
 
+  it("refuse a label that is not text, without throwing", async () => {
+    signIn(["read", "crm"]);
+    expect((await issuePersonalKeyAction(42 as never)).ok).toBe(false);
+    expect(issuePersonalKey).not.toHaveBeenCalled();
+  });
+
   it("refuse a label over 60 characters", async () => {
     signIn(["read", "crm"]);
     expect((await issuePersonalKeyAction("x".repeat(61))).ok).toBe(false);

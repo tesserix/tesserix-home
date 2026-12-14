@@ -6,6 +6,10 @@
 --   personal — one person's Claude; issued by that person; acts with their live
 --              capabilities and is recorded as "<email> via Claude".
 --
+-- Personal keys expire after 90 days (a key must not outlive the person's
+-- sign-in indefinitely); agent keys have no expiry and are rotated on the
+-- Agent keys page.
+--
 -- Only sha256(key) is stored, plus a short prefix to tell keys apart on screen.
 -- A key is shown once, when it is created. Revoking sets revoked_at; rows are
 -- kept so the audit trail can still name the key that made a change.
@@ -22,6 +26,7 @@ CREATE TABLE IF NOT EXISTS crm_api_keys (
   created_by   text NOT NULL,
   created_at   timestamptz NOT NULL DEFAULT now(),
   last_used_at timestamptz,
+  expires_at   timestamptz,
   revoked_at   timestamptz,
   revoked_by   text,
   CONSTRAINT crm_api_keys_kind_shape CHECK (
