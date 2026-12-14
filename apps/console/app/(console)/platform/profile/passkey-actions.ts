@@ -27,7 +27,7 @@ export interface Passkey {
   readonly kind: "platform" | "cross-platform" | null;
 }
 
-export type PasskeyList = { state: "ok"; passkeys: Passkey[] } | { state: "no-token" | "unavailable" };
+export type PasskeyList = { state: "ok"; passkeys: Passkey[] } | { state: "no-token" } | { state: "unavailable" };
 type Credential = NonNullable<CompleteWebAuthnRegistrationRequest["Credential"]>;
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 
