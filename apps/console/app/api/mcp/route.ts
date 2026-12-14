@@ -44,7 +44,13 @@ function serverFor(principal: KeyPrincipal): McpServer {
 
 async function run(principal: KeyPrincipal, tool: ToolName, args: unknown) {
   if (WRITE_TOOLS.has(tool)) {
-    const allowed = await consumeWrite(principal.keyId);
+    const allowed = await consumeWrite(principal.keyId).catch((cause: unknown) => {
+      console.error("[crm-connector] could not count a write", {
+        cause: cause instanceof Error ? cause.message : String(cause),
+      });
+      return null;
+    });
+    if (!allowed) return { isError: true, content: text({ error: "The CRM could not complete that. Try again shortly." }) };
     if (!allowed.ok) {
       return {
         isError: true,

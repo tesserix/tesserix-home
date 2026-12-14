@@ -117,6 +117,14 @@ describe("POST /api/mcp", () => {
     expect(runTool).not.toHaveBeenCalled();
   });
 
+  it("hides the cause when counting a write fails", async () => {
+    consumeWrite.mockRejectedValue(new Error("connect ECONNREFUSED 10.0.3.7:5432"));
+    const { body } = await call(MUSE, "tools/call", { name: "add_lead", arguments: { name: "K", instagramHandle: "k" } });
+    expect(body.result?.isError).toBe(true);
+    expect(JSON.stringify(body)).not.toContain("10.0.3.7");
+    expect(runTool).not.toHaveBeenCalled();
+  });
+
   it("rejects invalid input without running the tool", async () => {
     const { body } = await call(MUSE, "tools/call", { name: "search_leads", arguments: { limit: 500 } });
     expect(runTool).not.toHaveBeenCalled();

@@ -23,6 +23,17 @@ export interface ReviewOrganisationInput {
   reason?: string;
   /** Who decided: an operator's email, or an agent id such as `agent:claude-audit`. */
   actor: string;
+  /** Refuse unless the lead is in this state when locked. Agents review only
+   *  `pending` leads, so they can never overrule a person's decision. */
+  onlyFrom?: ReviewState;
+}
+
+/** The lead was no longer in the state the caller may review from. */
+export class ReviewStateChangedError extends Error {
+  constructor(readonly current: ReviewState) {
+    super(`This lead is ${current}, not awaiting review; only a person can change it now.`);
+    this.name = "ReviewStateChangedError";
+  }
 }
 
 /** A rejection must say why, so the lead's history explains itself. */
@@ -48,6 +59,7 @@ export async function reviewOrganisation(
     if (!from) {
       throw new Error(`reviewOrganisation: organisation ${input.organisationId} not found`);
     }
+    if (input.onlyFrom && from !== input.onlyFrom) throw new ReviewStateChangedError(from);
     // Already decided this way (a stale tab, two reviewers at once): nothing
     // changes, so nothing is written and the original decider stays recorded.
     if (from === input.decision) return { from, to: input.decision };

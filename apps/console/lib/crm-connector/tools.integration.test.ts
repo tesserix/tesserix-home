@@ -258,3 +258,49 @@ describe("the audit trail", () => {
     expect(rows).toContainEqual({ actor: "agent:muse", action: "crm.connector.add_lead" });
   });
 });
+
+describe("review fixes", () => {
+  it("lets the audit review only leads still awaiting review", async () => {
+    const id = added(await tools.addLead(PERSON, { ...LEAD, country: "AU" }));
+    expect((await tools.reviewLead(AUDIT, { organisationId: id, decision: "rejected", reason: "x" })).ok).toBe(false);
+    const r = (await db.query<{ review_state: string }>(`SELECT review_state FROM crm_organisations WHERE id = $1`, [id])).rows[0];
+    expect(r.review_state).toBe("approved");
+
+    const held = added(await tools.addLead(MUSE, { ...LEAD, instagramHandle: "held.shop", name: "Held" }));
+    await tools.reviewLead(PERSON, { organisationId: held, decision: "rejected", reason: "not a seller" });
+    expect((await tools.reviewLead(AUDIT, { organisationId: held, decision: "approved" })).ok).toBe(false);
+  });
+
+  it("still lets a person overrule an earlier decision", async () => {
+    const id = added(await tools.addLead(MUSE, LEAD));
+    await tools.reviewLead(AUDIT, { organisationId: id, decision: "approved" });
+    expect((await tools.reviewLead(PERSON, { organisationId: id, decision: "rejected", reason: "dup" })).ok).toBe(true);
+  });
+
+  it("shows the audit the evidence it judges on", async () => {
+    const id = added(await tools.addLead(MUSE, LEAD));
+    const lead = await tools.getLead(AUDIT, { organisationId: id });
+    expect(lead.ok && lead.data).toMatchObject({
+      contacts: [expect.objectContaining({ bio: LEAD.bio, posts: 180, source: "muse" })],
+      evidence: expect.objectContaining({ latestPostAt: "2026-12-10", countryEvidence: LEAD.countryEvidence }),
+    });
+  });
+
+  it("records no lawful basis when the country is unknown", async () => {
+    const id = added(await tools.addLead(PERSON, { ...LEAD, country: undefined }));
+    const c = (await db.query<{ lawful_basis: string }>(`SELECT lawful_basis FROM crm_contacts WHERE organisation_id = $1`, [id])).rows[0];
+    expect(c.lawful_basis).toBe("not_assessed");
+  });
+
+  it("does not let an agent claim consent or contract", async () => {
+    const id = added(await tools.addLead(MUSE, LEAD));
+    expect((await tools.updateLead(AUDIT, { organisationId: id, lawfulBasis: "consent" })).ok).toBe(false);
+  });
+
+  it("refuses to log against a deal that belongs to another lead", async () => {
+    const a = added(await tools.addLead(PERSON, { ...LEAD, country: "AU" }));
+    const b = added(await tools.addLead(PERSON, { ...LEAD, instagramHandle: "b.shop", name: "B", country: "AU" }));
+    const dealOfB = (await db.query<{ id: string }>(`SELECT id FROM crm_opportunities WHERE organisation_id = $1`, [b])).rows[0].id;
+    expect((await tools.logLeadActivity(PERSON, { organisationId: a, kind: "note", body: "x", opportunityId: dealOfB })).ok).toBe(false);
+  });
+});

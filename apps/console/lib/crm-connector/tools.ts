@@ -9,7 +9,7 @@ import { listOrganisations } from "../db/crm-browse-repo";
 import { normalizeInstagramHandle } from "../db/crm-identity";
 import { findMatchingOrganisationId, isErased } from "../db/crm-import-repo";
 import { organisationDetail } from "../db/crm-organisation-repo";
-import { reviewOrganisation, ReviewReasonRequiredError } from "../db/crm-review";
+import { reviewOrganisation, ReviewReasonRequiredError, ReviewStateChangedError } from "../db/crm-review";
 import { primaryContactOrder } from "../db/crm-sql";
 import { isSuppressed } from "../db/crm-suppressions-repo";
 import { isSafeWebsiteUrl } from "../db/crm-url";
@@ -56,6 +56,8 @@ export function toolsFor(principal: KeyPrincipal): ToolName[] {
 }
 
 const LAWFUL_BASES = ["legitimate_interests", "dpdp_public_data_exempt", "consent", "contract", "not_assessed"] as const;
+/** Consent and contract need evidence an agent cannot hold. */
+const AGENT_LAWFUL_BASES: ReadonlySet<string> = new Set(["legitimate_interests", "dpdp_public_data_exempt", "not_assessed"]);
 
 export const TOOL_INPUTS = {
   search_leads: z.object({
@@ -162,6 +164,7 @@ function describeError(cause: unknown): string | null {
   if (cause instanceof SuppressedContactError) return "This lead is on the do-not-contact list.";
   if (cause instanceof DuplicateContactError) return cause.message;
   if (cause instanceof ReviewReasonRequiredError) return cause.message;
+  if (cause instanceof ReviewStateChangedError) return cause.message;
   return null;
 }
 
@@ -202,6 +205,20 @@ export async function getLead(_principal: KeyPrincipal, input: Input<"get_lead">
     const detail = await organisationDetail(input.organisationId);
     if (!detail) return refuse("No lead with that id.");
     const o = detail.organisation;
+    // What the audit judges on, which the console's detail read does not carry.
+    const profiles = await tesserixQuery<{ id: string; biography: string | null; posts_count: number | null; source: string | null }>(
+      `SELECT id, biography, posts_count, source FROM crm_contacts WHERE organisation_id = $1`,
+      [input.organisationId],
+    );
+    const profile = new Map(profiles.map((p) => [p.id, p]));
+    const evidence = (
+      await tesserixQuery<{ evidence: Record<string, unknown> | null }>(
+        `SELECT metadata -> 'evidence' AS evidence FROM crm_activities
+          WHERE organisation_id = $1 AND kind = 'note' AND metadata ? 'evidence'
+          ORDER BY occurred_at DESC LIMIT 1`,
+        [input.organisationId],
+      )
+    )[0]?.evidence ?? null;
     return {
       ok: true,
       data: {
@@ -219,8 +236,12 @@ export async function getLead(_principal: KeyPrincipal, input: Input<"get_lead">
           email: c.email,
           instagramHandle: c.instagramHandle,
           followers: c.followersCount,
+          posts: profile.get(c.id)?.posts_count ?? null,
+          bio: profile.get(c.id)?.biography ?? null,
+          source: profile.get(c.id)?.source ?? null,
           isPrimary: c.isPrimary,
         })),
+        evidence,
         deals: detail.opportunities
           .filter((d) => !d.voidedAt)
           .map((d) => ({ id: d.id, product: d.product, stage: d.stage, nextActionAt: d.nextActionAt, lastContactedAt: d.lastContactedAt })),
@@ -273,7 +294,14 @@ export async function addLead(principal: KeyPrincipal, input: Input<"add_lead">)
     if (await isSuppressed({ instagramHandle, email })) return refuse("This lead is on the do-not-contact list.");
 
     const country = input.country?.toUpperCase();
-    const lawfulBasis: LawfulBasis = country === "IN" ? "dpdp_public_data_exempt" : "legitimate_interests";
+    // Decided by market, and only when the profile shows one: India has no
+    // legitimate-interests basis (DPDP), so an unknown country stays
+    // not_assessed (research-only) until someone sets it.
+    const lawfulBasis: LawfulBasis = !country
+      ? "not_assessed"
+      : country === "IN"
+        ? "dpdp_public_data_exempt"
+        : "legitimate_interests";
     const bioLink = input.bioLink?.trim();
     const isMuse = principal.kind === "agent";
 
@@ -335,6 +363,9 @@ export async function updateLead(principal: KeyPrincipal, input: Input<"update_l
         return refuse("Muse can change only the leads it added.");
       }
     }
+    if (principal.kind === "agent" && input.lawfulBasis && !AGENT_LAWFUL_BASES.has(input.lawfulBasis)) {
+      return refuse("An agent can set only legitimate_interests, dpdp_public_data_exempt or not_assessed.");
+    }
     const websiteUrl = input.websiteUrl?.trim();
     if (websiteUrl && !isSafeWebsiteUrl(websiteUrl)) return refuse("The website must be an http(s) address.");
 
@@ -377,6 +408,13 @@ export async function logLeadActivity(principal: KeyPrincipal, input: Input<"log
   if (!allowed(principal, "log_activity")) return refuse(NOT_ALLOWED);
   return guarded(async () => {
     if (!(await reviewFacts(input.organisationId))) return refuse("No lead with that id.");
+    if (input.opportunityId) {
+      const owns = await tesserixQuery(`SELECT 1 FROM crm_opportunities WHERE id = $1 AND organisation_id = $2`, [
+        input.opportunityId,
+        input.organisationId,
+      ]);
+      if (owns.length === 0) return refuse("That deal does not belong to this lead.");
+    }
     await audited(principal, "log_activity", input.organisationId, () =>
       logActivity({
         organisationId: input.organisationId,
@@ -405,6 +443,7 @@ export async function reviewLead(principal: KeyPrincipal, input: Input<"review_l
           decision: input.decision,
           reason: input.reason,
           actor: principal.actor,
+          onlyFrom: principal.kind === "agent" ? "pending" : undefined,
         }),
       (r) => ({ approved: r.to === "approved" ? 1 : 0, rejected: r.to === "rejected" ? 1 : 0 }),
     );
