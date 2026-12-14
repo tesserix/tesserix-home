@@ -101,6 +101,9 @@ export default $config({
           // FactorConfiguration and re-sending resets it to SINGLE_FACTOR (PasskeyConfigRun sets it).
           // Changing either value re-runs PasskeyConfigRun after the pool update.
           args.webAuthnConfiguration = { relyingPartyId: passkeyRelyingParty, userVerification: PASSKEY_USER_VERIFICATION };
+          // Passkey sign-in. Cognito accepts WEB_AUTHN here only once PasskeyConfigRun has made a
+          // verified passkey count as MFA (it refuses while MFA is ON and passkeys are single-factor).
+          args.signInPolicy = { allowedFirstAuthFactors: ["PASSWORD", "WEB_AUTHN"] };
         },
       },
     });
