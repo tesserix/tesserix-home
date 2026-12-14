@@ -515,3 +515,11 @@ export function parseImportCsv(text: string): ParsedImport {
 
   return { rows, malformed };
 }
+
+/** An organisation's review state (migration 0060). Only `approved` reaches the team's lists. */
+export const REVIEW_STATES = ["pending", "approved", "rejected"] as const;
+export type ReviewState = (typeof REVIEW_STATES)[number];
+
+export function isReviewState(value: string): value is ReviewState {
+  return (REVIEW_STATES as readonly string[]).includes(value);
+}
