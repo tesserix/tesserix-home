@@ -20,6 +20,7 @@ describe("pre-token", () => {
     expect(out.capabilities.filter((c) => machine.includes(c))).toEqual([]);
     expect(out.capabilities).toEqual(CAPABILITIES.filter((c) => !machine.includes(c)));
     expect(out.capabilities).toContain("read");
+    expect(out.capabilities).toContain("crm-import");
     expect(out.capabilities).not.toContain("product-support");
   });
   it("no groups gets nothing", async () => {
@@ -34,6 +35,7 @@ describe("pre-token", () => {
   it("crm-editor gets read and crm only", async () => {
     const e = await handler(event(["crm-editor"]));
     expect(claims(e)).toEqual({ capabilities: ["read", "crm"], super_admin: false });
+    expect((claims(e) as unknown as { capabilities: string[] }).capabilities).not.toContain("crm-import");
     expect(e.response.claimsAndScopeOverrideDetails?.idTokenGeneration?.claimsToAddOrOverride).toEqual({ super_admin: false });
   });
   it("super-admin plus crm-editor gets every operator capability", async () => {
