@@ -45,7 +45,7 @@ import { expect, test, type Page } from "@playwright/test";
  *   it rendered the right thing. Real data still needs a seeded database or
  *   a stub upstream — see the header of console.spec.ts.
  * - The three other action modules (`crm/[organisation]`, `crm/suppressions`,
- *   `crm/import`). Reaching their actions needs a record to act on, i.e.
+ *   `crm-import`). Reaching their actions needs a record to act on, i.e.
  *   real data. `lib/server-action-type-export.guard.test.ts` (from #239) is
  *   what covers those: it reads the source of every `"use server"` module,
  *   so it is the broader guard of the two. This file's value is that it
@@ -69,7 +69,7 @@ const ROUTES: ReadonlyArray<{ name: string; path: string }> = [
   { name: "organisations browse", path: "/platform/crm/organisations" },
   { name: "new organisation", path: "/platform/crm/organisations/new" },
   { name: "CRM suppressions", path: "/platform/crm/suppressions" },
-  { name: "CRM import", path: "/platform/crm/import" },
+  { name: "CRM import", path: "/platform/crm-import" },
   { name: "audit log", path: "/platform/audit-log" },
   { name: "tickets queue", path: "/platform/tickets" },
   // The two detail routes — the coverage gap #243 was filed for.

@@ -106,6 +106,26 @@ import { visibleNav } from "./route-access";
 import { platformNav } from "./nav";
 import { isNavGroup, type NavEntry } from "./nav";
 
+describe("the CRM import door", () => {
+  // CRM editors hold `crm` but not `crm-import`: they work leads one at a
+  // time and keep the do-not-contact list, but cannot bulk-load.
+  it("is gated on crm-import, while do-not-contact stays on crm", () => {
+    expect(capabilityForPath(consolePath("platform.crmImport"))).toBe("crm-import");
+    expect(capabilityForPath(consolePath("platform.crmSuppressions"))).toBe("crm");
+    expect(capabilityForPath(consolePath("platform.crm"))).toBe("crm");
+  });
+
+  it("is hidden from a CRM editor's rail, which keeps every other Sales entry", () => {
+    const names = visibleNav(platformNav, ["read", "crm"], true).flatMap((e) =>
+      isNavGroup(e) ? e.items.map((i) => i.name) : [e.name],
+    );
+    expect(names).not.toContain("Import leads");
+    expect(names).toEqual(
+      expect.arrayContaining(["Follow-ups", "Organisations", "Templates", "Do-not-contact"]),
+    );
+  });
+});
+
 describe("visibleNav", () => {
   // Real route ids, so the capabilities under test are the ones the console
   // actually declares — `platform.dashboard` is `platform`, `platform.crm` is

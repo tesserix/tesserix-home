@@ -12,6 +12,11 @@ const wonWithoutConversion = vi.fn();
 const funnelSummary = vi.fn();
 const fetchConversionSignal = vi.fn();
 
+// The page reads the session only to decide whether to offer "Import leads".
+vi.mock("@tesserix/platform-auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tesserix/platform-auth")>()),
+  getCurrentSession: async () => null,
+}));
 vi.mock("@/lib/db/crm-repo", () => ({
   wonWithoutConversion: (...args: unknown[]) => wonWithoutConversion(...args),
   closedOpportunities: (...args: unknown[]) => closedOpportunities(...args),

@@ -48,7 +48,7 @@ const ENTRY_CAPABILITY: Capability = "read";
 /**
  * The surface a path belongs to, or `undefined` when no surface claims it.
  *
- * Most specific wins: `/platform/crm/import` belongs to the import surface,
+ * Most specific wins: `/platform/crm/suppressions` belongs to the do-not-contact surface,
  * not to the CRM it nests under.
  */
 export function routeForPath(currentPath: string): RouteId | undefined {

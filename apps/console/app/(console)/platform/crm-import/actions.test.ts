@@ -245,7 +245,7 @@ describe("previewImportAction", () => {
 
 describe("commitImportAction", () => {
   it("commits, audits crm.import under the actor's sub, and revalidates", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     vi.mocked(commitImport).mockResolvedValue(COMMIT_RESULT);
 
     const result = await commitImportAction([{ email: "ava@example.com" }], "legitimate_interests", "leads.csv");
@@ -263,7 +263,16 @@ describe("commitImportAction", () => {
     expect(audit.actor).toBe("sub-1");
     expect(audit.action).toBe("crm.import");
     expect(audit.summary).toEqual({ created: 1, matched: 0, skipped: 0, erased: 0, malformed: 0 });
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm/import");
+    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm-import");
+  });
+
+  it("refuses a CRM editor (crm without crm-import), and never calls commitImport", async () => {
+    signIn(["read", "crm"]);
+
+    const result = await commitImportAction([{ email: "ava@example.com" }], "legitimate_interests");
+
+    expect(result.ok).toBe(false);
+    expect(commitImport).not.toHaveBeenCalled();
   });
 
   it("refuses without console entry, and never calls commitImport", async () => {
@@ -279,7 +288,7 @@ describe("commitImportAction", () => {
   });
 
   it("discards the result when the audit write fails, and does not report success", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     vi.mocked(commitImport).mockResolvedValue(COMMIT_RESULT);
     vi.mocked(tesserixQuery).mockRejectedValue(new Error("connection terminated"));
 
@@ -308,7 +317,7 @@ describe("commitImportAction", () => {
   // network-reachable action, same as any CSV cell — bounded before it
   // becomes the audit target or crm_imports.filename.
   it("trims and truncates the filename before it reaches commitImport or the audit target", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     vi.mocked(commitImport).mockResolvedValue(COMMIT_RESULT);
     const long = "  " + "a".repeat(400) + ".csv  ";
 
@@ -329,7 +338,7 @@ describe("commitImportAction", () => {
   // forwarded through so crm_imports.row_count reflects the whole file, not
   // just the parsed survivors.
   it("forwards an explicit totalRows to commitImport, not just rows.length", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     vi.mocked(commitImport).mockResolvedValue(COMMIT_RESULT);
 
     await commitImportAction([{ email: "ava@example.com" }], "legitimate_interests", "leads.csv", 5);
@@ -353,7 +362,7 @@ describe("commitImportAction", () => {
   // `row_count: 10000, skipped_count: 9999` and audit `malformed: 9999` for
   // a genuinely one-row import.
   it("rejects an absurd totalRows instead of forwarding it to an integer column, and writes nothing", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     vi.mocked(commitImport).mockResolvedValue(COMMIT_RESULT);
 
     const result = await commitImportAction([{ email: "ava@example.com" }], "legitimate_interests", "leads.csv", 1e10);
@@ -377,7 +386,7 @@ describe("commitImportAction", () => {
   });
 
   it("rejects a negative or fractional totalRows, and writes nothing", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     vi.mocked(commitImport).mockResolvedValue(COMMIT_RESULT);
 
     const result = await commitImportAction([{ email: "ava@example.com" }], "legitimate_interests", "leads.csv", -3.7);
@@ -387,7 +396,7 @@ describe("commitImportAction", () => {
   });
 
   it("rejects a totalRows smaller than the committed row count", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     vi.mocked(commitImport).mockResolvedValue(COMMIT_RESULT);
 
     const result = await commitImportAction(
@@ -406,7 +415,7 @@ describe("commitImportAction", () => {
   // import-view.tsx) — it must fold in the same parseMalformed-derived
   // count as the other two, not report `outcome.malformed` bare.
   it("folds the parse-time malformed count (encoded in totalRows) into the audited malformed count", async () => {
-    signIn(["crm"]);
+    signIn(["read", "crm", "crm-import"]);
     vi.mocked(commitImport).mockResolvedValue(COMMIT_RESULT);
 
     // 1 row committed, totalRows 4: 3 rows were dropped client-side before

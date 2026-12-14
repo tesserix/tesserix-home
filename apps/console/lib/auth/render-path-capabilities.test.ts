@@ -70,7 +70,7 @@ describe("the verb gate is live everywhere it decides a mutation", () => {
   /** Every server action and route handler that gates a write. Logout is
    *  the deliberate exception, asserted separately below. */
   const GATED_FILES = [
-    "app/(console)/platform/crm/import/actions.ts",
+    "app/(console)/platform/crm-import/actions.ts",
     "app/(console)/platform/tickets/[id]/actions.ts",
     "app/(console)/mark8ly/billing/catalog/actions.ts",
     "app/api/internal/parity-check/route.ts",

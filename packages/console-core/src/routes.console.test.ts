@@ -248,7 +248,7 @@ describe("isMostSpecificActiveRoute picks one rail entry, not two", () => {
       ["/platform/crm/organisations", "platform.crmOrganisations"],
       ["/platform/crm/suppressions", "platform.crmSuppressions"],
       ["/platform/crm/templates", "platform.crmTemplates"],
-      ["/platform/crm/import", "platform.crmImport"],
+      ["/platform/crm-import", "platform.crmImport"],
     ] as const) {
       expect(
         isMostSpecificActiveRoute(path, "platform.crm", railRoutes, "console"),

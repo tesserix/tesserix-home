@@ -220,7 +220,7 @@ export async function commitImportAction(
     // contact rows record what was written, the audit log records who chose
     // it and when.
     `${bounded ?? "import"} (${lawfulBasis})`,
-    { capability: "crm" },
+    { capability: "crm-import" },
     (actor) => commitImport(rows, actor.email, lawfulBasis, bounded, totalRows),
     (outcome: ImportResult) => {
       // Minor (review round 2): routed through the SAME `committedDisplayCounts`
@@ -245,6 +245,6 @@ export async function commitImportAction(
     },
     mapUnrecordedCommit);
   if (!result.ok) return result;
-  revalidatePath("/platform/crm/import");
+  revalidatePath("/platform/crm-import");
   return { ok: true, result: result.value };
 }
