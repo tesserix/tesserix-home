@@ -337,6 +337,36 @@ export const MACHINE_CAPABILITIES = [
   "site-intake",
 ] as const satisfies readonly Capability[];
 
+/** The Cognito group every console capability belongs to. */
+export const SUPER_ADMIN_GROUP = "super-admin";
+
+/**
+ * Cognito staff group -> capabilities. The one mapping both the pre-token
+ * trigger (what a session carries) and personal CRM keys (what a key's owner
+ * holds right now) read, so the two can never disagree. #691 moves it to the
+ * database.
+ */
+const GROUP_CAPABILITIES: Readonly<Record<string, readonly Capability[]>> = {
+  // Operators get everything except the machine-only capabilities:
+  // platform-api treats a holder of `product-support` as a product machine.
+  [SUPER_ADMIN_GROUP]: CAPABILITIES.filter(
+    (c) => !(MACHINE_CAPABILITIES as readonly string[]).includes(c),
+  ),
+  // The social media team: the CRM only, no CSV import, delete or bulk send.
+  "crm-editor": ["read", "crm"],
+};
+
+/** The union of what the given groups grant, in vocabulary order. Unknown groups grant nothing. */
+export function capabilitiesForGroups(groups: readonly string[]): Capability[] {
+  const granted = new Set<Capability>();
+  for (const group of groups) {
+    if (Object.prototype.hasOwnProperty.call(GROUP_CAPABILITIES, group)) {
+      for (const c of GROUP_CAPABILITIES[group]) granted.add(c);
+    }
+  }
+  return CAPABILITIES.filter((c) => granted.has(c));
+}
+
 function isCapability(value: string): value is Capability {
   return (CAPABILITIES as readonly string[]).includes(value);
 }

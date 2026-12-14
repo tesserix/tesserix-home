@@ -443,6 +443,13 @@ export const ROUTES = {
     mobile: "/platform/audit-log",
     capability: "platform",
   },
+  // Keys Muse and the morning audit use to reach the CRM connector. Issuing one
+  // hands an agent write access to the CRM, so it is credential management:
+  // `rotate-credentials`, which only super-admin holds.
+  "platform.agentKeys": {
+    mobile: "/platform/agent-keys",
+    capability: "rotate-credentials",
+  },
   // §8.2's two reads — recurring plans and expiring trials — from
   // platform-api's billing module (#358).
   //

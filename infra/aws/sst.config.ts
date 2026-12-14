@@ -304,11 +304,17 @@ export default $config({
         IDENTITY_PROVIDER: "cognito",
         COGNITO_ISSUER: issuer,
         COGNITO_DOMAIN: managedLoginDomain,
+        // Personal CRM keys read their owner's groups live (lib/crm-keys/owner.ts).
+        COGNITO_USER_POOL_ID: pool.id,
         PLATFORM_API_SIGV4: "true",
         ...dbEnv,
         ...asLambdaSsm(consoleSecrets),
       },
-      permissions: ssmRead(consoleSecrets),
+      permissions: [
+        ...ssmRead(consoleSecrets),
+        // A personal CRM key acts with its owner's live groups: read-only, this pool only.
+        { actions: ["cognito-idp:AdminGetUser", "cognito-idp:AdminListGroupsForUser"], resources: [pool.arn] },
+      ],
       // The platform account's shared edge ACL (aws-foundation, us-east-1). SST's Cdn takes it
       // as webAclArn (CloudFront's webAclId).
       transform: {

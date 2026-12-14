@@ -126,6 +126,21 @@ describe("the CRM import door", () => {
   });
 });
 
+describe("the agent keys page", () => {
+  // Issuing a key that writes to the CRM as an agent is credential management:
+  // super-admin only, never the social media team.
+  it("is gated on rotate-credentials", () => {
+    expect(capabilityForPath(consolePath("platform.agentKeys"))).toBe("rotate-credentials");
+  });
+
+  it("is absent from a CRM editor's rail and present for super-admin", () => {
+    const names = (caps: string[]) =>
+      visibleNav(platformNav, caps, true).flatMap((e) => (isNavGroup(e) ? e.items.map((i) => i.name) : [e.name]));
+    expect(names(["read", "crm"])).not.toContain("Agent keys");
+    expect(names(["read", "platform", "rotate-credentials"])).toContain("Agent keys");
+  });
+});
+
 describe("visibleNav", () => {
   // Real route ids, so the capabilities under test are the ones the console
   // actually declares — `platform.dashboard` is `platform`, `platform.crm` is

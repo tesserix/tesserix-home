@@ -211,6 +211,7 @@ export const platformNav: readonly NavEntry[] = [
     icon: "shield",
     items: [
       { name: "Audit log", route: "platform.auditLog", icon: "scroll-text" },
+      { name: "Agent keys", route: "platform.agentKeys", icon: "key-round" },
     ],
   },
 ];

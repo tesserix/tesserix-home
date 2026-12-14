@@ -10,6 +10,8 @@ import { ConsolePageHeader } from "@/components/kit/page-header";
 import { CapabilityGroup } from "./capability-groups";
 import { resolveLiveCapabilities } from "@/lib/auth/platform-token";
 import { requiresCapability } from "@/lib/internal-access";
+import { listKeys } from "@/lib/crm-keys/keys";
+import { ClaudeKeys } from "./claude-keys";
 
 /**
  * The operator's own record.
@@ -64,6 +66,12 @@ export default async function ProfilePage() {
   const held = authoritative ? live.capabilities : snapshot;
 
   const enforcing = requiresCapability();
+
+  // Personal Claude keys: for CRM holders only. Best-effort — a failed read
+  // hides the section rather than the page.
+  const canCrm = (held as readonly string[]).includes("crm");
+  const claudeKeys =
+    canCrm && session?.sub ? await listKeys({ ownerSub: session.sub }).catch(() => null) : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -134,6 +142,8 @@ export default async function ProfilePage() {
           </p>
         </section>
       )}
+
+      {claudeKeys ? <ClaudeKeys keys={claudeKeys} /> : null}
     </div>
   );
 }
