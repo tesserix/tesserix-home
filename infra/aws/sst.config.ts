@@ -62,10 +62,15 @@ export default $config({
         })
       : undefined;
 
+    // Passkeys belong to the console's own domain (they never work on the raw CloudFront URL).
+    const passkeyRelyingParty = new URL(origin).hostname;
+    const { PASSKEY_USER_VERIFICATION } = await import("./functions/passkey-config");
+
     // ─── Staff user pool: invite-only, MFA on ───────────────────────────
     // Renaming "StaffPool" or changing `usernames` replaces the pool and loses every user.
     const pool = new sst.aws.CognitoUserPool("StaffPool", {
       usernames: ["email"],
+      // MFA ON; passkeys count as MFA via PasskeyConfigRun below (Pulumi can't set FactorConfiguration).
       mfa: "on",
       softwareToken: true, // TOTP; SMS stays off (no `sms` config)
       triggers: {
@@ -92,9 +97,39 @@ export default $config({
           };
           args.accountRecoverySetting = { recoveryMechanisms: [{ name: "verified_email", priority: 1 }] };
           args.deletionProtection = prod ? "ACTIVE" : "INACTIVE";
+          // Exactly what Cognito reports back, so Pulumi never re-sends it: the provider has no
+          // FactorConfiguration and re-sending resets it to SINGLE_FACTOR (PasskeyConfigRun sets it).
+          // Changing either value re-runs PasskeyConfigRun after the pool update.
+          args.webAuthnConfiguration = { relyingPartyId: passkeyRelyingParty, userVerification: PASSKEY_USER_VERIFICATION };
         },
       },
     });
+
+    // Passkeys: a verified passkey counts as MFA. Runs after the pool's own update, and again
+    // whenever its MFA inputs or this function change (a provider MFA update resets the factor).
+    const passkeyConfig = new sst.aws.Function("PasskeyConfig", {
+      handler: "functions/passkey-config.handler",
+      architecture: "arm64",
+      permissions: [{ actions: ["cognito-idp:SetUserPoolMfaConfig"], resources: [pool.arn] }],
+    });
+    new aws.lambda.Invocation(
+      "PasskeyConfigRun",
+      {
+        functionName: passkeyConfig.name,
+        input: $jsonStringify({ userPoolId: pool.id, relyingPartyId: passkeyRelyingParty }),
+        triggers: {
+          poolId: pool.id,
+          mfa: pool.nodes.userPool.mfaConfiguration.apply((m) => m ?? ""),
+          relyingPartyId: passkeyRelyingParty,
+          userVerification: PASSKEY_USER_VERIFICATION,
+          code: (await import("node:crypto"))
+            .createHash("sha256")
+            .update((await import("node:fs")).readFileSync(`${$cli.paths.root}/functions/passkey-config.ts`))
+            .digest("hex"),
+        },
+      },
+      { dependsOn: [passkeyConfig] },
+    );
 
     new aws.cognito.UserGroup("SuperAdmin", {
       userPoolId: pool.id,
@@ -420,10 +455,10 @@ export default $config({
           if (google) opts.dependsOn = [...(Array.isArray(opts.dependsOn) ? opts.dependsOn : []), google];
           args.name = "Console"; // the deployed client's name, kept across the rename below
           args.generateSecret = true;
-          // The console's own sign-in (InitiateAuth USER_PASSWORD_AUTH with
-          // SECRET_HASH, server-side only) plus refresh; the managed-login code
-          // flow is unaffected by this list and stays for federated sign-in.
-          args.explicitAuthFlows = ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"];
+          // The console's own sign-in (InitiateAuth with SECRET_HASH, server-side
+          // only): USER_PASSWORD_AUTH, USER_AUTH for passkeys, plus refresh; the
+          // managed-login code flow is unaffected by this list and stays for federated sign-in.
+          args.explicitAuthFlows = ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_USER_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"];
           args.allowedOauthFlows = ["code"];
           args.allowedOauthFlowsUserPoolClient = true;
           args.allowedOauthScopes = ["openid", "email", "profile"];

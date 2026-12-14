@@ -44,6 +44,8 @@ export const ACTION_VERBS: Readonly<Record<string, string>> = {
   "crm.conversion.link": "linked a conversion to",
   "crm.key.issue": "created",
   "crm.key.revoke": "revoked",
+  "auth.passkey.add": "added a passkey",
+  "auth.passkey.remove": "removed a passkey",
   "crm.connector.search_leads": "searched leads",
   "crm.connector.add_lead": "added a lead:",
   "crm.connector.update_lead": "updated a lead via the connector:",
@@ -92,7 +94,8 @@ function targetFor(
   raw: string | undefined,
   keys: ReadonlyMap<string, string>,
 ): DescribedEntry["target"] {
-  if (!raw) return undefined;
+  // A passkey's credential id means nothing to a reader; the verb says it all.
+  if (!raw || action.startsWith("auth.passkey.")) return undefined;
   // An organisation's target before it has an id is its name.
   if (action.startsWith("crm.organisation.") && !UUID.test(raw)) return { text: raw };
   if (action.startsWith("crm.key.")) return { text: keys.get(raw) ?? `a key (${raw.slice(0, 8)})` };

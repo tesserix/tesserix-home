@@ -12,6 +12,8 @@ import { resolveLiveCapabilities } from "@/lib/auth/platform-token";
 import { requiresCapability } from "@/lib/internal-access";
 import { listKeys } from "@/lib/crm-keys/keys";
 import { ClaudeKeys } from "./claude-keys";
+import { listPasskeys } from "./passkey-actions";
+import { Passkeys } from "./passkeys";
 
 /**
  * The operator's own record.
@@ -46,9 +48,9 @@ import { ClaudeKeys } from "./claude-keys";
  *
  * # What goes here next
  *
- * Per-operator settings: TOTP enrolment (#440 part 3) belongs here rather than
- * on the login page, since enrolling a factor is something you do to your own
- * account while already signed in. Note that shipping it has a precondition —
+ * Per-operator settings live here, since they are things you do to your own
+ * account while already signed in: passkeys (on Cognito) are the first. TOTP
+ * enrolment (#440 part 3) would belong here too. Note that shipping it has a precondition —
  * #457, the enrolment-makes-lockout-cheap problem — which is recorded there.
  */
 export const dynamic = "force-dynamic";
@@ -72,6 +74,9 @@ export default async function ProfilePage() {
   const canCrm = (held as readonly string[]).includes("crm");
   const claudeKeys =
     canCrm && session?.sub ? await listKeys({ ownerSub: session.sub }).catch(() => null) : null;
+
+  // Passkeys are Cognito's; listed with the person's own token.
+  const passkeys = session && process.env.IDENTITY_PROVIDER === "cognito" ? await listPasskeys() : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -143,6 +148,7 @@ export default async function ProfilePage() {
         </section>
       )}
 
+      {passkeys ? <Passkeys list={passkeys} /> : null}
       {claudeKeys ? <ClaudeKeys keys={claudeKeys} /> : null}
     </div>
   );

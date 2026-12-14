@@ -434,3 +434,110 @@ describe("forgot password", () => {
     });
   });
 });
+
+describe("passkey sign-in", () => {
+  const OPTIONS = JSON.stringify({ challenge: "c2lnbi1pbg", rpId: "console.tesserix.app", allowCredentials: [{ type: "public-key", id: "Y3JlZA" }] });
+  const CREDENTIAL = JSON.stringify({ id: "Y3JlZA", rawId: "Y3JlZA", type: "public-key", response: { signature: "c2ln" } });
+  const passkeyChallenge = () => ({
+    ChallengeName: "WEB_AUTHN",
+    Session: "passkey-session",
+    ChallengeParameters: { CREDENTIAL_REQUEST_OPTIONS: OPTIONS },
+  });
+
+  it("asks Cognito for a passkey challenge and hands the options to the browser", async () => {
+    cognito.InitiateAuth = passkeyChallenge;
+    const out = await signin.startPasskeySignIn({ email: " ops@tesserix.app ", returnTo: "/platform/crm" });
+    expect(out).toEqual({ outcome: "passkey", options: OPTIONS });
+    expect(call("InitiateAuth")[0].input).toEqual({
+      AuthFlow: "USER_AUTH",
+      ClientId: CLIENT_ID,
+      AuthParameters: { USERNAME: "ops@tesserix.app", PREFERRED_CHALLENGE: "WEB_AUTHN", SECRET_HASH: hash("ops@tesserix.app") },
+    });
+    expect(jar.get(FLOW)?.options).toMatchObject({ httpOnly: true, sameSite: "strict", path: "/login" });
+  });
+
+  it("mints a session from the passkey answer alone, with no code step", async () => {
+    cognito.InitiateAuth = passkeyChallenge;
+    await signin.startPasskeySignIn({ email: "ops@tesserix.app", returnTo: "/platform/crm" });
+    const out = await signin.completePasskeySignIn({ credential: CREDENTIAL });
+    expect(out).toEqual({ outcome: "complete", redirectTo: "/platform/crm" });
+    expect(call("RespondToAuthChallenge")[0].input).toEqual({
+      ClientId: CLIENT_ID,
+      ChallengeName: "WEB_AUTHN",
+      Session: "passkey-session",
+      ChallengeResponses: { USERNAME: "ops@tesserix.app", CREDENTIAL, SECRET_HASH: hash("ops@tesserix.app") },
+    });
+    expect(state.claims).not.toBeNull();
+    expect(jar.has(FLOW)).toBe(false);
+  });
+
+  it("falls back to the authenticator code if Cognito still asks for one", async () => {
+    cognito.InitiateAuth = passkeyChallenge;
+    cognito.RespondToAuthChallenge = () => ({ ChallengeName: "SOFTWARE_TOKEN_MFA", Session: "totp-session" });
+    await signin.startPasskeySignIn({ email: "ops@tesserix.app", returnTo: "/" });
+    await expect(signin.completePasskeySignIn({ credential: CREDENTIAL })).resolves.toEqual({ outcome: "totp" });
+    expect(state.claims).toBeNull();
+  });
+
+  const NO_PASSKEY = { outcome: "failed", message: "No passkey sign-in for that address. Use your password and code." };
+
+  it("passes Cognito's other answers on as one neutral message, with no flow left behind", async () => {
+    const answers: Array<() => unknown> = [
+      () => ({ ChallengeName: "SELECT_CHALLENGE", Session: "s", AvailableChallenges: ["PASSWORD", "PASSWORD_SRP"] }),
+      () => ({ ChallengeName: "PASSWORD", Session: "s" }),
+      () => {
+        throw named("PasswordResetRequiredException");
+      },
+      () => {
+        throw named("UserNotFoundException");
+      },
+    ];
+    for (const answer of answers) {
+      cognito.InitiateAuth = answer;
+      await expect(signin.startPasskeySignIn({ email: "x@tesserix.app", returnTo: "/" })).resolves.toEqual(NO_PASSKEY);
+      expect(jar.has(FLOW)).toBe(false);
+    }
+  });
+
+  it("clears an earlier flow when the next start has no passkey", async () => {
+    cognito.InitiateAuth = passkeyChallenge;
+    await signin.startPasskeySignIn({ email: "ops@tesserix.app", returnTo: "/" });
+    cognito.InitiateAuth = () => ({ ChallengeName: "SELECT_CHALLENGE", Session: "s" });
+    await signin.startPasskeySignIn({ email: "x@tesserix.app", returnTo: "/" });
+    await expect(signin.completePasskeySignIn({ credential: CREDENTIAL })).resolves.toMatchObject({ outcome: "restart" });
+  });
+
+  it("is unavailable, not misleading, when Cognito fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    cognito.InitiateAuth = () => {
+      throw named("InternalErrorException");
+    };
+    await expect(signin.startPasskeySignIn({ email: "x@tesserix.app", returnTo: "/" })).resolves.toMatchObject({
+      outcome: "unavailable",
+    });
+  });
+
+  it("refuses a malformed or oversized credential without calling Cognito", async () => {
+    cognito.InitiateAuth = passkeyChallenge;
+    await signin.startPasskeySignIn({ email: "ops@tesserix.app", returnTo: "/" });
+    for (const credential of ["not json", "[]", JSON.stringify({ id: "x", pad: "a".repeat(40_000) })]) {
+      await expect(signin.completePasskeySignIn({ credential })).resolves.toMatchObject({ outcome: "failed" });
+    }
+    expect(call("RespondToAuthChallenge")).toHaveLength(0);
+  });
+
+  it("restarts when Cognito rejects the passkey or the flow expired", async () => {
+    cognito.InitiateAuth = passkeyChallenge;
+    cognito.RespondToAuthChallenge = () => {
+      throw named("NotAuthorizedException");
+    };
+    await signin.startPasskeySignIn({ email: "ops@tesserix.app", returnTo: "/" });
+    await expect(signin.completePasskeySignIn({ credential: CREDENTIAL })).resolves.toMatchObject({ outcome: "restart" });
+    await expect(signin.completePasskeySignIn({ credential: CREDENTIAL })).resolves.toMatchObject({ outcome: "restart" });
+  });
+
+  it("does not accept a password flow's cookie as a passkey flow", async () => {
+    await signin.signInWithPassword({ email: "ops@tesserix.app", password: "pw", returnTo: "/" });
+    await expect(signin.completePasskeySignIn({ credential: CREDENTIAL })).resolves.toMatchObject({ outcome: "restart" });
+  });
+});

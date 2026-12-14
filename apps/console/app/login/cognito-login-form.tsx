@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   AuthCredentialForm,
   AuthOtpStep,
+  AuthPasskeyPrompt,
   AuthPanel,
   AuthPasswordResetRequest,
   AuthSetPasswordForm,
@@ -11,14 +12,19 @@ import {
 } from "@tesserix/web";
 
 import {
+  completePasskeySignIn,
   confirmPasswordReset,
   requestPasswordReset,
   signInWithPassword,
+  startPasskeySignIn,
   submitMfaSetupCode,
   submitNewPassword,
   submitTotpCode,
   type CognitoSignInOutcome,
 } from "@/lib/auth/cognito-signin";
+import { getAssertion, isCancel, passkeysSupported } from "@/lib/auth/webauthn-browser";
+
+const PASSKEY_CANCELLED = "Passkey sign-in was cancelled. Try again, or use your password.";
 
 /**
  * The console's own sign-in under Cognito. Same @tesserix/web components and
@@ -41,41 +47,69 @@ export function CognitoLoginForm({ returnTo }: { readonly returnTo: string }) {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // After mount: the server cannot know, and a first render that differs would not hydrate.
+  const [passkeys, setPasskeys] = useState(false);
+  useEffect(() => setPasskeys(passkeysSupported()), []);
 
   function run(action: () => Promise<CognitoSignInOutcome>) {
     setError(null);
+    startTransition(async () => show(await action()));
+  }
+
+  function signInWithPasskey() {
+    const email = values.loginName.trim();
+    if (!email) {
+      setError("Enter your email first.");
+      return;
+    }
+    setError(null);
     startTransition(async () => {
-      const result = await action();
-      setCode("");
-      setPassword("");
-      setConfirm("");
-      switch (result.outcome) {
-        case "complete":
-          window.location.assign(result.redirectTo);
-          return;
-        case "totp":
-        case "new-password":
-          setStep({ name: result.outcome });
-          return;
-        case "mfa-setup":
-          setStep({ ...result, name: "mfa-setup" });
-          return;
-        case "reset-code":
-          setStep({ name: "reset-code" });
-          setError(result.message);
-          return;
-        case "credentials":
-        case "restart":
-          setStep({ name: "credentials" });
-          setError(result.message);
-          return;
-        default:
-          // Stay on the step: a wrong code wants the next code, not a restart.
-          // A refused reset goes back to the code, the half most likely wrong.
-          setStep((current) => (current.name === "reset-password" ? { name: "reset-code" } : current));
-          setError(result.message);
+      const started = await startPasskeySignIn({ email, returnTo });
+      if (started.outcome !== "passkey") return show(started);
+      let credential: string;
+      try {
+        credential = await getAssertion(started.options);
+      } catch (cause) {
+        setError(isCancel(cause) ? PASSKEY_CANCELLED : "This device couldn't use a passkey. Use your password.");
+        return;
       }
+      show(await completePasskeySignIn({ credential }));
     });
+  }
+
+  function show(result: CognitoSignInOutcome) {
+    setCode("");
+    setPassword("");
+    setConfirm("");
+    switch (result.outcome) {
+      case "complete":
+        window.location.assign(result.redirectTo);
+        return;
+      case "totp":
+      case "new-password":
+        setStep({ name: result.outcome });
+        return;
+      case "passkey":
+        // Only startPasskeySignIn answers this, and signInWithPasskey consumes it.
+        return;
+      case "mfa-setup":
+        setStep({ ...result, name: "mfa-setup" });
+        return;
+      case "reset-code":
+        setStep({ name: "reset-code" });
+        setError(result.message);
+        return;
+      case "credentials":
+      case "restart":
+        setStep({ name: "credentials" });
+        setError(result.message);
+        return;
+      default:
+        // Stay on the step: a wrong code wants the next code, not a restart.
+        // A refused reset goes back to the code, the half most likely wrong.
+        setStep((current) => (current.name === "reset-password" ? { name: "reset-code" } : current));
+        setError(result.message);
+    }
   }
 
   return (
@@ -97,6 +131,15 @@ export function CognitoLoginForm({ returnTo }: { readonly returnTo: string }) {
             setError(null);
             setStep({ name: "reset-request" });
           }}
+        />
+      ) : null}
+
+      {step.name === "credentials" && passkeys ? (
+        <AuthPasskeyPrompt
+          onUsePasskey={signInWithPasskey}
+          loading={pending}
+          description="Enter your email above, then use Touch ID, Face ID or your device PIN."
+          actionLabel="Sign in with a passkey"
         />
       ) : null}
 
