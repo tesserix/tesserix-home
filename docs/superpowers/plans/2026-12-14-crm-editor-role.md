@@ -43,7 +43,7 @@
 - [ ] **Step 1: Write the tests** in `pre-token.test.ts`:
   - `"crm-editor gets read and crm only"` → `capabilities` equals `["read","crm"]`, `super_admin` false, id token `super_admin` false.
   - `"super-admin plus crm-editor gets every operator capability"` → same as super-admin alone, `super_admin` true.
-- [ ] **Step 2: Run** `pnpm --filter infra-aws exec vitest run functions/pre-token.test.ts` (use the package name from `infra/aws/package.json`). Expected: FAIL on the new cases.
+- [ ] **Step 2: Run** `pnpm --filter @tesserix/infra-aws exec vitest run functions/pre-token.test.ts` . Expected: FAIL on the new cases.
 - [ ] **Step 3: Implement** a `GROUP_CAPABILITIES: Record<string, readonly Capability[]>` map (`"super-admin"` → `OPERATOR_CAPABILITIES`, `"crm-editor"` → `["read","crm"]`); claims are the de-duplicated union over the user's groups, in vocabulary order. Update the "Only super-admin exists" comment. Add `new aws.cognito.UserGroup("CrmEditor", { userPoolId: pool.id, name: "crm-editor", description: "Social media team: the CRM only" })`. Add `--crm-editor` to `invite-staff.sh` (usage line, flag parse, `admin-add-user-to-group --group-name crm-editor`); the two flags may be combined.
 - [ ] **Step 4: Run** the test → PASS; `bash -n infra/aws/scripts/invite-staff.sh`.
 - [ ] **Step 5: Commit** `feat(infra): crm-editor group for CRM-only staff`.
