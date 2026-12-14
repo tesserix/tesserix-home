@@ -72,6 +72,7 @@ const FLOW_MAX_AGE_SECONDS = 3 * 60;
 const NO_ACCESS = "Your account does not have access to the Tesserix console.";
 const RESET_SENT = "If that address has an account, a reset code is on its way.";
 const RESET_DONE = "Password changed. Sign in with the new one.";
+const NO_PASSKEY = "No passkey sign-in for that address. Use your password and code.";
 const PASSKEY_FAILED = "That passkey didn't work. Try again, or use your password.";
 const MAX_CREDENTIAL_BYTES = 16_384;
 const RESET_FAILED = "That code or password didn't work. Check both and try again.";
@@ -134,9 +135,11 @@ export async function signInWithPassword(input: {
 }
 
 /**
- * Passkey sign-in, step one. An address with no passkey (or no account) gets
- * decoy options that no authenticator can answer, the same shape Cognito sends
- * for an unknown address, so the button never says whether an account exists.
+ * Passkey sign-in, step one. Cognito's answer is passed through as it is:
+ * with user-existence errors prevented, it answers unknown addresses as if
+ * they were accounts (a fake passkey challenge with a session it later
+ * refuses, a choice of other factors, or a required reset; fixed per address),
+ * so neither answer below says whether an account exists.
  */
 export async function startPasskeySignIn(input: {
   email: string;
@@ -157,7 +160,9 @@ export async function startPasskeySignIn(input: {
       }),
     );
     const options = res.ChallengeParameters?.CREDENTIAL_REQUEST_OPTIONS;
-    if (res.ChallengeName !== "WEB_AUTHN" || !res.Session || !options) return decoyPasskey(config);
+    if (res.ChallengeName !== "WEB_AUTHN" || !res.Session || !options) {
+      return { outcome: "failed", message: NO_PASSKEY };
+    }
     await writeFlow(config, {
       id: randomBytes(16).toString("hex"),
       step: "passkey",
@@ -169,7 +174,7 @@ export async function startPasskeySignIn(input: {
     });
     return { outcome: "passkey", options };
   } catch (error) {
-    if (ENUMERABLE.has(errorName(error))) return decoyPasskey(config);
+    if (ENUMERABLE.has(errorName(error))) return { outcome: "failed", message: NO_PASSKEY };
     return failure(error, CREDENTIAL_FAILURE);
   }
 }
@@ -515,18 +520,6 @@ function isCredentialJson(raw: string): boolean {
   } catch {
     return false;
   }
-}
-
-/** Options no authenticator holds a key for, and no flow cookie: completing restarts. */
-function decoyPasskey(config: ConsoleOidcConfig): CognitoSignInOutcome {
-  const options = {
-    challenge: randomBytes(32).toString("base64url"),
-    rpId: new URL(config.redirectUri).hostname,
-    timeout: 180_000,
-    userVerification: "required",
-    allowCredentials: [{ type: "public-key", id: randomBytes(16).toString("base64url") }],
-  };
-  return { outcome: "passkey", options: JSON.stringify(options) };
 }
 
 function unavailable(): CognitoSignInOutcome {
