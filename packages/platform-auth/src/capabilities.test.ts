@@ -4,6 +4,7 @@ import {
   CONSOLE_ENTRY_CAPABILITY,
   CapabilityError,
   MACHINE_CAPABILITIES,
+  capabilitiesForGroups,
   RISK_CAPABILITIES,
   SURFACE_CAPABILITIES,
   assertCapability,
@@ -455,5 +456,22 @@ describe("read-entitlements capability", () => {
     expect(SURFACE_CAPABILITIES).not.toContain("read-entitlements");
     expect(RISK_CAPABILITIES).not.toContain("read-entitlements");
     expect(MACHINE_CAPABILITIES).toContain("read-entitlements");
+  });
+});
+
+describe("capabilitiesForGroups", () => {
+  it("gives a CRM editor read and crm only", () => {
+    expect(capabilitiesForGroups(["crm-editor"])).toEqual(["read", "crm"]);
+  });
+
+  it("gives super-admin every operator capability, whatever else they hold", () => {
+    const all = capabilitiesForGroups(["super-admin"]);
+    expect(capabilitiesForGroups(["super-admin", "crm-editor"])).toEqual(all);
+    expect(all).toContain("crm-import");
+    expect(all.filter((c) => (MACHINE_CAPABILITIES as readonly string[]).includes(c))).toEqual([]);
+  });
+
+  it("gives an unknown group nothing", () => {
+    expect(capabilitiesForGroups(["marketing", "super-admin-x"])).toEqual([]);
   });
 });
