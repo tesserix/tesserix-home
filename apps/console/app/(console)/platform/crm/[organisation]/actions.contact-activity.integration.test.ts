@@ -61,6 +61,7 @@ const MIGRATIONS = [
   "0049_crm_opportunities_voided.sql",
   // `review_state`, which every team list reads (0060).
   "0060_crm_review_state.sql",
+  "0062_crm_connector.sql",
 ];
 
 let db: PGlite;

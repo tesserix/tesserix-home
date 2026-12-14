@@ -166,6 +166,7 @@ beforeAll(async () => {
     "0049_crm_opportunities_voided.sql",
     // `review_state`, which every team list reads (0060).
     "0060_crm_review_state.sql",
+    "0062_crm_connector.sql",
   ]) {
     const migrationPath = path.resolve(__dirname, "../../../../platform-api/migrations", migration);
     await db.exec(readFileSync(migrationPath, "utf-8"));

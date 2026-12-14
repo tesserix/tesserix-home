@@ -354,3 +354,13 @@ describe("soft navigations get the live capability gate", () => {
     expect(live.checkOperatorCapabilityLive).not.toHaveBeenCalled();
   });
 });
+
+// The CRM connector authenticates by its own key (lib/crm-keys), never by a
+// session, so the session gate must let it through to the route in both forms.
+describe("the CRM connector path", () => {
+  it.each(["/api/mcp", "/api/mcp/"])("reaches the route without a session: %s", async (pathname) => {
+    const res = await middleware(req(`${BASE}${pathname}`, { method: "POST" }));
+    expect(verifySession).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+  });
+});

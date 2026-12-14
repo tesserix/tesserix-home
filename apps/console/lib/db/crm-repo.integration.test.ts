@@ -119,6 +119,12 @@ beforeAll(async () => {
       "utf-8",
     ),
   );
+  await db.exec(
+    readFileSync(
+      path.resolve(__dirname, "../../../../platform-api/migrations/0062_crm_connector.sql"),
+      "utf-8",
+    ),
+  );
   dbHolder.db = db;
 
   const orgResult = await db.query<{ id: string }>(

@@ -119,6 +119,19 @@ describe("OrganisationsPage", () => {
   // the unfiltered list showing every organisation, which is exactly the
   // "reports 47 created, shows you nothing" dead end #213 exists to close.
   describe("review lists", () => {
+    it("says what an empty review list means, rather than suggesting an import", async () => {
+      listOrganisations.mockResolvedValue(orgPage([]));
+      render(await Page({ searchParams: Promise.resolve({ review: "pending" }) }));
+      expect(screen.getByText("Nothing is awaiting review.")).toBeInTheDocument();
+      expect(screen.queryByText(/Import some leads/)).toBeNull();
+    });
+
+    it("says so for an empty rejected list too", async () => {
+      listOrganisations.mockResolvedValue(orgPage([]));
+      render(await Page({ searchParams: Promise.resolve({ review: "rejected" }) }));
+      expect(screen.getByText("Nothing has been rejected.")).toBeInTheDocument();
+    });
+
     it("maps ?review=pending and ?review=rejected to the review filter, and ignores anything else", async () => {
       listOrganisations.mockResolvedValue(orgPage([]));
       render(await Page({ searchParams: Promise.resolve({ review: "pending" }) }));

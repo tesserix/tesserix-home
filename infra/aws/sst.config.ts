@@ -298,6 +298,13 @@ export default $config({
       // The server's function URL accepts only this distribution (OAC; a Lambda@Edge function in
       // us-east-1 signs each request, bodies up to 1 MB), so the edge ACL cannot be bypassed.
       protection: "oac-with-edge-signing",
+      // OAC re-signs each request to the server function and overwrites `Authorization`.
+      // Keep the caller's copy for the CRM connector's key (lib/crm-keys/presented.ts).
+      edge: {
+        viewerRequest: {
+          injection: `if (event.request.headers.authorization) { event.request.headers["x-forwarded-authorization"] = { value: event.request.headers.authorization.value }; }`,
+        },
+      },
       vpc,
       server: { architecture: "arm64", layers: [ssmLayer] },
       environment: {

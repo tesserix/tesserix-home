@@ -127,6 +127,12 @@ beforeAll(async () => {
       "utf-8",
     ),
   );
+  await db.exec(
+    readFileSync(
+      path.resolve(__dirname, "../../../../platform-api/migrations/0062_crm_connector.sql"),
+      "utf-8",
+    ),
+  );
 
   // Migration 0020 (not replayed here — its only job is backfilling
   // `leads`) drops the CHECK so grandfathered rows can be inserted; 0021

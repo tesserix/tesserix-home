@@ -143,12 +143,22 @@ export interface CreateOrganisationInput {
     email?: string;
     instagramHandle?: string;
     lawfulBasis: LawfulBasis;
+    /** Omitted means `manual`; the CRM connector says who found the lead. */
+    source?: ContactSource;
+    biography?: string;
+    followersCount?: number;
+    postsCount?: number;
   };
+  /** Product categories (`crm_organisations.category`). */
+  category?: string[];
   /** Optional first opportunity. Omit to create a bare organisation. */
   opportunity?: { product?: string; owner?: string };
   /** `pending` for a lead an agent adds (it waits in the review holding area);
    *  omitted means the column default, `approved` (migration 0060). */
   reviewState?: ReviewState;
+  /** The key principal that created the row (`agent:muse`, `<email> via
+   *  Claude`); omitted for console, import and intake rows (migration 0062). */
+  addedBy?: string;
 }
 
 export interface CreateContactInput {
@@ -258,10 +268,13 @@ export async function createOrganisation(
         email: input.contact.email,
         instagramHandle: input.contact.instagramHandle,
         isPrimary: true,
-        // Hand-typed, whatever the organisation around it came from — an
-        // organisation created by hand has no CSV batch behind it.
-        source: CONTACT_SOURCE.manual,
+        // Hand-typed unless the caller says otherwise — an organisation
+        // created by hand has no CSV batch behind it.
+        source: input.contact.source ?? CONTACT_SOURCE.manual,
         lawfulBasis: input.contact.lawfulBasis,
+        biography: input.contact.biography,
+        followersCount: input.contact.followersCount,
+        postsCount: input.contact.postsCount,
       });
     }
 
@@ -289,10 +302,18 @@ async function insertOrganisation(
   // just a derived read of it.
   const location = input.location?.trim() || null;
   const rows = await query<{ id: string }>(
-    `INSERT INTO crm_organisations (name, location, country, website_url, review_state)
-     VALUES ($1, $2, $3, $4, COALESCE($5, 'approved'))
+    `INSERT INTO crm_organisations (name, location, country, website_url, review_state, added_by, category)
+     VALUES ($1, $2, $3, $4, COALESCE($5, 'approved'), $6, COALESCE($7::text[], '{}'))
      RETURNING id`,
-    [name, location, countryFromLocation(location), input.websiteUrl?.trim() || null, input.reviewState ?? null],
+    [
+      name,
+      location,
+      countryFromLocation(location),
+      input.websiteUrl?.trim() || null,
+      input.reviewState ?? null,
+      input.addedBy ?? null,
+      input.category?.map((c) => c.trim()).filter(Boolean) ?? null,
+    ],
   );
   return rows[0].id;
 }
