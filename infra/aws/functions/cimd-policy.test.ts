@@ -35,8 +35,7 @@ describe("the CIMD policy for Claude", () => {
   it("is updated in place when it already exists", async () => {
     const cognito = fake([{ PolicyName: "claude", CIMDPolicyId: "p-7" }]);
     expect(await applyCimdPolicy(input, cognito as never)).toEqual({ policyId: "p-7" });
-    const kinds = cognito.send.mock.calls.map((c) => c[0].constructor.name);
-    expect(kinds).not.toContain("CreateCIMDPolicyCommand");
+    expect(cognito.send.mock.calls.some((c) => c[0] instanceof CreateCIMDPolicyCommand)).toBe(false);
     const update = cognito.send.mock.calls.map((c) => c[0]).find((c) => c instanceof UpdateCIMDPolicyCommand)!;
     expect(update.input).toMatchObject({ CIMDPolicyId: "p-7", ClientId: "client-1" });
   });
