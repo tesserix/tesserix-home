@@ -62,6 +62,10 @@ export default $config({
         })
       : undefined;
 
+    // Passkeys belong to the console's own domain (they never work on the raw CloudFront URL).
+    const passkeyRelyingParty = new URL(origin).hostname;
+    const { PASSKEY_USER_VERIFICATION } = await import("./functions/passkey-config");
+
     // ─── Staff user pool: invite-only, MFA on ───────────────────────────
     // Renaming "StaffPool" or changing `usernames` replaces the pool and loses every user.
     const pool = new sst.aws.CognitoUserPool("StaffPool", {
@@ -93,13 +97,16 @@ export default $config({
           };
           args.accountRecoverySetting = { recoveryMechanisms: [{ name: "verified_email", priority: 1 }] };
           args.deletionProtection = prod ? "ACTIVE" : "INACTIVE";
+          // Exactly what Cognito reports back, so Pulumi never re-sends it: the provider has no
+          // FactorConfiguration and re-sending resets it to SINGLE_FACTOR (PasskeyConfigRun sets it).
+          // Changing either value re-runs PasskeyConfigRun after the pool update.
+          args.webAuthnConfiguration = { relyingPartyId: passkeyRelyingParty, userVerification: PASSKEY_USER_VERIFICATION };
         },
       },
     });
 
-    // Passkeys: relying party is the console's own domain, user verification required, and a
-    // verified passkey counts as MFA. Re-applied whenever the pool's MFA setting or this
-    // function changes (a Pulumi MFA update would otherwise reset FactorConfiguration).
+    // Passkeys: a verified passkey counts as MFA. Runs after the pool's own update, and again
+    // whenever its MFA inputs or this function change (a provider MFA update resets the factor).
     const passkeyConfig = new sst.aws.Function("PasskeyConfig", {
       handler: "functions/passkey-config.handler",
       architecture: "arm64",
@@ -109,10 +116,12 @@ export default $config({
       "PasskeyConfigRun",
       {
         functionName: passkeyConfig.name,
-        input: $jsonStringify({ userPoolId: pool.id, relyingPartyId: new URL(origin).hostname }),
+        input: $jsonStringify({ userPoolId: pool.id, relyingPartyId: passkeyRelyingParty }),
         triggers: {
           poolId: pool.id,
           mfa: pool.nodes.userPool.mfaConfiguration.apply((m) => m ?? ""),
+          relyingPartyId: passkeyRelyingParty,
+          userVerification: PASSKEY_USER_VERIFICATION,
           code: (await import("node:crypto"))
             .createHash("sha256")
             .update((await import("node:fs")).readFileSync(`${$cli.paths.root}/functions/passkey-config.ts`))

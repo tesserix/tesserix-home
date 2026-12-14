@@ -11,6 +11,9 @@ import { CognitoIdentityProviderClient, SetUserPoolMfaConfigCommand } from "@aws
  */
 type Sender = Pick<CognitoIdentityProviderClient, "send">;
 
+/** Also declared on the pool in sst.config.ts, so Pulumi's state matches what Cognito reports. */
+export const PASSKEY_USER_VERIFICATION = "required";
+
 export async function applyPasskeyConfig(
   input: { userPoolId: string; relyingPartyId: string },
   cognito: Sender = new CognitoIdentityProviderClient({}),
@@ -23,7 +26,7 @@ export async function applyPasskeyConfig(
       SoftwareTokenMfaConfiguration: { Enabled: true },
       WebAuthnConfiguration: {
         RelyingPartyId: input.relyingPartyId,
-        UserVerification: "required",
+        UserVerification: PASSKEY_USER_VERIFICATION,
         FactorConfiguration: "MULTI_FACTOR_WITH_USER_VERIFICATION",
       },
     }),
