@@ -360,7 +360,7 @@ const GROUP_CAPABILITIES: Readonly<Record<string, readonly Capability[]>> = {
 export function capabilitiesForGroups(groups: readonly string[]): Capability[] {
   const granted = new Set<Capability>();
   for (const group of groups) {
-    if (Object.hasOwn(GROUP_CAPABILITIES, group)) {
+    if (Object.prototype.hasOwnProperty.call(GROUP_CAPABILITIES, group)) {
       for (const c of GROUP_CAPABILITIES[group]) granted.add(c);
     }
   }
