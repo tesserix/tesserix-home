@@ -62,8 +62,18 @@ export function ClaudeKeys({ keys }: { keys: readonly KeyRow[] }) {
       <div>
         <h2 className="text-sm font-medium">Claude keys</h2>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          Let your own Claude (Claude Code or the desktop app) read and update the CRM as you. It can do
-          only what you can, and its changes show as yours, via Claude.
+          Let your own Claude read and update the CRM as you. It can do only what you can, and its
+          changes show as yours, via Claude.
+        </p>
+        <p className="mt-2 text-[13px] text-muted-foreground">
+          <span className="font-medium text-foreground">Claude Duet, desktop and web:</span> add a custom
+          connector with the URL <code className="font-mono">https://console.tesserix.app/api/mcp</code>, sign-in
+          method OAuth, and Claude&apos;s published identity. You sign in with your console account; no key
+          needed.
+        </p>
+        <p className="mt-1 text-[13px] text-muted-foreground">
+          <span className="font-medium text-foreground">Claude Code:</span> create a key below and run the line
+          it shows.
         </p>
       </div>
 
