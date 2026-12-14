@@ -7,6 +7,7 @@ import {
   CalloutDescription,
   CalloutTitle,
 } from "@tesserix/web";
+import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import {
   FilterBar,
@@ -18,6 +19,7 @@ import { SurfaceStateView } from "@/components/kit/states";
 import type { SurfaceState } from "@/components/kit/surface-state";
 import type { AuditSourceFailure, SourcedAuditEntry } from "@/lib/audit";
 import { sourceLabel } from "@/lib/audit";
+import type { DescribedEntry } from "@/lib/audit-describe";
 import { AuditMetadata } from "./audit-metadata";
 
 /**
@@ -46,6 +48,11 @@ export interface SourceNotice {
 }
 
 export interface AuditTimelineProps {
+  /** Each row in plain words, keyed by entry id (`lib/audit-present.ts`). A
+   *  row without one renders as recorded. */
+  described?: Readonly<Record<string, DescribedEntry>>;
+  /** For tests; the browser's own zone otherwise. */
+  timeZone?: string;
   descriptors: FilterDescriptor[];
   /** The filters the server actually applied — see QueueView's `values`. */
   values: FilterValues;
@@ -140,11 +147,57 @@ function renderSource(source: string) {
  *
  * See `audit-metadata.tsx` for why the content is not the raw JSON string.
  */
-function toViewerEntries(entries: readonly SourcedAuditEntry[]) {
-  return entries.map(({ metadata, ...entry }) => ({
-    ...entry,
-    detail: metadata ? <AuditMetadata metadata={metadata} /> : undefined,
-  }));
+function toViewerEntries(
+  entries: readonly SourcedAuditEntry[],
+  described: Readonly<Record<string, DescribedEntry>> | undefined,
+  timeZone: string | undefined,
+) {
+  const format = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone,
+  });
+  return entries.map(({ metadata, ...entry }) => {
+    const at = new Date(entry.timestamp);
+    const valid = !Number.isNaN(at.getTime());
+    return {
+      ...entry,
+      // Shown in the reader's zone; the exact instant stays on <time dateTime>.
+      timestamp: valid ? format.format(at) : entry.timestamp,
+      dateTime: valid ? at.toISOString() : undefined,
+      severity: described?.[entry.id]?.severity,
+      detail: metadata ? <AuditMetadata metadata={metadata} /> : undefined,
+    };
+  });
+}
+
+/** The row's headline as a sentence, with the target linked when it can be. */
+function renderSummary(described: Readonly<Record<string, DescribedEntry>> | undefined) {
+  // `entry` is the viewer's row type; only its id and raw fields are read here.
+  return function Summary(entry: { id: string; actor: string; action: string; target?: string }) {
+    const d = described?.[entry.id];
+    if (!d) return [entry.actor, entry.action, entry.target].filter(Boolean).join(" ");
+    return (
+      <span>
+        <span className="font-medium">{d.actor}</span> {d.verb}
+        {d.target ? (
+          <>
+            {" "}
+            {d.target.href ? (
+              <Link href={d.target.href} className="underline underline-offset-2">
+                {d.target.text}
+              </Link>
+            ) : (
+              d.target.text
+            )}
+          </>
+        ) : null}
+      </span>
+    );
+  };
 }
 
 export function AuditTimeline({
@@ -156,6 +209,8 @@ export function AuditTimeline({
   notices,
   failures,
   scopeNote,
+  described,
+  timeZone,
 }: AuditTimelineProps) {
   const { set, clear } = useUrlFilters(descriptors);
 
@@ -212,9 +267,10 @@ export function AuditTimeline({
           hidden. */}
       {state.kind === "ready" ? (
         <AuditLogViewer
-          entries={toViewerEntries(entries)}
+          entries={toViewerEntries(entries, described, timeZone)}
           emptyMessage={emptyMessage}
           renderSource={renderSource}
+          renderSummary={renderSummary(described)}
         />
       ) : (
         <SurfaceStateView

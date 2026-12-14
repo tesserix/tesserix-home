@@ -34,6 +34,9 @@ import { AUDIT_LIMIT, PlatformApiError, fetchEstateAuditLog } from "@/lib/platfo
 import { recentAuditEntries } from "@/lib/db/audit-repo";
 import { isDatabaseConfigured } from "@/lib/db/tesserix";
 import { AuditTimeline, type SourceNotice } from "./audit-timeline";
+import { resolveActors } from "@/lib/audit-actors";
+import { ACTION_FAMILIES, isActionFamily, presentTimeline, type TimelineFilters } from "@/lib/audit-present";
+import { keyLabels } from "@/lib/crm-keys/keys";
 
 /**
  * The estate's audit timeline — every product's audit trail and the console's
@@ -132,6 +135,23 @@ export type AuditSearchParams = Record<string, string | string[] | undefined>;
  * operator "nothing matches" when the truth is "that source does not exist".
  * A repeated param arrives as an array and is ignored likewise.
  */
+/** The person and action filters, read from the URL; unknown values are ignored. */
+export function readTimelineFilters(searchParams: AuditSearchParams): TimelineFilters {
+  const actor = typeof searchParams.actor === "string" && searchParams.actor !== "" ? searchParams.actor : undefined;
+  const action =
+    typeof searchParams.action === "string" && isActionFamily(searchParams.action) ? searchParams.action : undefined;
+  return { actor, action };
+}
+
+/** The filter bar: source, plus the people present and the action families. */
+export function timelineFilterDescriptors(actorOptions: { value: string; label: string }[]): FilterDescriptor[] {
+  return [
+    ...AUDIT_FILTERS,
+    { key: "actor", label: "Person", type: "select", options: actorOptions },
+    { key: "action", label: "Action", type: "select", options: ACTION_FAMILIES.map((f) => ({ ...f })) },
+  ];
+}
+
 export function readAuditSource(searchParams: AuditSearchParams): AuditSource | null {
   const raw = searchParams.source;
   if (typeof raw !== "string" || raw === "") return null;
@@ -322,8 +342,10 @@ export default async function EstateAuditLog({
   searchParams: Promise<AuditSearchParams>;
 }) {
   const cookieHeader = (await cookies()).toString();
-  const source = readAuditSource(await searchParams);
-  const filtered = source !== null;
+  const params = await searchParams;
+  const source = readAuditSource(params);
+  const timelineFilters = readTimelineFilters(params);
+  const filtered = source !== null || Boolean(timelineFilters.actor || timelineFilters.action);
 
   const upstreamProduct = upstreamProductFor(source);
   const consoleQueried = includesConsoleSource(source);
@@ -364,10 +386,20 @@ export default async function EstateAuditLog({
   // certain. Only the console's own rows need attributing here, and they are
   // all one source; `console_audit_log.id` is a plain sequence, so the
   // namespace is what keeps `41` from colliding with a product's `41`.
-  const rows = mergeTimeline(
+  const merged = mergeTimeline(
     upstream.entries,
     withSource(consoleEntries, CONSOLE_SOURCE),
   );
+
+  // Names and key labels are display only and best-effort: a failed lookup
+  // leaves short ids, never an error page.
+  const [actorLabels, keyNames] = await Promise.all([
+    resolveActors(merged.map((r) => r.actor)).catch(() => new Map()),
+    keyLabels(
+      merged.filter((r) => r.action.startsWith("crm.key.") && r.target).map((r) => r.target as string),
+    ).catch(() => new Map<string, string>()),
+  ]);
+  const { entries: rows, described, actorOptions } = presentTimeline(merged, actorLabels, keyNames, timelineFilters);
 
   const state = timelineState({ upstreamError, consoleError, rows, filtered });
   const notices = buildSourceNotices({
@@ -385,9 +417,14 @@ export default async function EstateAuditLog({
       />
 
       <AuditTimeline
-        descriptors={AUDIT_FILTERS}
-        values={toFilterValues(source)}
+        descriptors={timelineFilterDescriptors(actorOptions)}
+        values={{
+          ...toFilterValues(source),
+          ...(timelineFilters.actor ? { actor: timelineFilters.actor } : {}),
+          ...(timelineFilters.action ? { action: timelineFilters.action } : {}),
+        }}
         entries={rows}
+        described={described}
         state={state}
         emptyMessage={TIMELINE_EMPTY_MESSAGE}
         notices={notices}
