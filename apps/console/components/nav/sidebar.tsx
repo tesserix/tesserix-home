@@ -372,7 +372,7 @@ function NavLink({
   }
 
   // Not `isRouteActive`: a rail entry whose target is a prefix of a sibling's
-  // (`platform.crm` under `platform.crmImport`) is active on the
+  // (`platform.crm` under `platform.crmSuppressions`) is active on the
   // sibling's pages too, and both rendered `aria-current="page"` at once.
   // Signups is a tab of Overview, not a rail entry, so Overview owns its paths.
   const active =

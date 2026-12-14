@@ -590,9 +590,14 @@ export const ROUTES = {
   // separate predecessor to record.
   //
   // NOT `pending`: Task 8 builds the CSV import flow this id points at.
+  //
+  // `crm-import`, not `crm`: CRM editors hold `crm` and work leads one at a
+  // time; bulk-loading up to 500 contacts is a separate grant. A sibling of
+  // `/platform/crm`, not nested under it: no route may sit under another that
+  // declares a different capability (console-pathname.test.ts).
   "platform.crmImport": {
-    mobile: "/platform/crm/import",
-    capability: "crm",
+    mobile: "/platform/crm-import",
+    capability: "crm-import",
   },
   // No `web`: a suppression list never existed in apps/web at all. This is
   // genuinely console-native, not a migrated surface.
@@ -796,8 +801,8 @@ export function isRouteActive(
  * Why this exists: `isRouteActive` matches on segment boundaries, so a route
  * whose target is a prefix of a sibling's is active on the sibling's pages
  * too. With both in one rail, two entries render as the current page at once
- * — `platform.crm` (`/platform/crm`) and `platform.crmImport`
- * (`/platform/crm/import`) do exactly that.
+ * — `platform.crm` (`/platform/crm`) and `platform.crmSuppressions`
+ * (`/platform/crm/suppressions`) do exactly that.
  *
  * WHY NOT `exact: true` on the parent: it would also stop the parent
  * highlighting on pages that really are its own. `exact` is for a product

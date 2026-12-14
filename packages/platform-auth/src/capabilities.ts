@@ -130,6 +130,11 @@ export const CAPABILITIES = [
    */
   "repo-admin",
   "manage-feature-flags",
+  /**
+   * CSV import into the CRM: up to 500 contacts in one action. Separate from
+   * `crm` so CRM editors can work leads one at a time without bulk-loading.
+   */
+  "crm-import",
 
   // ---------------------------------------------------------------------
   // MACHINE — held by a service identity, not an operator.
@@ -309,6 +314,7 @@ export const RISK_CAPABILITIES = [
   "publish-catalog",
   "repo-admin",
   "manage-feature-flags",
+  "crm-import",
 ] as const satisfies readonly Capability[];
 
 /**

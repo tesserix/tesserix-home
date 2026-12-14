@@ -64,6 +64,10 @@ const (
 	CapRepoAdmin Capability = "repo-admin"
 	// CapManageFeatureFlags changes approved product release availability.
 	CapManageFeatureFlags Capability = "manage-feature-flags"
+	// CapCRMImport is CSV import into the CRM (up to 500 contacts at once),
+	// separate from CapCRM so CRM editors work leads one at a time. See
+	// capabilities.ts, the authority this mirrors.
+	CapCRMImport Capability = "crm-import"
 
 	// CapReadPlanCatalog reads the PUBLISHED plan catalog. Held by a Zitadel
 	// service user (a machine), never an operator — a machine enters no
@@ -138,6 +142,7 @@ var Capabilities = []Capability{
 	CapCRM, CapSupport, CapBilling, CapPlatform,
 	CapRespond, CapRotateCredentials, CapAdjustBalance,
 	CapExecuteRefund, CapMassSend, CapHardDelete, CapPublishCatalog, CapRepoAdmin, CapManageFeatureFlags,
+	CapCRMImport,
 	CapReadPlanCatalog, CapReadPromoCatalog, CapProductSupport,
 	CapReadAnnouncements, CapReadEntitlements, CapSiteIntake,
 }
@@ -149,6 +154,7 @@ var Surfaces = []Capability{CapCRM, CapSupport, CapBilling, CapPlatform}
 var Verbs = []Capability{
 	CapRespond, CapRotateCredentials, CapAdjustBalance,
 	CapExecuteRefund, CapMassSend, CapHardDelete, CapPublishCatalog, CapRepoAdmin, CapManageFeatureFlags,
+	CapCRMImport,
 }
 
 // Machines are capabilities held by a service identity, never an operator.

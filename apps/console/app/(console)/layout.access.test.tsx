@@ -85,6 +85,14 @@ describe("the console access gate", () => {
     );
   });
 
+  it("demands crm-import for the CSV import page, crm for do-not-contact", async () => {
+    await renderAt(consolePath("platform.crmImport"));
+    expect(checkOperatorCapabilityLive).toHaveBeenLastCalledWith(expect.anything(), "crm-import");
+
+    await renderAt(consolePath("platform.crmSuppressions"));
+    expect(checkOperatorCapabilityLive).toHaveBeenLastCalledWith(expect.anything(), "crm");
+  });
+
   // A detail page is not its own route entry. Without the prefix match it
   // would fall through to the entry capability and every record page in the
   // console would be reachable by anyone who can log in.

@@ -183,9 +183,10 @@ func New(svc *service.Service, log *slog.Logger) *Handler {
 // # The capability, and where it comes from
 //
 // `crm`. Taken from packages/console-core/src/routes.ts, which declares it on
-// every CRM surface (`platform.crm`, `platform.crmOrganisations`,
-// `platform.crmImport`, `platform.crmSuppressions`). §7 is explicit that a
-// module inventing its own would be a second vocabulary.
+// every CRM surface this module serves (`platform.crm`,
+// `platform.crmOrganisations`, `platform.crmSuppressions`; CSV import is
+// `crm-import` and is console-only). §7 is explicit that a module inventing
+// its own would be a second vocabulary.
 //
 // # Why the gate is here and not only in the console
 //
@@ -202,10 +203,11 @@ func New(svc *service.Service, log *slog.Logger) *Handler {
 //
 // The next-action write names `crm` and no verb EITHER, and that is a finding
 // rather than an oversight. §7's model is that a verb LAYERS on a surface —
-// the tickets module stacks `respond` on `support` — but the CRM has no write
-// verb to stack. console-core's routes.ts declares `capability: "crm"` and
-// nothing else on all four CRM surfaces (`platform.crm`, `platform.crmImport`,
-// `platform.crmSuppressions`, `platform.crmOrganisations`), and the console's
+// the tickets module stacks `respond` on `support` — but single-record CRM
+// writes have no verb to stack (`crm-import` covers bulk import only, in the
+// console). console-core's routes.ts declares `capability: "crm"` on the CRM
+// surfaces (`platform.crm`, `platform.crmSuppressions`,
+// `platform.crmOrganisations`), and the console's
 // own scheduleNextAction asserts exactly `{ capability: "crm" }`
 // (crm/[organisation]/actions.ts:139) with no second check. The verbs that
 // DO exist in the vocabulary — `respond`, `mass-send`, `hard-delete`,

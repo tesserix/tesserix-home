@@ -31,18 +31,20 @@ import { consolePath } from "@tesserix/console-core";
  * ══ `consolePath`, NOT A LITERAL ══
  *
  * Both ids are in the route registry with their capability declared. A
- * hardcoded `/platform/crm/import` here would be a second place the path
+ * hardcoded `/platform/crm-import` here would be a second place the path
  * lives, free to drift from the one `visibleNav` gates on.
  */
-export function CrmToolLinks() {
+export function CrmToolLinks({ canImport }: { canImport: boolean }) {
   return (
     <>
       <Button asChild size="sm" variant="outline">
         <Link href={consolePath("platform.crmSuppressions")}>Do-not-contact</Link>
       </Button>
-      <Button asChild size="sm" variant="outline">
-        <Link href={consolePath("platform.crmImport")}>Import leads</Link>
-      </Button>
+      {canImport ? (
+        <Button asChild size="sm" variant="outline">
+          <Link href={consolePath("platform.crmImport")}>Import leads</Link>
+        </Button>
+      ) : null}
     </>
   );
 }

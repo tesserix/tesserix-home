@@ -124,6 +124,10 @@ describe("the capability set is a contract with Zitadel", () => {
       "repo-admin",
       // New release controls stay read-only until their explicit operator grant.
       "manage-feature-flags",
+      // Cognito-era (Zitadel is retired): granted by the pre-token trigger to
+      // super-admin, so no project role is needed. Moving import off `crm` is
+      // safe for the one group that imports today.
+      "crm-import",
       "read-plan-catalog",
       // #521. A MACHINE capability, which is why adding it here does not lock
       // an operator out the way the note above warns about: no operator holds
@@ -193,6 +197,13 @@ describe("the surface/verb split (#261)", () => {
   it("keeps `read` out of both buckets — it is entry, not a surface", () => {
     expect(SURFACE_CAPABILITIES).not.toContain(CONSOLE_ENTRY_CAPABILITY);
     expect(RISK_CAPABILITIES).not.toContain(CONSOLE_ENTRY_CAPABILITY);
+  });
+
+  it("makes `crm-import` a verb an operator holds, never a machine", () => {
+    // CSV import is up to 500 contacts in one action; CRM editors work leads
+    // one at a time, so it is a verb on top of `crm`, not part of it.
+    expect(RISK_CAPABILITIES).toContain("crm-import");
+    expect(MACHINE_CAPABILITIES).not.toContain("crm-import");
   });
 
   it("keeps `support` and `respond` separate", () => {
