@@ -66,6 +66,7 @@ export default $config({
     // Renaming "StaffPool" or changing `usernames` replaces the pool and loses every user.
     const pool = new sst.aws.CognitoUserPool("StaffPool", {
       usernames: ["email"],
+      // MFA ON; passkeys count as MFA via PasskeyConfigRun below (Pulumi can't set FactorConfiguration).
       mfa: "on",
       softwareToken: true, // TOTP; SMS stays off (no `sms` config)
       triggers: {
@@ -95,6 +96,31 @@ export default $config({
         },
       },
     });
+
+    // Passkeys: relying party is the console's own domain, user verification required, and a
+    // verified passkey counts as MFA. Re-applied whenever the pool's MFA setting or this
+    // function changes (a Pulumi MFA update would otherwise reset FactorConfiguration).
+    const passkeyConfig = new sst.aws.Function("PasskeyConfig", {
+      handler: "functions/passkey-config.handler",
+      architecture: "arm64",
+      permissions: [{ actions: ["cognito-idp:SetUserPoolMfaConfig"], resources: [pool.arn] }],
+    });
+    new aws.lambda.Invocation(
+      "PasskeyConfigRun",
+      {
+        functionName: passkeyConfig.name,
+        input: $jsonStringify({ userPoolId: pool.id, relyingPartyId: new URL(origin).hostname }),
+        triggers: {
+          poolId: pool.id,
+          mfa: pool.nodes.userPool.mfaConfiguration.apply((m) => m ?? ""),
+          code: (await import("node:crypto"))
+            .createHash("sha256")
+            .update((await import("node:fs")).readFileSync(`${$cli.paths.root}/functions/passkey-config.ts`))
+            .digest("hex"),
+        },
+      },
+      { dependsOn: [passkeyConfig] },
+    );
 
     new aws.cognito.UserGroup("SuperAdmin", {
       userPoolId: pool.id,
@@ -420,10 +446,10 @@ export default $config({
           if (google) opts.dependsOn = [...(Array.isArray(opts.dependsOn) ? opts.dependsOn : []), google];
           args.name = "Console"; // the deployed client's name, kept across the rename below
           args.generateSecret = true;
-          // The console's own sign-in (InitiateAuth USER_PASSWORD_AUTH with
-          // SECRET_HASH, server-side only) plus refresh; the managed-login code
-          // flow is unaffected by this list and stays for federated sign-in.
-          args.explicitAuthFlows = ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"];
+          // The console's own sign-in (InitiateAuth with SECRET_HASH, server-side
+          // only): USER_PASSWORD_AUTH, USER_AUTH for passkeys, plus refresh; the
+          // managed-login code flow is unaffected by this list and stays for federated sign-in.
+          args.explicitAuthFlows = ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_USER_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"];
           args.allowedOauthFlows = ["code"];
           args.allowedOauthFlowsUserPoolClient = true;
           args.allowedOauthScopes = ["openid", "email", "profile"];
