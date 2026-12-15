@@ -1,5 +1,7 @@
 "use client";
 
+import { use } from "react";
+
 import { ConsoleDataTable, type Column } from "@/components/kit/console-data-table";
 import { formatMoney, type Money } from "@/lib/money";
 
@@ -38,6 +40,19 @@ const COLUMNS: Column<StoreCostRow>[] = [
   { key: "domains", header: "Domains", cell: (r) => right(String(r.customDomains)) },
 ];
 
+/** Said on the page, not only in the plan: the whole account's bill is treated as mark8ly's. */
+export const STORE_COST_NOTE_ASSUMPTION =
+  "Assumes mark8ly is the only product in its production AWS account.";
+
+/**
+ * Takes the section as a promise under a Suspense boundary, so the Billing
+ * page never waits on the cost snapshot (which may refresh from AWS) or on
+ * mark8ly's usage read.
+ */
+export function StreamedStoreCosts({ view }: { view: Promise<StoreCostsView> }) {
+  return <StoreCosts view={use(view)} />;
+}
+
 /** The Billing page's "Cost per store" section. A note replaces the table whenever a read is missing. */
 export function StoreCosts({ view }: { view: StoreCostsView }) {
   return (
@@ -50,7 +65,7 @@ export function StoreCosts({ view }: { view: StoreCostsView }) {
           <p className="text-[12px] text-muted-foreground">
             Estimates: mark8ly production&apos;s AWS bill split across stores by usage (storage by media, email by
             sends, domains by custom domains, everything else half evenly and half by orders). Costs in USD before
-            credits; revenue in its own currency — not converted.
+            credits; revenue in its own currency — not converted. {STORE_COST_NOTE_ASSUMPTION}
           </p>
           <ConsoleDataTable
             label="Estimated AWS cost per store"

@@ -27,6 +27,7 @@ vi.mock("@/lib/platform-api", async (importOriginal) => ({
 vi.mock("@/lib/costs/snapshot", () => ({ getCostSnapshot: () => snapshot() }));
 
 const { default: EstateBilling, STORE_COST_NOTES, loadStoreCosts } = await import("./page");
+const { STORE_COST_NOTE_ASSUMPTION } = await import("./store-costs");
 const { StoreCosts } = await import("./store-costs");
 
 const row = (tenantId: string, over: Partial<TenantUsage> = {}): TenantUsage => ({
@@ -129,9 +130,25 @@ describe("loadStoreCosts", () => {
     expect(await loadStoreCosts(SUBS)).toEqual({ kind: "note", message: STORE_COST_NOTES.costsUnavailable });
   });
 
-  it("notes a failed usage read", async () => {
-    usage.mockRejectedValue(new Error("503"));
+  it("notes a failed usage read, and logs why", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    usage.mockRejectedValue(Object.assign(new Error("tenant usage: tenants[0].orders is not a number"), { name: "PlatformApiError" }));
     expect(await loadStoreCosts(SUBS)).toEqual({ kind: "note", message: STORE_COST_NOTES.usageUnavailable });
+    expect(warn).toHaveBeenCalledWith(
+      "[store-costs] tenant usage read failed",
+      expect.objectContaining({ cause: "PlatformApiError", message: expect.stringContaining("tenants[0].orders") }),
+    );
+  });
+
+  it("logs a thrown cost read", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    snapshot.mockRejectedValue(new Error("db down"));
+    expect(await loadStoreCosts(SUBS)).toEqual({ kind: "note", message: STORE_COST_NOTES.costsUnavailable });
+    expect(warn).toHaveBeenCalledWith("[store-costs] cost snapshot read failed", expect.objectContaining({ message: "db down" }));
+  });
+
+  it("states the one-product-per-account assumption", () => {
+    expect(STORE_COST_NOTE_ASSUMPTION).toMatch(/mark8ly is the only product in its production AWS account/);
   });
 
   it("says so when no store is active", async () => {
@@ -173,12 +190,20 @@ describe("StoreCosts", () => {
 describe("the Billing page", () => {
   it("shows the cost per store section below the billing views", async () => {
     render(await EstateBilling({ searchParams: Promise.resolve({}) }));
-    expect(screen.getByRole("heading", { name: "Cost per store" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Cost per store" })).toBeInTheDocument();
   });
 
   it("still renders when the cost read throws", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     snapshot.mockRejectedValue(new Error("boom"));
     render(await EstateBilling({ searchParams: Promise.resolve({}) }));
-    expect(screen.getByText(STORE_COST_NOTES.costsUnavailable)).toBeInTheDocument();
+    expect(await screen.findByText(STORE_COST_NOTES.costsUnavailable)).toBeInTheDocument();
+  });
+
+  it("never waits on a hung cost read: billing renders, the section streams in later", async () => {
+    snapshot.mockReturnValue(new Promise(() => {}));
+    render(await EstateBilling({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByRole("heading", { name: "Billing" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Cost per store" })).toBeNull();
   });
 });

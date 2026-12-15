@@ -13,7 +13,7 @@ import {
   type DeliveryPage,
 } from "@/lib/delivery";
 import { DELIVERY_PAGE_SIZE, fetchEmailSends, fetchEstateTenants, fetchOutbox } from "@/lib/platform-api";
-import type { EstateTenant } from "@/lib/tenants";
+import { storeNameMap } from "@/lib/store-names";
 import { DeliveryView, type PageOf } from "./delivery-view";
 
 export const dynamic = "force-dynamic";
@@ -91,15 +91,6 @@ async function read<T>(load: () => Promise<DeliveryPage<T>>, page: number) {
  * writes check it again in `actions.ts`. The two lists are independent reads, so
  * one failing leaves the other usable.
  */
-/** mark8ly's tenant id (without the console's `mark8ly:` namespace) → name. */
-export function storeNameMap(tenants: readonly EstateTenant[]): Record<string, string> {
-  const names: Record<string, string> = {};
-  for (const t of tenants) {
-    if (t.source === "mark8ly" && t.id.startsWith("mark8ly:")) names[t.id.slice("mark8ly:".length)] = t.name;
-  }
-  return names;
-}
-
 export default async function DeliveryPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
   const jobsView = readView(params, "jobs", JOB_VIEWS, DEFAULT_JOB_VIEW);
