@@ -9,7 +9,13 @@ export const dynamic = "force-dynamic";
  * the console layout gate). Reads the stored snapshot; refreshes it from Cost
  * Explorer when it is 6 hours old (lib/costs/snapshot.ts).
  */
-export default async function CostsPage() {
+export default async function CostsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const one = (v: string | string[] | undefined) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
   const result = await getCostSnapshot();
   return (
     <div className="flex flex-col gap-6">
@@ -17,7 +23,7 @@ export default async function CostsPage() {
         title="Cloud costs"
         description="What each product costs to run on AWS, per account: this month so far and the last six months."
       />
-      <CostsView result={result} />
+      <CostsView result={result} filters={{ account: one(params.account), product: one(params.product) }} />
     </div>
   );
 }
