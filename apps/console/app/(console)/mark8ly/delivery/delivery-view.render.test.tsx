@@ -85,10 +85,15 @@ describe("tabs and rows", () => {
     expect(screen.getAllByText("webhook returned 500").length).toBeGreaterThan(0);
   });
 
-  it("shows the store's id as text: the tenant directory can't search by id", () => {
-    renderView();
-    expect(screen.getAllByText(TENANT).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("link", { name: TENANT })).not.toBeInTheDocument();
+  it("names the store, and falls back to a short id for one it can't name", () => {
+    renderView({ storeNames: { [TENANT]: "Glebe Flowers" } });
+    expect(screen.getAllByText("Glebe Flowers").length).toBeGreaterThan(0);
+    expect(screen.queryByText(TENANT)).not.toBeInTheDocument();
+  });
+
+  it("shows a short id when no names could be read", () => {
+    renderView({ storeNames: {} });
+    expect(screen.getAllByText("11111111…").length).toBeGreaterThan(0);
   });
 
   it("offers Retry and Give up only on jobs that can still be worked", () => {

@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { deliveryState, readPageNumber, readView } from "./page";
+import { deliveryState, readPageNumber, readView, storeNameMap } from "./page";
 
 describe("readView", () => {
   const VIEWS = [{ value: "a" }, { value: "b" }] as const;
+
+  it("maps mark8ly tenants by their own id, ignoring other products", () => {
+    expect(
+      storeNameMap([
+        { id: "mark8ly:t-1", name: "Glebe Flowers", status: "active", source: "mark8ly" },
+        { id: "helivanta:t-1", name: "Clinic", status: "active", source: "helivanta" },
+      ]),
+    ).toEqual({ "t-1": "Glebe Flowers" });
+  });
 
   it("takes an offered view and falls back to the default for anything else", () => {
     expect(readView({ jobs: "b" }, "jobs", VIEWS, "a")).toBe("b");
