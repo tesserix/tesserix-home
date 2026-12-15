@@ -2,7 +2,7 @@
 // directive; it also holds the dialog, selection and notice state.
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button, Callout, CalloutDescription, Input } from "@tesserix/web";
 
@@ -125,6 +125,10 @@ function JobsPanel({ jobs, view, state }: { jobs: PageOf<JobRow>; view: string; 
   const [giveUp, setGiveUp] = useState<JobRow | null>(null);
   const [reason, setReason] = useState("");
   const [giveUpError, setGiveUpError] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState(0);
+  // A selection belongs to the rows it was made on: a new filter, page or refresh starts empty,
+  // so the bulk bar never acts on rows the operator can no longer see.
+  useEffect(() => setSelected(new Set()), [jobs.rows]);
 
   async function retry(job: JobRow) {
     setBusy(true);
@@ -159,7 +163,16 @@ function JobsPanel({ jobs, view, state }: { jobs: PageOf<JobRow>; view: string; 
       label: "Retry selected",
       async run(ids) {
         setNotice(null);
-        const result = await retryJobsAction(ids);
+        // Only jobs that can still be worked: retrying a given-up job would undo the give-up
+        // (mark8ly clears its reason) and a delivered one is refused anyway.
+        const workable = new Set(jobs.rows.filter(isWorkable).map((row) => row.id));
+        const retryable = ids.filter((id) => workable.has(id));
+        setSkipped(ids.length - retryable.length);
+        if (retryable.length === 0) {
+          setBulk([]);
+          return;
+        }
+        const result = await retryJobsAction(retryable);
         // Thrown so the table keeps the selection and shows it inline: nothing
         // was retried, and clearing the rows would imply it was.
         if (!result.ok) throw new Error(result.message);
@@ -267,6 +280,7 @@ function JobsPanel({ jobs, view, state }: { jobs: PageOf<JobRow>; view: string; 
         <Callout variant={bulkFailed.length > 0 ? "warning" : "info"} role="status">
           <CalloutDescription>
             {bulk.length - bulkFailed.length} queued for another try, {bulkFailed.length} not retried.
+            {skipped > 0 ? ` ${skipped} skipped: already delivered or given up.` : ""}
           </CalloutDescription>
           {bulkFailed.length > 0 ? (
             <ul className="mt-1 list-disc pl-5 text-sm">

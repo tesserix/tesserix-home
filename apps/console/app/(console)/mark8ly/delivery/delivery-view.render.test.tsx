@@ -198,6 +198,32 @@ describe("bulk retry", () => {
     expect(screen.getByText("job_two — Already delivered")).toBeInTheDocument();
   });
 
+  it("never retries a delivered or given-up job, even when everything is selected", async () => {
+    vi.mocked(retryJobsAction).mockResolvedValue({ ok: true, results: [{ id: "job_failed", ok: true }, { id: "job_two", ok: true }] });
+    renderView();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select all rows on this page" }));
+    await userEvent.click(screen.getByRole("button", { name: "Retry selected" }));
+    expect(retryJobsAction).toHaveBeenCalledWith(["job_failed", "job_two"]);
+    expect(await screen.findByText(/2 skipped: already delivered or given up/i)).toBeInTheDocument();
+  });
+
+  it("clears the selection when the list changes", async () => {
+    const { rerender } = renderView();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Select order.created/ }));
+    expect(screen.getByRole("button", { name: "Retry selected" })).toBeInTheDocument();
+    rerender(
+      <DeliveryView
+        jobs={page([SECOND])}
+        emails={page([BOUNCED])}
+        jobsView="stuck"
+        emailsView="failed"
+        jobsState={{ kind: "ready" }}
+        emailsState={{ kind: "ready" }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Retry selected" })).not.toBeInTheDocument();
+  });
+
   it("reports a whole-batch refusal inline and keeps the selection", async () => {
     vi.mocked(retryJobsAction).mockResolvedValue({
       ok: false,
