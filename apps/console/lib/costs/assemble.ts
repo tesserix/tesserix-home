@@ -33,6 +33,9 @@ export interface CostSnapshot {
   readonly forecast: number | null;
   /** Credits applied, as positive amounts, for months that had any. */
   readonly credits: Record<string, number>;
+  /** mark8ly production's whole account by AWS service (usage only), for last month and this
+   *  month to date; absent when the account isn't configured or the snapshot predates it. */
+  readonly mark8lyByService?: { accountId: string; months: Record<string, Record<string, number>> };
 }
 
 export interface CostInputs {
@@ -41,6 +44,8 @@ export interface CostInputs {
   /** AWS's forecast for tomorrow to the month's end; null when it has none or none is left. */
   readonly forecast: GetCostForecastResponse | null;
   readonly accounts: readonly { id: string; name: string }[];
+  /** Pages of a by-SERVICE read of one account, last month to today; absent when not configured. */
+  readonly mark8lyByService?: { accountId: string; pages: GetCostAndUsageResponse[] };
 }
 
 const MONTHS_SHOWN = 6;
@@ -111,5 +116,27 @@ export function assembleSnapshot(input: CostInputs & { now: Date }): CostSnapsho
     lastMonth: totals[months[months.length - 1]] ?? 0,
     forecast,
     credits,
+    ...(input.mark8lyByService && {
+      mark8lyByService: {
+        accountId: input.mark8lyByService.accountId,
+        months: byService(input.mark8lyByService.pages, [months[months.length - 1], currentMonth]),
+      },
+    }),
   };
+}
+
+function byService(pages: GetCostAndUsageResponse[], months: string[]): Record<string, Record<string, number>> {
+  const out: Record<string, Record<string, number>> = Object.fromEntries(months.map((m) => [m, {}]));
+  for (const page of pages) {
+    for (const period of page.ResultsByTime ?? []) {
+      const month = out[period.TimePeriod?.Start?.slice(0, 7) ?? ""];
+      if (!month) continue;
+      for (const group of period.Groups ?? []) {
+        const service = group.Keys?.[0];
+        const amount = Number(group.Metrics?.UnblendedCost?.Amount ?? 0);
+        if (service && Number.isFinite(amount)) month[service] = (month[service] ?? 0) + amount;
+      }
+    }
+  }
+  return out;
 }

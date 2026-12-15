@@ -35,6 +35,15 @@ describe("cloud cost snapshots in Postgres", () => {
     expect(latest?.fetchedAt.toISOString()).toBe("2026-12-15T07:00:00.000Z");
   });
 
+  it("round-trips mark8ly's costs by service", async () => {
+    const withServices = {
+      ...body("services"),
+      mark8lyByService: { accountId: "838547582458", months: { "2026-12": { "AWS Lambda": 0.25 } } },
+    } as CostSnapshot;
+    await saveSnapshot(withServices, new Date("2026-12-15T08:00:00Z"));
+    expect((await latestSnapshot())?.body.mark8lyByService).toEqual(withServices.mark8lyByService);
+  });
+
   it("has nothing before the first read", async () => {
     await expect(latestSnapshot()).resolves.toBeNull();
   });

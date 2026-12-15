@@ -121,3 +121,52 @@ describe("assembleSnapshot", () => {
     expect(snap.forecast).toBeCloseTo(6.1, 6);
   });
 });
+
+describe("assembleSnapshot: mark8ly production by AWS service", () => {
+  /** One by-service page: per month, [service, amount] groups. */
+  const byService = (months: Record<string, [string, string][]>): GetCostAndUsageResponse => ({
+    ResultsByTime: Object.entries(months).map(([month, groups]) => ({
+      TimePeriod: { Start: `${month}-01`, End: "x" },
+      Groups: groups.map(([service, amount]) => ({
+        Keys: [service],
+        Metrics: { UnblendedCost: { Amount: amount, Unit: "USD" } },
+      })),
+    })),
+  });
+  const base = { now: NOW, usage: [], credits: [], forecast: null, accounts: ACCOUNTS };
+
+  it("keeps last month and this month per service, merging pages and skipping an empty service", () => {
+    const snap = assembleSnapshot({
+      ...base,
+      mark8lyByService: {
+        accountId: PROD,
+        pages: [
+          byService({
+            "2026-11": [
+              ["Amazon Simple Storage Service", "1.5"],
+              ["", "9"],
+            ],
+            "2026-12": [["AWS Lambda", "0.25"]],
+          }),
+          byService({ "2026-11": [["Amazon Simple Storage Service", "0.5"], ["AWS Lambda", "2"]] }),
+        ],
+      },
+    });
+    expect(snap.mark8lyByService).toEqual({
+      accountId: PROD,
+      months: {
+        "2026-11": { "Amazon Simple Storage Service": 2, "AWS Lambda": 2 },
+        "2026-12": { "AWS Lambda": 0.25 },
+      },
+    });
+  });
+
+  it("has both months even when AWS returned nothing for one", () => {
+    const snap = assembleSnapshot({ ...base, mark8lyByService: { accountId: PROD, pages: [] } });
+    expect(snap.mark8lyByService).toEqual({ accountId: PROD, months: { "2026-11": {}, "2026-12": {} } });
+  });
+
+  it("leaves the field out when the account isn't configured", () => {
+    expect(assembleSnapshot(base)).not.toHaveProperty("mark8lyByService");
+  });
+});
