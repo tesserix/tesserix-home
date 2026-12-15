@@ -37,6 +37,7 @@ export function CostTable({
       onPageChange={() => {}}
       state={{ kind: "ready" }}
       emptyMessage="No costs in this window."
+      hidePager
     />
   );
 }

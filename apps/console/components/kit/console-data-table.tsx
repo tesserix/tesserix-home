@@ -94,6 +94,8 @@ export interface ConsoleDataTableProps<T> {
   onActionError?(actionId: string, message: string): void;
   onRetry?: () => void;
   onClearFilters?: () => void;
+  /** Hide the "Showing … / Page … of …" bar, for a table that always fits on one page. */
+  hidePager?: boolean;
 }
 
 /** Accessible name for the grid, so a screen-reader user knows what they landed in. */
@@ -154,6 +156,7 @@ export function ConsoleDataTable<T>({
   onActionError,
   onRetry,
   onClearFilters,
+  hidePager,
 }: ConsoleDataTableProps<T>) {
   const [runningAction, setRunningAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -324,32 +327,34 @@ export function ConsoleDataTable<T>({
         </TableBody>
       </Table>
 
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground" aria-live="polite">
-          {`Showing ${firstRow}–${lastRow} of ${total}`}
-        </p>
-        <Pagination>
-          <PaginationContent>
-            <PaginationItem>
-              <PaginationPrevious
-                disabled={page <= 1}
-                onClick={() => onPageChange(page - 1)}
-              />
-            </PaginationItem>
-            <PaginationItem>
-              <span className="px-3 text-sm text-muted-foreground">
-                {`Page ${page} of ${totalPages}`}
-              </span>
-            </PaginationItem>
-            <PaginationItem>
-              <PaginationNext
-                disabled={page >= totalPages}
-                onClick={() => onPageChange(page + 1)}
-              />
-            </PaginationItem>
-          </PaginationContent>
-        </Pagination>
-      </div>
+      {hidePager ? null : (
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {`Showing ${firstRow}–${lastRow} of ${total}`}
+          </p>
+          <Pagination>
+            <PaginationContent>
+              <PaginationItem>
+                <PaginationPrevious
+                  disabled={page <= 1}
+                  onClick={() => onPageChange(page - 1)}
+                />
+              </PaginationItem>
+              <PaginationItem>
+                <span className="px-3 text-sm text-muted-foreground">
+                  {`Page ${page} of ${totalPages}`}
+                </span>
+              </PaginationItem>
+              <PaginationItem>
+                <PaginationNext
+                  disabled={page >= totalPages}
+                  onClick={() => onPageChange(page + 1)}
+                />
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
+        </div>
+      )}
     </div>
   );
 }
