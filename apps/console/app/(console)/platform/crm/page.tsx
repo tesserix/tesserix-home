@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { ESTATE } from "@tesserix/console-core";
-import type { ReviewState } from "@/lib/crm";
+import { getCurrentSession, hasCapability } from "@tesserix/platform-auth";
+import { requiresCapability } from "@/lib/internal-access";
+import { fetchDriftingQueue, fetchDueQueue } from "@/lib/crm-queues";
+import { DRIFT_DAYS } from "@/lib/crm";
+import type { QueueRow } from "@/lib/db/crm-repo";
 import { ConsolePageHeader } from "@/components/kit/page-header";
 // Imported from `surface-state` and not from `states`: this is a server
 // component, and `states.tsx` is a "use client" module whose exports become
@@ -32,6 +36,8 @@ import {
 } from "@/lib/db/crm-filters";
 import type { FilterDescriptor, FilterValues } from "@/components/kit/filter-bar";
 import { OrganisationsView } from "./organisations-view";
+import { CrmTabs } from "./crm-tabs";
+import { CrmToolLinks } from "./crm-tool-links";
 
 /**
  * The CRM page: the organisation browse and search surface (#213), the
@@ -181,41 +187,6 @@ export function readOrganisationFilters(searchParams: OrganisationsSearchParams)
   }
 
   return filters;
-}
-
-const REVIEW_LISTS: readonly { review: ReviewState; label: string; href: string }[] = [
-  { review: "approved", label: "Organisations", href: "/platform/crm" },
-  { review: "pending", label: "Awaiting review", href: "/platform/crm?review=pending" },
-  { review: "rejected", label: "Rejected", href: "/platform/crm?review=rejected" },
-];
-
-/**
- * The team's list and the two review lists (migration 0060). Plain page links
- * with `aria-current`, like the CRM's own view links. Leads an agent adds wait
- * under "Awaiting review" until the morning audit or a person decides.
- */
-function ReviewListNav({ active, pendingCount }: { active: ReviewState; pendingCount: number | null }) {
-  return (
-    <nav className="flex gap-1 border-b border-border" aria-label="Review lists">
-      {REVIEW_LISTS.map((list) => (
-        <Link
-          key={list.review}
-          href={list.href}
-          aria-current={active === list.review ? "page" : undefined}
-          className={
-            active === list.review
-              ? "border-b-2 border-foreground px-3 py-2 text-sm font-medium text-foreground"
-              : "border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
-          }
-        >
-          {list.label}
-          {list.review === "pending" && pendingCount ? (
-            <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">{pendingCount}</span>
-          ) : null}
-        </Link>
-      ))}
-    </nav>
-  );
 }
 
 /**
@@ -374,6 +345,62 @@ function withoutCursor(searchParams: OrganisationsSearchParams): OrganisationsSe
   return rest;
 }
 
+/** How many due organisations the follow-ups strip lists. */
+const STRIP_SIZE = 5;
+
+interface StripData {
+  due: readonly QueueRow[];
+  dueTotal: number;
+  driftingTotal: number;
+}
+
+/** The strip's reads. `null` on any failure: the strip hides, the list stays. */
+async function readFollowUpsStrip(): Promise<StripData | null> {
+  try {
+    const [due, drifting] = await Promise.all([
+      fetchDueQueue({}, STRIP_SIZE),
+      // Only the total is shown, so one row is enough.
+      fetchDriftingQueue({}, DRIFT_DAYS, 1),
+    ]);
+    return { due: due.rows.slice(0, STRIP_SIZE), dueTotal: due.total, driftingTotal: drifting.total };
+  } catch {
+    return null;
+  }
+}
+
+/** The follow-ups queue in brief, above the leads list. */
+function FollowUpsStrip({ data }: { data: StripData }) {
+  return (
+    <section aria-label="Follow-ups" className="flex flex-col gap-2 rounded-md border border-border p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-sm font-medium tabular-nums">
+          {data.dueTotal} due · {data.driftingTotal} drifting
+        </p>
+        <Link href="/platform/crm/follow-ups" className="text-sm text-muted-foreground hover:text-foreground hover:underline">
+          All follow-ups →
+        </Link>
+      </div>
+      {data.due.length > 0 ? (
+        <ul className="flex flex-col gap-1 text-sm">
+          {data.due.map((row) => (
+            <li key={row.id} className="flex flex-wrap gap-x-3">
+              <Link href={`/platform/crm/${row.organisationId}`} className="font-medium hover:underline">
+                {row.organisationName}
+              </Link>
+              {row.nextActionNote ? <span className="text-muted-foreground">{row.nextActionNote}</span> : null}
+              {row.nextActionAt ? (
+                <span className="text-muted-foreground tabular-nums">
+                  {new Date(row.nextActionAt).toLocaleDateString()}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
 export interface OrganisationsStateInput {
   error: unknown;
   rows: readonly OrganisationListRow[];
@@ -395,6 +422,11 @@ export default async function OrganisationsPage({
   searchParams: Promise<OrganisationsSearchParams>;
 }) {
   const resolvedSearchParams = await searchParams;
+  // Started first, read last: a slow queue must not hold up the list.
+  const stripPromise = readFollowUpsStrip();
+  // Discoverability only: the import page and its action enforce `crm-import`.
+  const session = await getCurrentSession();
+  const canImport = !requiresCapability() || hasCapability(session?.roles, "crm-import");
   const filters = readOrganisationFilters(resolvedSearchParams);
   // Every active filter counts toward `filtered`, not just `search`: an
   // empty result under any one of them must resolve to `filtered-empty`
@@ -470,15 +502,22 @@ export default async function OrganisationsPage({
   const pendingCount = await listOrganisations({ review: "pending" }, 1)
     .then((p) => p.total)
     .catch(() => null);
+  const strip = await stripPromise;
 
   return (
     <div className="flex flex-col gap-6">
       <ConsolePageHeader
         title="CRM"
         description="Every business the CRM knows about, searchable by name, contact, or handle."
+        actions={<CrmToolLinks canImport={canImport} />}
       />
 
-      <ReviewListNav active={filters.review ?? "approved"} pendingCount={pendingCount} />
+      <CrmTabs
+        current={filters.review === "pending" || filters.review === "rejected" ? filters.review : "leads"}
+        pendingCount={pendingCount}
+      />
+
+      {strip ? <FollowUpsStrip data={strip} /> : null}
 
       <OrganisationsView
         rows={rows}

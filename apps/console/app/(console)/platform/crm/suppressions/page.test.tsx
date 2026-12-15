@@ -101,3 +101,12 @@ describe("CrmSuppressionsPage", () => {
     expect(screen.queryByText(EMPTY_MESSAGE)).toBeNull();
   });
 });
+
+describe("the CRM tabs on the do-not-contact page", () => {
+  it("marks Do-not-contact as the current tab", async () => {
+    listSuppressions.mockResolvedValue([]);
+    await renderPage();
+    const nav = screen.getByRole("navigation", { name: "CRM sections" });
+    expect(nav.querySelector("a[aria-current='page']")?.textContent).toBe("Do-not-contact");
+  });
+});

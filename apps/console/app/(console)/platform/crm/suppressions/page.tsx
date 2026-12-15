@@ -12,6 +12,7 @@ import { resolveState, type SurfaceState } from "@/components/kit/surface-state"
 import { dbReadError } from "@/lib/db-read-error";
 import { listSuppressions, type SuppressionRow } from "@/lib/db/crm-repo";
 import { SuppressionsView } from "./suppressions-view";
+import { CrmTabs } from "../crm-tabs";
 
 /**
  * The do-not-contact list.
@@ -53,6 +54,8 @@ export default async function CrmSuppressionsPage() {
         description="People and businesses who asked not to be contacted. Checked before an outbound email or DM."
         breadcrumbs={[{ label: "CRM", href: "/platform/crm" }, { label: "Do-not-contact" }]}
       />
+
+      <CrmTabs current="suppressions" />
 
       <SuppressionsView suppressions={rows} state={state} emptyMessage={EMPTY_MESSAGE} />
     </div>

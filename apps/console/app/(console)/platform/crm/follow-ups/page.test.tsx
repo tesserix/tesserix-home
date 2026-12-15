@@ -12,11 +12,6 @@ const wonWithoutConversion = vi.fn();
 const funnelSummary = vi.fn();
 const fetchConversionSignal = vi.fn();
 
-// The page reads the session only to decide whether to offer "Import leads".
-vi.mock("@tesserix/platform-auth", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tesserix/platform-auth")>()),
-  getCurrentSession: async () => null,
-}));
 vi.mock("@/lib/db/crm-repo", () => ({
   wonWithoutConversion: (...args: unknown[]) => wonWithoutConversion(...args),
   closedOpportunities: (...args: unknown[]) => closedOpportunities(...args),
@@ -1240,5 +1235,18 @@ describe("the Funnel tab", () => {
     // see `funnel-tab.tsx`'s header. The filters stay on the URL and are
     // simply not passed to the read.
     expect(funnelSummary).toHaveBeenCalledWith();
+  });
+});
+
+describe("the CRM tabs on the follow-ups page", () => {
+  it("marks Follow-ups as the current tab and no longer carries its own tool links", async () => {
+    dueOpportunities.mockResolvedValue(queuePage([]));
+    driftingOpportunities.mockResolvedValue(queuePage([]));
+    await renderCrmPage();
+
+    const nav = screen.getByRole("navigation", { name: "CRM sections" });
+    expect(nav.querySelector("a[aria-current='page']")?.textContent).toBe("Follow-ups");
+    // Import lives on the leads page now; do-not-contact is a tab.
+    expect(screen.queryByRole("link", { name: "Import leads" })).toBeNull();
   });
 });

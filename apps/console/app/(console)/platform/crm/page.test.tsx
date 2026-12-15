@@ -1,14 +1,29 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { OrganisationListRow } from "@/lib/db/crm-repo";
 import { UNKNOWN_COUNTRY, UNKNOWN_FOLLOWERS } from "@/lib/db/crm-filters";
 import { COUNTRY_LABELS } from "@/lib/db/crm-country";
 
 const listOrganisations = vi.fn();
+const fetchDueQueue = vi.fn();
+const fetchDriftingQueue = vi.fn();
+const session = { roles: ["read", "crm"] as string[] };
 
 vi.mock("@/lib/db/crm-repo", () => ({
   listOrganisations: (...args: unknown[]) => listOrganisations(...args),
 }));
+
+vi.mock("@/lib/crm-queues", () => ({
+  fetchDueQueue: (...args: unknown[]) => fetchDueQueue(...args),
+  fetchDriftingQueue: (...args: unknown[]) => fetchDriftingQueue(...args),
+}));
+
+// The page reads the session only to decide whether to offer Import.
+vi.mock("@tesserix/platform-auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tesserix/platform-auth")>()),
+  getCurrentSession: async () => ({ sub: "op-1", roles: session.roles }),
+}));
+vi.mock("@/lib/internal-access", () => ({ requiresCapability: () => true }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -18,8 +33,13 @@ vi.mock("next/navigation", () => ({
 
 import Page, { ORGANISATION_FILTERS } from "./page";
 
+const EMPTY_QUEUE = { rows: [], total: 0, precedingCount: 0, nextCursor: null, previousCursor: null };
+
 beforeEach(() => {
   listOrganisations.mockReset();
+  fetchDueQueue.mockReset().mockResolvedValue(EMPTY_QUEUE);
+  fetchDriftingQueue.mockReset().mockResolvedValue(EMPTY_QUEUE);
+  session.roles = ["read", "crm"];
 });
 
 const ORG_ROW: OrganisationListRow = {
@@ -146,21 +166,24 @@ describe("OrganisationsPage", () => {
       expect(listOrganisations.mock.calls[0][0]).toEqual({});
     });
 
-    it("links the three lists, marks the current one, and counts what awaits review", async () => {
+    it("shows the CRM tabs with Leads current and counts what awaits review", async () => {
       listOrganisations.mockImplementation(async (filter: { review?: string }) =>
         filter.review === "pending" ? orgPage([], { total: 3 }) : orgPage([ORG_ROW]),
       );
       render(await Page({ searchParams: Promise.resolve({}) }));
 
-      const nav = screen.getByRole("navigation", { name: "Review lists" });
-      const links = Array.from(nav.querySelectorAll("a"));
-      expect(links.map((a) => a.getAttribute("href"))).toEqual([
-        "/platform/crm",
-        "/platform/crm?review=pending",
-        "/platform/crm?review=rejected",
-      ]);
-      expect(links[0].getAttribute("aria-current")).toBe("page");
-      expect(links[1].textContent).toContain("3");
+      const nav = screen.getByRole("navigation", { name: "CRM sections" });
+      const current = nav.querySelector("a[aria-current='page']");
+      expect(current?.textContent).toBe("Leads");
+      expect(screen.getByRole("link", { name: /Awaiting review/ }).textContent).toContain("3");
+    });
+
+    it("marks the review list it is showing as the current tab", async () => {
+      listOrganisations.mockResolvedValue(orgPage([]));
+      render(await Page({ searchParams: Promise.resolve({ review: "rejected" }) }));
+
+      const nav = screen.getByRole("navigation", { name: "CRM sections" });
+      expect(nav.querySelector("a[aria-current='page']")?.textContent).toBe("Rejected");
     });
   });
 
@@ -699,5 +722,71 @@ describe("OrganisationsPage", () => {
         );
       }
     });
+  });
+});
+
+function queueRow(index: number) {
+  return {
+    id: `opp-${index}`,
+    organisationId: `org-${index}`,
+    organisationName: `Due Org ${index}`,
+    product: null,
+    stage: "contacted" as const,
+    owner: null,
+    nextActionAt: "2026-12-10T00:00:00.000Z",
+    nextActionNote: `Call back ${index}`,
+    lastContactedAt: null,
+    quietSince: "2026-12-01T00:00:00.000Z",
+    isStarred: false,
+  };
+}
+
+describe("the follow-ups strip", () => {
+  it("counts due and drifting, lists up to five due organisations, and links the queue", async () => {
+    listOrganisations.mockResolvedValue(orgPage([ORG_ROW]));
+    fetchDueQueue.mockResolvedValue({ ...EMPTY_QUEUE, rows: [0, 1, 2, 3, 4].map(queueRow), total: 7 });
+    fetchDriftingQueue.mockResolvedValue({ ...EMPTY_QUEUE, total: 3 });
+
+    render(await Page({ searchParams: Promise.resolve({}) }));
+
+    const strip = screen.getByRole("region", { name: "Follow-ups" });
+    expect(strip).toHaveTextContent("7 due · 3 drifting");
+    expect(fetchDueQueue).toHaveBeenCalledWith({}, 5);
+
+    const due = within(strip).getAllByRole("listitem");
+    expect(due).toHaveLength(5);
+    const first = within(due[0]).getByRole("link", { name: "Due Org 0" });
+    expect(first).toHaveAttribute("href", "/platform/crm/org-0");
+    expect(due[0]).toHaveTextContent("Call back 0");
+
+    expect(within(strip).getByRole("link", { name: /All follow-ups/ })).toHaveAttribute(
+      "href",
+      "/platform/crm/follow-ups",
+    );
+  });
+
+  it("hides itself, never the list, when the queue read fails", async () => {
+    listOrganisations.mockResolvedValue(orgPage([ORG_ROW]));
+    fetchDueQueue.mockRejectedValue(new Error("platform-api down"));
+
+    render(await Page({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.queryByRole("region", { name: "Follow-ups" })).toBeNull();
+    expect(screen.getByText("Glebe Flowers")).toBeInTheDocument();
+  });
+});
+
+describe("Import on the CRM page", () => {
+  it("is not offered to a CRM editor without crm-import", async () => {
+    listOrganisations.mockResolvedValue(orgPage([]));
+    render(await Page({ searchParams: Promise.resolve({}) }));
+    expect(screen.queryByRole("link", { name: "Import" })).toBeNull();
+  });
+
+  it("is offered to someone who holds crm-import", async () => {
+    session.roles = ["read", "crm", "crm-import"];
+    listOrganisations.mockResolvedValue(orgPage([]));
+    render(await Page({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByRole("link", { name: "Import" })).toHaveAttribute("href", "/platform/crm-import");
   });
 });

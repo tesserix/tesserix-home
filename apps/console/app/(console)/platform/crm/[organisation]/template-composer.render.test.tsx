@@ -293,6 +293,20 @@ describe("TemplateComposer — no templates", () => {
     render(<TemplateComposer organisationId={ORG_ID} templates={[]} contacts={[CONTACT]} />);
 
     expect(screen.getByText(/No DM templates yet/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /author one/i })).toHaveAttribute(
+      "href",
+      "/platform/crm/templates",
+    );
     expect(screen.queryByRole("button", { name: /Copy & log/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("TemplateComposer — templates link", () => {
+  it("links to Manage templates beside the composer", () => {
+    render(<TemplateComposer organisationId={ORG_ID} templates={[TEMPLATE]} contacts={[CONTACT]} />);
+    expect(screen.getByRole("link", { name: "Manage templates" })).toHaveAttribute(
+      "href",
+      "/platform/crm/templates",
+    );
   });
 });

@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { consolePath } from "@tesserix/console-core";
 import {
   Button,
   Label,
@@ -16,6 +18,8 @@ import type { ContactRow } from "@/lib/db/crm-repo";
 import type { TemplateRow } from "@/lib/db/crm-templates";
 import { copyAndLogDm, previewTemplate } from "./actions";
 import { ErrorNote } from "./error-note";
+
+const TEMPLATES_PATH = consolePath("platform.crmTemplates");
 
 /**
  * Send a templated DM to one lead: pick a template, pick a contact, read the
@@ -191,7 +195,11 @@ export function TemplateComposer({
   if (templates.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        No DM templates yet. Author one under CRM → Templates.
+        No DM templates yet.{" "}
+        <Link href={TEMPLATES_PATH} className="underline underline-offset-2 hover:text-foreground">
+          Author one
+        </Link>
+        .
       </p>
     );
   }
@@ -201,9 +209,18 @@ export function TemplateComposer({
       aria-labelledby="template-composer-heading"
       className="flex flex-col gap-3 border-b border-border pb-4"
     >
-      <h3 id="template-composer-heading" className="text-sm font-medium">
-        Send a templated DM
-      </h3>
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 id="template-composer-heading" className="text-sm font-medium">
+          Send a templated DM
+        </h3>
+        {/* Templates are off the rail; this is the way to them. */}
+        <Link
+          href={TEMPLATES_PATH}
+          className="text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+        >
+          Manage templates
+        </Link>
+      </div>
 
       <div className="flex flex-wrap items-end gap-2">
         <div>

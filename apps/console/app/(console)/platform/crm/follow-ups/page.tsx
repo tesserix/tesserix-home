@@ -1,9 +1,7 @@
 import Link from "next/link";
-import { getCurrentSession, hasCapability } from "@tesserix/platform-auth";
 import { ESTATE } from "@tesserix/console-core";
-import { requiresCapability } from "@/lib/internal-access";
 import { ConsolePageHeader } from "@/components/kit/page-header";
-import { CrmToolLinks } from "../crm-tool-links";
+import { CrmTabs } from "../crm-tabs";
 import type { QueueItem, QueueStatus, QueueStatusTone } from "@/components/kit/queue-list";
 import type { FilterDescriptor, FilterValues } from "@/components/kit/filter-bar";
 // Imported from `surface-state` and not from `states`: this is a server
@@ -519,9 +517,6 @@ export default async function CrmPage({
   searchParams: Promise<QueueSearchParams>;
 }) {
   const resolvedSearchParams = await searchParams;
-  // Discoverability only: the import page and its action enforce `crm-import`.
-  const session = await getCurrentSession();
-  const canImport = !requiresCapability() || hasCapability(session?.roles, "crm-import");
   const activeTab = readTab(resolvedSearchParams);
   // Read against the active tab: which stages are admissible differs between
   // the Work and Closed tabs, and a stage neither can return is dropped
@@ -570,8 +565,9 @@ export default async function CrmPage({
         title="Follow-ups"
         description="Leads and opportunities that need a rep's attention today."
         breadcrumbs={[{ label: "CRM", href: "/platform/crm" }, { label: "Follow-ups" }]}
-        actions={<CrmToolLinks canImport={canImport} />}
       />
+
+      <CrmTabs current="follow-ups" />
 
       <CrmTabNav searchParams={resolvedSearchParams} active={activeTab} />
 
