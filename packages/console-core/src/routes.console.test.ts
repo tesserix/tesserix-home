@@ -48,6 +48,8 @@ describe("consolePath", () => {
     // federated `/admin/kpis` and `/admin/entities/{type}`, and expo-router
     // has no screen for any of them. apps/web's mark8ly rail is eight screens
     // over mark8ly's own tables, which is a different surface, not these.
+    // "mark8ly.delivery" is console-only like "mark8ly.signups": it was never
+    // an apps/web page, and expo-router has no screen for it.
     // "mark8ly.emailTemplates" is excluded for the second reason ONLY, and it
     // is the only mark8ly id where that is the whole story: apps/web does serve
     // this surface and the route records the path, but expo-router has no
@@ -63,6 +65,7 @@ describe("consolePath", () => {
         id === "mark8ly.billing" ||
         id === "mark8ly.billingCatalog" ||
         id === "mark8ly.emailTemplates" ||
+        id === "mark8ly.delivery" ||
         id === "mark8ly.signups" ||
         id === "mark8ly.signupSessions" ||
         id === "mark8ly.announcements" ||
@@ -149,6 +152,8 @@ describe("console-native surfaces record no apps/web path", () => {
     //   - mark8ly.signupSessions: the same, one level down. The rows
     //     behind the funnel's counts come from a federated read (#447) that
     //     postdates apps/web entirely.
+    //   - mark8ly.delivery: failed background jobs and emails with retry —
+    //     apps/web never showed delivery health, so there is no predecessor.
     //   - platform.agentKeys: keys for the CRM connector's agents (Muse, the
     //     morning audit), which postdate apps/web entirely.
     //   - platform.costs: the AWS bill per account and product, from Cost
@@ -169,6 +174,7 @@ describe("console-native surfaces record no apps/web path", () => {
       "mark8ly.overview",
       "mark8ly.tenants",
       "mark8ly.users",
+      "mark8ly.delivery",
       "platform.profile",
       "platform.auditLog",
       "platform.agentKeys",

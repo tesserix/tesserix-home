@@ -45,6 +45,7 @@ describe("mark8lyNav", () => {
       "Billing",
       "Announcements",
       "Email templates",
+      "Delivery",
       "Migration fast-path review",
     ]);
     expect(navItems(mark8lyNav).map((item) => item.route)).toEqual([
@@ -54,6 +55,7 @@ describe("mark8lyNav", () => {
       "mark8ly.billing",
       "mark8ly.announcements",
       "mark8ly.emailTemplates",
+      "mark8ly.delivery",
       "mark8ly.migrationFastPath",
     ]);
   });
