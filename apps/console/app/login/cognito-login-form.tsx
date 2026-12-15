@@ -4,9 +4,10 @@ import { useEffect, useState, useTransition } from "react";
 import {
   AuthCredentialForm,
   AuthOtpStep,
-  AuthPasskeyPrompt,
   AuthPanel,
   AuthPasswordResetRequest,
+  AuthProviderButton,
+  AuthProviderList,
   AuthSetPasswordForm,
   type AuthCredentialValues,
 } from "@tesserix/web";
@@ -24,6 +25,8 @@ import {
 } from "@/lib/auth/cognito-signin";
 import { getAssertion, isCancel, passkeysSupported } from "@/lib/auth/webauthn-browser";
 
+/** The last address that signed in on this device, so a passkey is one click next time. */
+const LAST_EMAIL_KEY = "tx_console_last_email";
 const PASSKEY_CANCELLED = "Passkey sign-in was cancelled. Try again, or use your password.";
 
 /**
@@ -49,7 +52,11 @@ export function CognitoLoginForm({ returnTo }: { readonly returnTo: string }) {
   const [pending, startTransition] = useTransition();
   // After mount: the server cannot know, and a first render that differs would not hydrate.
   const [passkeys, setPasskeys] = useState(false);
-  useEffect(() => setPasskeys(passkeysSupported()), []);
+  useEffect(() => {
+    setPasskeys(passkeysSupported());
+    const remembered = readLastEmail();
+    if (remembered) setValues((v) => (v.loginName ? v : { ...v, loginName: remembered }));
+  }, []);
 
   function run(action: () => Promise<CognitoSignInOutcome>) {
     setError(null);
@@ -83,6 +90,7 @@ export function CognitoLoginForm({ returnTo }: { readonly returnTo: string }) {
     setConfirm("");
     switch (result.outcome) {
       case "complete":
+        rememberEmail(values.loginName.trim());
         window.location.assign(result.redirectTo);
         return;
       case "totp":
@@ -135,12 +143,14 @@ export function CognitoLoginForm({ returnTo }: { readonly returnTo: string }) {
       ) : null}
 
       {step.name === "credentials" && passkeys ? (
-        <AuthPasskeyPrompt
-          onUsePasskey={signInWithPasskey}
-          loading={pending}
-          description="Enter your email above, then use Touch ID, Face ID or your device PIN."
-          actionLabel="Sign in with a passkey"
-        />
+        <AuthProviderList label="or">
+          <AuthProviderButton
+            provider="passkey"
+            label="Sign in with a passkey"
+            disabled={pending}
+            onClick={signInWithPasskey}
+          />
+        </AuthProviderList>
       ) : null}
 
       {step.name === "totp" ? (
@@ -243,4 +253,21 @@ export function CognitoLoginForm({ returnTo }: { readonly returnTo: string }) {
       ) : null}
     </AuthPanel>
   );
+}
+
+function readLastEmail(): string | null {
+  try {
+    return window.localStorage.getItem(LAST_EMAIL_KEY);
+  } catch {
+    return null; // storage blocked (private mode, policy): the field just starts empty
+  }
+}
+
+function rememberEmail(email: string): void {
+  if (!email) return;
+  try {
+    window.localStorage.setItem(LAST_EMAIL_KEY, email);
+  } catch {
+    // storage blocked: nothing to remember
+  }
 }
