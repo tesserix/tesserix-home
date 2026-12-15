@@ -126,6 +126,21 @@ describe("the CRM import door", () => {
   });
 });
 
+describe("the cloud costs page", () => {
+  // The organisation's bill: the same capability as mark8ly's Billing, super-admin only today.
+  it("is gated on billing", () => {
+    expect(consolePath("platform.costs")).toBe("/platform/costs");
+    expect(capabilityForPath(consolePath("platform.costs"))).toBe("billing");
+  });
+
+  it("is absent from a CRM editor's rail", () => {
+    const names = (caps: string[]) =>
+      visibleNav(platformNav, caps, true).flatMap((e) => (isNavGroup(e) ? e.items.map((i) => i.name) : [e.name]));
+    expect(names(["read", "crm"])).not.toContain("Cloud costs");
+    expect(names(["read", "platform", "billing"])).toContain("Cloud costs");
+  });
+});
+
 describe("the agent keys page", () => {
   // Issuing a key that writes to the CRM as an agent is credential management:
   // super-admin only, never the social media team.

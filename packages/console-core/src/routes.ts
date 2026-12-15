@@ -450,6 +450,13 @@ export const ROUTES = {
     mobile: "/platform/agent-keys",
     capability: "rotate-credentials",
   },
+  // The organisation's AWS bill per account and product, from Cost Explorer
+  // in the management account. `billing`, as mark8ly's revenue Billing page:
+  // money in and money out are read by the same people.
+  "platform.costs": {
+    mobile: "/platform/costs",
+    capability: "billing",
+  },
   // §8.2's two reads — recurring plans and expiring trials — from
   // platform-api's billing module (#358).
   //
