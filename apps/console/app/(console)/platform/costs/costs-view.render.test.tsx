@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import type { CostSnapshot } from "@/lib/costs/assemble";
 import { CostsView } from "./costs-view";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/platform/costs",
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 const SNAPSHOT: CostSnapshot = {
   generatedAt: "2026-12-15T10:00:00.000Z",
@@ -106,5 +112,43 @@ describe("CostsView", () => {
     unmount();
     render(<CostsView result={{ state: "unavailable" }} />);
     expect(screen.getByText(/Couldn't read costs from AWS/)).toBeInTheDocument();
+  });
+
+  describe("filters", () => {
+    const ok = { state: "ok" as const, snapshot: SNAPSHOT, fetchedAt: SNAPSHOT.generatedAt, stale: false };
+
+    it("offers account and product filters built from the bill", () => {
+      render(<CostsView result={ok} />);
+      expect(screen.getByLabelText("Account")).toBeInTheDocument();
+      expect(screen.getByLabelText("Product")).toBeInTheDocument();
+    });
+
+    it("narrows the table to the filtered product and totals only those rows, as a chip", () => {
+      render(<CostsView result={ok} filters={{ product: "mark8ly" }} />);
+      const table = screen.getByRole("table", { name: "Cost per product and account" });
+      expect(within(table).getByText("mark8ly · production")).toBeInTheDocument();
+      expect(within(table).getByText("mark8ly · development")).toBeInTheDocument();
+      expect(within(table).queryByText("Shared / untagged · production")).not.toBeInTheDocument();
+      // 120.456 + 9.5 in November
+      expect(within(table).getByText("$129.96")).toBeInTheDocument();
+      expect(screen.getByText("Month to date").parentElement!.parentElement!).toHaveTextContent("$64.10");
+      expect(screen.getByText("Product: mark8ly")).toBeInTheDocument();
+      // Credits apply to the whole organisation, so they only show unfiltered.
+      expect(within(table).queryByText("Credits applied")).not.toBeInTheDocument();
+    });
+
+    it("filters by account, and treats 'shared' as the untagged rows", () => {
+      render(<CostsView result={ok} filters={{ account: "838547582458", product: "shared" }} />);
+      const table = screen.getByRole("table", { name: "Cost per product and account" });
+      expect(within(table).getByText("Shared / untagged · production")).toBeInTheDocument();
+      expect(within(table).queryByText("mark8ly · production")).not.toBeInTheDocument();
+      expect(screen.getByText("Account: production")).toBeInTheDocument();
+      expect(screen.getByText("Product: Shared / untagged")).toBeInTheDocument();
+    });
+
+    it("says so when the filters match nothing", () => {
+      render(<CostsView result={ok} filters={{ product: "roamie" }} />);
+      expect(screen.getByText("No costs match these filters.")).toBeInTheDocument();
+    });
   });
 });
