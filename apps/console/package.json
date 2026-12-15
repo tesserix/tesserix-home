@@ -25,6 +25,9 @@
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1188.0",
+    "@aws-sdk/client-cost-explorer": "^3.1190.0",
+    "@aws-sdk/client-organizations": "^3.1190.0",
+    "@aws-sdk/client-sts": "^3.1190.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@tesserix/aws-runtime": "workspace:*",
     "@tesserix/console-core": "workspace:*",
