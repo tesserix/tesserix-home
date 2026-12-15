@@ -42,7 +42,6 @@ describe("CostsView", () => {
 
   it("marks months without product tags, and shows credits on their own line", () => {
     render(<CostsView result={{ state: "ok", snapshot: SNAPSHOT, fetchedAt: SNAPSHOT.generatedAt, stale: false }} />);
-    expect(screen.getByRole("columnheader", { name: /Jun 2026.*no product tags/ })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /Dec 2026.*to date/ })).toBeInTheDocument();
     expect(screen.getByText("Credits applied")).toBeInTheDocument();
     expect(screen.getByText("−$25.00")).toBeInTheDocument();
@@ -57,6 +56,42 @@ describe("CostsView", () => {
     render(<CostsView result={{ state: "ok", snapshot: untagged, fetchedAt: SNAPSHOT.generatedAt, stale: false }} />);
     expect(screen.getByText(/No product tags in the bill yet/)).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /Dec 2026.*to date.*no product tags/ })).toBeInTheDocument();
+  });
+
+  it("leaves out months before any cost, empty rows, and the pager", () => {
+    const fresh: CostSnapshot = {
+      ...SNAPSHOT,
+      // A new organisation: nothing before December.
+      untaggedMonths: [...SNAPSHOT.months, SNAPSHOT.currentMonth],
+      rows: [
+        { accountId: "838547582458", accountName: "prod", product: null, months: {}, monthToDate: 15.42 },
+        { accountId: "111111111111", accountName: "Array of Sunshine", product: null, months: {}, monthToDate: 0.001 },
+        { accountId: "222222222222", accountName: "Identity", product: null, months: {}, monthToDate: 0 },
+      ],
+      totals: { "2026-12": 15.421 },
+      monthToDate: 15.421,
+      lastMonth: 0,
+      credits: { "2026-12": 15.421 },
+    };
+    render(<CostsView result={{ state: "ok", snapshot: fresh, fetchedAt: SNAPSHOT.generatedAt, stale: false }} />);
+    expect(screen.queryByRole("columnheader", { name: /Nov 2026/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Dec 2026/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Array of Sunshine/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Identity/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Page 1 of 1/)).not.toBeInTheDocument();
+  });
+
+  it("marks a month 'no product tags' only when it had cost", () => {
+    render(<CostsView result={{ state: "ok", snapshot: SNAPSHOT, fetchedAt: SNAPSHOT.generatedAt, stale: false }} />);
+    // June is in untaggedMonths but cost nothing: no marker (and, before November's first cost, no column).
+    expect(screen.queryByRole("columnheader", { name: /Jun 2026/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^Nov 2026$/ })).toBeInTheDocument();
+  });
+
+  it("shows month to date after credits", () => {
+    const covered = { ...SNAPSHOT, credits: { "2026-12": 84.1 } };
+    render(<CostsView result={{ state: "ok", snapshot: covered, fetchedAt: SNAPSHOT.generatedAt, stale: false }} />);
+    expect(screen.getByText("Month to date").parentElement!.parentElement!).toHaveTextContent("$0.00 after credits");
   });
 
   it("says when it is showing an older read", () => {

@@ -29,7 +29,13 @@ export function CostsView({ result }: { readonly result: CostSnapshotResult }) {
   }
 
   const { snapshot: s, fetchedAt, stale } = result;
-  const columns = [...s.months, s.currentMonth];
+  // From the first month with any cost: earlier months predate the organisation's use of AWS.
+  const firstCost = s.months.findIndex((m) => (s.totals[m] ?? 0) >= 0.005);
+  const columns = [...(firstCost < 0 ? [] : s.months.slice(firstCost)), s.currentMonth];
+  // Rows that round to nothing in every shown column (a closed account's last fraction of a cent).
+  const rows = s.rows.filter((r) => columns.some((m) => (m === s.currentMonth ? r.monthToDate : r.months[m] ?? 0) >= 0.005));
+  const untagged = s.untaggedMonths.filter((m) => (s.totals[m] ?? 0) >= 0.005);
+  const net = s.monthToDate - (s.credits[s.currentMonth] ?? 0);
   return (
     <div className="flex flex-col gap-6">
       {stale ? (
@@ -38,7 +44,7 @@ export function CostsView({ result }: { readonly result: CostSnapshotResult }) {
         </p>
       ) : null}
 
-      {s.rows.length > 0 && s.rows.every((r) => r.product === null) ? (
+      {rows.length > 0 && rows.every((r) => r.product === null) ? (
         <p className="rounded-md border border-border px-3 py-2 text-[13px]">
           No product tags in the bill yet, so every cost shows as shared. AWS starts splitting by product
           once the <code>sst:app</code> tag is switched on for billing, and earlier months fill in after the
@@ -47,15 +53,19 @@ export function CostsView({ result }: { readonly result: CostSnapshotResult }) {
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <StatTile label="Month to date" value={usd(s.monthToDate)} />
+        <StatTile
+          label="Month to date"
+          value={usd(s.monthToDate)}
+          delta={s.credits[s.currentMonth] ? `${formatMoney(usd(Math.max(0, net)))} after credits` : undefined}
+        />
         <StatTile label="Forecast, all accounts" value={s.forecast === null ? "—" : usd(s.forecast)} />
         <StatTile label="Last month" value={usd(s.lastMonth)} />
       </div>
 
       <CostTable
-        columns={columns.map((m) => ({ key: m, header: columnHeader(m, s.currentMonth, s.untaggedMonths) }))}
+        columns={columns.map((m) => ({ key: m, header: columnHeader(m, s.currentMonth, untagged) }))}
         rows={[
-          ...s.rows.map((row) => ({
+          ...rows.map((row) => ({
             key: `${row.accountId}:${row.product ?? ""}`,
             label: rowLabel(row),
             cells: Object.fromEntries(columns.map((m) => [m, cell(m === s.currentMonth ? row.monthToDate : row.months[m])])),
