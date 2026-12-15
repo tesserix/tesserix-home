@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { getCurrentSession, hasCapability } from "@tesserix/platform-auth";
+import { requiresCapability } from "@/lib/internal-access";
 import { ConsolePageHeader } from "@/components/kit/page-header";
 import type { FilterDescriptor, FilterValues } from "@/components/kit/filter-bar";
 // From `surface-state`, NOT `states`: this is a server component, and
@@ -260,6 +262,10 @@ export default async function OnboardingSessionsPage({
     sessionsError = caught;
   }
 
+  // Discoverability only: the action enforces `crm` itself.
+  const session = await getCurrentSession();
+  const canFollowUp = !requiresCapability() || hasCapability(session?.roles, "crm");
+
   return (
     <div className="flex flex-col gap-6">
       <ConsolePageHeader
@@ -295,6 +301,7 @@ export default async function OnboardingSessionsPage({
         emptyMessage={SESSIONS_EMPTY_MESSAGE}
         scopeNote={SESSIONS_SCOPE_NOTE}
         reauthReturnTo={currentPath(resolved)}
+        canFollowUp={canFollowUp}
       />
     </div>
   );

@@ -25,6 +25,7 @@ import type { SurfaceState } from "@/components/kit/surface-state";
 // a VALUE import of that class from a client component is how `pg` reached the
 // browser bundle once already (see `lib/platform-api-error.ts`'s header).
 import type { OnboardingSession } from "@/lib/onboarding-sessions";
+import { FollowUpButton } from "./follow-up-button";
 import type { SessionsPager } from "./pager";
 
 /**
@@ -59,6 +60,8 @@ export interface SessionsViewProps {
   emptyMessage: string;
   scopeNote: string;
   reauthReturnTo: string;
+  /** The session holds `crm`: abandoned rows offer "Follow up". */
+  canFollowUp?: boolean;
 }
 
 /**
@@ -117,6 +120,7 @@ export function SessionsView({
   emptyMessage,
   scopeNote,
   reauthReturnTo,
+  canFollowUp = false,
 }: SessionsViewProps) {
   const { set, clear } = useUrlFilters(descriptors);
 
@@ -146,6 +150,7 @@ export function SessionsView({
                 <TableHead>Created</TableHead>
                 <TableHead>Last activity</TableHead>
                 <TableHead>Idle</TableHead>
+                {canFollowUp ? <TableHead>CRM</TableHead> : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -176,6 +181,13 @@ export function SessionsView({
                   <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
                     {formatIdle(row.idleHours)}
                   </TableCell>
+                  {canFollowUp ? (
+                    <TableCell className="whitespace-nowrap">
+                      {row.abandoned && row.completedAt === null ? (
+                        <FollowUpButton sessionId={row.id} email={row.email} />
+                      ) : null}
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               ))}
             </TableBody>
