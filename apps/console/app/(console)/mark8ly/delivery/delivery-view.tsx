@@ -2,7 +2,7 @@
 // directive; it also holds the dialog, selection and notice state.
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button, Callout, CalloutDescription, Input } from "@tesserix/web";
 
@@ -36,7 +36,11 @@ export interface DeliveryViewProps {
   emailsView: string;
   jobsState: SurfaceState;
   emailsState: SurfaceState;
+  /** mark8ly tenant id → store name; best-effort, so it may be empty. */
+  storeNames?: Readonly<Record<string, string>>;
 }
+
+const StoreNames = createContext<Readonly<Record<string, string>>>({});
 
 const JOB_FILTERS: FilterDescriptor[] = [
   {
@@ -93,8 +97,15 @@ function isWorkable(job: JobRow): boolean {
  * searches name, owner email and store slug, not ids, and has no per-tenant page.
  */
 function StoreCell({ tenantId }: { tenantId: string | null }) {
+  const names = useContext(StoreNames);
   if (!tenantId) return <span className="text-muted-foreground">—</span>;
-  return <span className="font-mono text-xs">{tenantId}</span>;
+  const name = names[tenantId];
+  if (name) return <span title={tenantId}>{name}</span>;
+  return (
+    <span className="font-mono text-xs" title={tenantId}>
+      {tenantId.slice(0, 8)}…
+    </span>
+  );
 }
 
 function usePageChange(key: string) {
@@ -410,8 +421,17 @@ function EmailsPanel({
   );
 }
 
-export function DeliveryView({ jobs, emails, jobsView, emailsView, jobsState, emailsState }: DeliveryViewProps) {
+export function DeliveryView({
+  jobs,
+  emails,
+  jobsView,
+  emailsView,
+  jobsState,
+  emailsState,
+  storeNames = {},
+}: DeliveryViewProps) {
   return (
+    <StoreNames.Provider value={storeNames}>
     <SurfaceTabs
       label="Delivery views"
       tabs={[
@@ -427,5 +447,6 @@ export function DeliveryView({ jobs, emails, jobsView, emailsView, jobsState, em
         },
       ]}
     />
+    </StoreNames.Provider>
   );
 }
