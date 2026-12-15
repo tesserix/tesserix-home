@@ -127,7 +127,7 @@ export const mark8lyNav: readonly NavEntry[] = [
   // registry order, then this, because that is the product's IA. The queue
   // below is still `pending` and still last.
   //
-  // `mail` rather than a new key. It is the icon `platform.crmTemplates` already carries for "email copy an operator
+  // `mail` rather than a new key. It is the icon CRM templates carried on the platform rail for "email copy an operator
   // edits", and this is that same KIND of surface. It sits on mark8ly's rail,
   // so nothing on this rail shares the glyph. (A new
   // key costs one registry entry — see icons.ts — so this is a sense argument,
@@ -195,19 +195,9 @@ export const platformNav: readonly NavEntry[] = [
     name: "Sales",
     icon: "users",
     items: [
-      { name: "Follow-ups", route: "platform.crm", icon: "list-checks" },
-      {
-        name: "Organisations",
-        route: "platform.crmOrganisations",
-        icon: "globe",
-      },
-      { name: "Templates", route: "platform.crmTemplates", icon: "mail" },
-      { name: "Import leads", route: "platform.crmImport", icon: "inbox" },
-      {
-        name: "Do-not-contact",
-        route: "platform.crmSuppressions",
-        icon: "shield",
-      },
+      // One item: leads, follow-ups, do-not-contact, templates and import
+      // are tabs, links and a button on the CRM page.
+      { name: "CRM", route: "platform.crm", icon: "list-checks" },
     ],
   },
   {

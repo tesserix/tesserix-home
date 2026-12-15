@@ -61,7 +61,7 @@ export default function NewOrganisationPage() {
         setError(result.message);
         return;
       }
-      router.push("/platform/crm/organisations");
+      router.push("/platform/crm");
       router.refresh();
     });
   };
@@ -75,7 +75,6 @@ export default function NewOrganisationPage() {
         description="Record a lead by hand — a phone call, or a returning organisation with no CSV row to import through."
         breadcrumbs={[
           { label: "CRM", href: "/platform/crm" },
-          { label: "Organisations", href: "/platform/crm/organisations" },
           { label: "Add organisation" },
         ]}
       />

@@ -598,19 +598,17 @@ export const ROUTES = {
     capability: "platform",
   },
 
-  // The CRM: a sales queue for inbound leads, replacing apps/web's
-  // Mark8ly-scoped leads page with an estate-native surface.
+  // The CRM: the leads list, with the follow-ups strip, CRM tabs and Import
+  // on top. It replaces apps/web's Mark8ly-scoped leads page with an
+  // estate-native surface.
   //
   // `web` records `/admin/apps/mark8ly/leads` as the predecessor. That page is
-  // a genuine ancestor of this queue — it is the thing being replaced, not
+  // a genuine ancestor of the CRM — it is the thing being replaced, not
   // mirrored — and recording it is consistent with `platform.tickets`, which
   // records `/admin/platform-tickets` as its own `web` path even though that
   // page is already gone. `web` is a record of where a capability lived, not
   // a link; the no-linking rule lives on `isPending` and binds renderers, not
   // this field. See RouteEntry.web.
-  //
-  // NOT `pending`: the queue is this task's reason for existing, and later
-  // tasks build the surface this id points at.
   "platform.crm": {
     web: "/admin/apps/mark8ly/leads",
     mobile: "/platform/crm",
@@ -650,14 +648,12 @@ export const ROUTES = {
     mobile: "/platform/crm/templates",
     capability: "crm",
   },
-  // No `web`: an organisation browse surface never existed in apps/web. The
-  // old leads page was a single flat list of lead rows with no concept of a
-  // business distinct from the person, so there is no predecessor path to
-  // record here.
-  //
-  // NOT `pending`: this plan's Task 3 builds the surface this id points at.
-  "platform.crmOrganisations": {
-    mobile: "/platform/crm/organisations",
+  // The follow-up queue (work, handoff, closed, funnel), one tab of the CRM
+  // page. No `web`: apps/web's leads page is recorded once, on `platform.crm`.
+  // Off the rail: the rail's one CRM item stays lit here because
+  // `platform.crm` is not `exact`.
+  "platform.crmFollowUps": {
+    mobile: "/platform/crm/follow-ups",
     capability: "crm",
   },
 } as const satisfies Record<string, RouteEntry>;

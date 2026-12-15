@@ -2,7 +2,7 @@
  * Compact follower count — `1.2k`, `15k`, `1.2M`.
  *
  * Its own module because the organisations browse list
- * (`organisations/organisations-view.tsx`) and the organisation detail page
+ * (`organisations-view.tsx`) and the organisation detail page
  * (`[organisation]/organisation-detail-view.tsx`) both render this number and
  * an operator moves between them mid-task: they filter and rank on the list,
  * then open a row to confirm the figure against the contact it belongs to. A

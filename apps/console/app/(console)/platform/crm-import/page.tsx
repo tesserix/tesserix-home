@@ -7,7 +7,7 @@ import { ImportView } from "./import-view";
  * No data to load here — unlike the queue and the do-not-contact list, this
  * page has no server-rendered read: parsing a CSV happens client-side, and
  * the preview/commit steps are server actions the client component below
- * calls directly. That's why this file, unlike `crm/page.tsx` or
+ * calls directly. That's why this file, unlike `crm/follow-ups/page.tsx` or
  * `suppressions/page.tsx`, never needs `resolveState`/`toSurfaceError` —
  * there is no read to resolve a state for.
  */

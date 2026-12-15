@@ -173,7 +173,7 @@ describe("routeEntries under capability enforcement", () => {
   it("shows a CRM operator the CRM and not the ticket queue", () => {
     const crm = visibleTo(routeEntries(), ["read", "crm"], true);
 
-    expect(crm.some((e) => e.id === "route:platform.crmOrganisations")).toBe(true);
+    expect(crm.some((e) => e.id === "route:platform.crmFollowUps")).toBe(true);
     expect(crm.some((e) => e.id === "route:platform.tickets")).toBe(false);
   });
 

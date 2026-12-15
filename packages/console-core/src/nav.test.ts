@@ -156,7 +156,7 @@ describe("platformNav", () => {
     // (see RouteEntry.web); what it must never do is throw, which is what an
     // id absent from ROUTES does.
     const items = collectItems(platformNav);
-    expect(items.length).toBeGreaterThan(6);
+    expect(items.length).toBeGreaterThan(5);
     for (const item of items) {
       expect(() => webPath(item.route)).not.toThrow();
     }
@@ -179,57 +179,28 @@ describe("platformNav", () => {
     expect(isPending("mark8ly.announcements")).toBe(false);
   });
 
-  it("puts Organisations in Sales, ahead of import", () => {
-    // Browse is how an operator reaches a row that is on neither queue for
-    // its first fourteen days; it belongs beside the queue, not after the
-    // import flow that produced the unreachable rows.
-    const growth = platformNav.filter(isNavGroup).find((group) => group.name === "Sales");
-    const names = growth?.items.map((item) => item.name) ?? [];
-    expect(names).toContain("Organisations");
-    expect(names.indexOf("Organisations")).toBeLessThan(names.indexOf("Import leads"));
+  it("gives the CRM one rail entry, named CRM", () => {
+    // Five Sales entries read as five tools; they are one page with tabs.
+    // `platform.crm` is not `exact`, so the one entry stays lit on every
+    // /platform/crm/* page (follow-ups, do-not-contact, templates, a lead).
+    const sales = platformNav.filter(isNavGroup).find((group) => group.name === "Sales");
+    expect(sales?.items).toEqual([
+      { name: "CRM", route: "platform.crm", icon: "list-checks" },
+    ]);
   });
 
-  it("tells the CRM's two surfaces apart, by name and by icon", () => {
-    // The console's operator read "CRM" and "Organisations" as one thing
-    // listed twice and asked whether both were needed. They are different
-    // surfaces — `platform.crm` is the follow-up work, ordered by urgency;
-    // `platform.crmOrganisations` is the directory you browse — and the rail
-    // has exactly two ways to say so.
-    //
-    // NAME: "CRM" was the system's name, not a task, and every sibling in
-    // Growth (Billing, Onboarding, Organisations, Do-not-contact, Templates,
-    // Import leads) names what you do or what you see.
-    const items = navItems(platformNav);
-    const queue = items.find((item) => item.route === "platform.crm");
-    const directory = items.find(
-      (item) => item.route === "platform.crmOrganisations",
-    );
-    expect(queue).toBeDefined();
-    expect(directory).toBeDefined();
-    expect(queue!.name).not.toBe("CRM");
-
-    // ICON: both carried `users`, so the rail drew them identically. Asserted
-    // as "not equal" rather than pinning the two keys, because which icon
-    // each takes is a design call — that they differ is the fix.
-    expect(queue!.icon).not.toBe(directory!.icon);
-  });
-
-  it("links the CRM's templates rather than showing them as pending", () => {
-    // The console serves this page. `pending` would render it inert behind a
-    // SOON badge — a built surface unreachable from the rail, the same failure
-    // the audit log's and the onboarding funnel's assertions above guard.
-    //
-    // It also has to be ON the rail at all, which is why presence is asserted
-    // rather than assumed: authoring is the only way a template comes into
-    // existence, and the composer on the organisation detail page tells an
-    // operator with no templates to go to "CRM → Templates". An unrailed
-    // surface would make that instruction unfollowable.
-    const templates = collectItems(platformNav).find(
-      (item) => item.route === "platform.crmTemplates",
-    );
-    expect(templates).toBeDefined();
-    expect(templates!.name).toBe("Templates");
-    expect(isPending("platform.crmTemplates")).toBe(false);
+  it("keeps the CRM's off-rail pages served rather than pending", () => {
+    // Off the rail is not unbuilt: the follow-ups queue, templates (reached
+    // from the DM composer), do-not-contact and import are tabs, links and
+    // a button on the CRM page.
+    for (const id of [
+      "platform.crmFollowUps",
+      "platform.crmTemplates",
+      "platform.crmSuppressions",
+      "platform.crmImport",
+    ] as const) {
+      expect(isPending(id), id).toBe(false);
+    }
   });
 
   it("has exactly the target groups, items and route ids, in order", () => {
@@ -241,16 +212,7 @@ describe("platformNav", () => {
     expect(shape).toEqual([
       ["Home", [["Dashboard", "platform.dashboard"]]],
       ["Support", [["Tickets", "platform.tickets"]]],
-      [
-        "Sales",
-        [
-          ["Follow-ups", "platform.crm"],
-          ["Organisations", "platform.crmOrganisations"],
-          ["Templates", "platform.crmTemplates"],
-          ["Import leads", "platform.crmImport"],
-          ["Do-not-contact", "platform.crmSuppressions"],
-        ],
-      ],
+      ["Sales", [["CRM", "platform.crm"]]],
       ["Costs", [["Cloud costs", "platform.costs"]]],
       [
         "Admin",

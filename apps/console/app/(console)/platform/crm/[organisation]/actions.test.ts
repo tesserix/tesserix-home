@@ -490,6 +490,7 @@ describe("linkConversion", () => {
       summary: { linked: 1 },
     });
     expect(revalidatePath).toHaveBeenCalledWith("/platform/crm");
+    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm/follow-ups");
     expect(revalidatePath).toHaveBeenCalledWith(`/platform/crm/${ORG_ID}`);
   });
 
@@ -933,7 +934,7 @@ describe("eraseContactAction", () => {
     // Finding 3: the browse list renders the primary contact's name, so an
     // erasure that only revalidates the detail page leaves the erased name
     // legible on the surface `createOrganisationAction` already revalidates.
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm/organisations");
+    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm");
   });
 
   // The name belongs in the audit row (asserted above via `target`), not
@@ -1188,10 +1189,11 @@ describe("deleteOrganisationAction", () => {
       target: `Glebe Flowers (${ORG_ID})`,
       summary: { contacts: 2, opportunities: 3 },
     });
+    // Finding 3: the leads list (/platform/crm) as well as the queue — a
+    // deleted organisation still listed there links to a detail page that no
+    // longer exists.
     expect(revalidatePath).toHaveBeenCalledWith("/platform/crm");
-    // Finding 3: not just the queue — a deleted organisation still listed on
-    // the browse surface links to a detail page that no longer exists.
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm/organisations");
+    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm/follow-ups");
   });
 
   it("reports a missing organisation as already gone rather than as a failure", async () => {
@@ -1331,6 +1333,7 @@ describe("voidOpportunityAction", () => {
     // The Due and Drifting queues are lists of opportunities and a voided
     // deal has just left them.
     expect(revalidatePath).toHaveBeenCalledWith("/platform/crm");
+    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm/follow-ups");
   });
 
   it("says so in the audit target when the deal had no product", async () => {
@@ -1465,6 +1468,7 @@ describe("restoreOpportunityAction", () => {
     expect(revalidatePath).toHaveBeenCalledWith(`/platform/crm/${ORG_ID}`);
     // A restored deal rejoins the queues it left.
     expect(revalidatePath).toHaveBeenCalledWith("/platform/crm");
+    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm/follow-ups");
   });
 
   it("reports an already-live deal as a zero-count restore", async () => {
@@ -1587,8 +1591,8 @@ describe("updateOrganisationAction", () => {
       summary: { fields: 2, name: 1, website_url: 1 },
     });
     expect(revalidatePath).toHaveBeenCalledWith(`/platform/crm/${ORG_ID}`);
-    // The browse surface renders name and location.
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm/organisations");
+    // The leads list renders name and location.
+    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm");
   });
 
   // `updateOrganisation` is a full replacement, not a patch: a field the form

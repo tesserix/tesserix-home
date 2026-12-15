@@ -341,7 +341,7 @@ export function ImportView() {
            *  matched or skipped rows created nothing this link could show. */}
           {committed.created > 0 ? (
             <Link
-              href={`/platform/crm/organisations?import=${committed.importId}`}
+              href={`/platform/crm?import=${committed.importId}`}
               className="text-sm font-medium hover:underline"
             >
               View {committed.created} new{" "}

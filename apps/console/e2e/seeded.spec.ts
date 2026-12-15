@@ -23,9 +23,9 @@ async function expectNoErrorState(page: import("@playwright/test").Page) {
 
 test.describe("CRM, against the seeded database", () => {
   test("the organisations list shows seeded businesses", async ({ page }) => {
-    await page.goto("/platform/crm/organisations");
+    await page.goto("/platform/crm");
 
-    await expect(page.getByRole("heading", { name: "Organisations" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "CRM" })).toBeVisible();
     await expectNoErrorState(page);
     // Named, not counted: "Amber Collective 1" is the first row the seed
     // produces, every run.
@@ -40,7 +40,7 @@ test.describe("CRM, against the seeded database", () => {
   });
 
   test("more rows exist than fit one page, so paging is reachable", async ({ page }) => {
-    await page.goto("/platform/crm/organisations");
+    await page.goto("/platform/crm");
     await expectNoErrorState(page);
 
     // 140 organisations against a 100-row page size (#240). Without more rows
@@ -51,7 +51,7 @@ test.describe("CRM, against the seeded database", () => {
   });
 
   test("an organisation detail page opens and shows its contact", async ({ page }) => {
-    await page.goto("/platform/crm/organisations");
+    await page.goto("/platform/crm");
     await expectNoErrorState(page);
 
     await page.getByRole("link", { name: "Amber Collective 1", exact: true }).click();
@@ -74,7 +74,7 @@ test.describe("CRM, against the seeded database", () => {
   });
 
   test("the CRM queues render opportunities, not an empty state", async ({ page }) => {
-    await page.goto("/platform/crm");
+    await page.goto("/platform/crm/follow-ups");
 
     await expectNoErrorState(page);
     // The seed guarantees both a due band and a drifting band; a queue showing

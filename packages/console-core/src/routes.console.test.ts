@@ -135,9 +135,9 @@ describe("console-native surfaces record no apps/web path", () => {
     //     apps/web at all. This is genuinely console-native, not a migration.
     //   - platform.crmTemplates: CRM outreach copy is console-native, with no
     //     apps/web predecessor.
-    //   - platform.crmOrganisations: same as suppressions — the old leads
-    //     page was a flat list of lead rows with no concept of a business
-    //     distinct from the person, so there is no predecessor to record.
+    //   - platform.crmFollowUps: the follow-up queue now sits under the CRM
+    //     page; apps/web's leads page is recorded once, on `platform.crm`,
+    //     the CRM's entry point, rather than split across its two halves.
     //   - mark8ly.billingCatalog: the plan catalog is console-native since
     //     #380 — apps/web never had a catalog surface at all.
     //   - mark8ly.migrationFastPath: apps/web's mark8ly rail is eight
@@ -186,7 +186,7 @@ describe("console-native surfaces record no apps/web path", () => {
       "platform.crmImport",
       "platform.crmSuppressions",
       "platform.crmTemplates",
-      "platform.crmOrganisations",
+      "platform.crmFollowUps",
     ]);
   });
 });
@@ -194,6 +194,9 @@ describe("console-native surfaces record no apps/web path", () => {
 describe("the CRM serves its queue, its do-not-contact list, its templates, and its import flow", () => {
   it("serves the CRM, the suppression list, the templates and the import flow — nothing left pending", () => {
     expect(isPending("platform.crm")).toBe(false);
+    expect(isPending("platform.crmFollowUps")).toBe(false);
+    expect(consolePath("platform.crm")).toBe("/platform/crm");
+    expect(consolePath("platform.crmFollowUps")).toBe("/platform/crm/follow-ups");
     // Task 8 built the CSV import flow this id points at.
     expect(isPending("platform.crmImport")).toBe(false);
     // Task 7 built the do-not-contact list this id points at.
@@ -245,41 +248,23 @@ describe("isMostSpecificActiveRoute picks one rail entry, not two", () => {
   // route added to Governance is covered here the day it lands.
   const railRoutes = navItems(platformNav).map((item) => item.route);
 
-  it("applies to the rail's nested pair — CRM and its four children", () => {
-    // Pinned deliberately: `platform.crm` (/platform/crm) is a segment-boundary prefix
-    // of Organisations, Do-not-contact, Templates and Import, and all five are
-    // rail entries, so CRM used to stay lit alongside each of them. It is the
-    // same defect and this is the same fix; the change is intended, not
-    // incidental.
-    //
-    // Templates is listed here for the same reason the other three are, rather
-    // than trusted to inherit the fix: every new CRM child is a fresh chance
-    // for the rail to light two entries at once, and the only thing that
-    // catches it is a row in this loop.
-    for (const [path, child] of [
-      ["/platform/crm/organisations", "platform.crmOrganisations"],
-      ["/platform/crm/suppressions", "platform.crmSuppressions"],
-      ["/platform/crm/templates", "platform.crmTemplates"],
-      ["/platform/crm-import", "platform.crmImport"],
-    ] as const) {
+  it("lights the one CRM entry on every CRM page", () => {
+    // The rail has one CRM item and `platform.crm` is not `exact`, so it
+    // must stay lit on each page the CRM's tabs, links and button reach —
+    // except import, which is a sibling (`/platform/crm-import`) and lights
+    // nothing.
+    for (const path of [
+      "/platform/crm",
+      "/platform/crm/follow-ups",
+      "/platform/crm/suppressions",
+      "/platform/crm/templates",
+      "/platform/crm/11111111-1111-4111-8111-111111111111",
+    ]) {
       expect(
         isMostSpecificActiveRoute(path, "platform.crm", railRoutes, "console"),
         `CRM on ${path}`,
-      ).toBe(false);
-      expect(
-        isMostSpecificActiveRoute(path, child, railRoutes, "console"),
-        `${child} on ${path}`,
       ).toBe(true);
     }
-    // The parent's own page is untouched.
-    expect(
-      isMostSpecificActiveRoute(
-        "/platform/crm",
-        "platform.crm",
-        railRoutes,
-        "console",
-      ),
-    ).toBe(true);
   });
 
   it("keeps `exact` working — it narrows isRouteActive, it does not replace it", () => {

@@ -160,7 +160,7 @@ describe("ImportView committed result", () => {
     const link = screen.getByRole("link", { name: /view.*47/i });
     expect(link).toHaveAttribute(
       "href",
-      "/platform/crm/organisations?import=11111111-1111-1111-1111-111111111111",
+      "/platform/crm?import=11111111-1111-1111-1111-111111111111",
     );
   });
 

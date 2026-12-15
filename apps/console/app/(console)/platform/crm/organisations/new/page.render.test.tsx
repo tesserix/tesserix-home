@@ -116,4 +116,14 @@ describe("NewOrganisationPage product field", () => {
     await waitFor(() => expect(createOrganisationAction).toHaveBeenCalled());
     expect(submitted().get("product")).toBe(NO_PRODUCT_VALUE);
   });
+
+  it("returns to the CRM's leads list after saving", async () => {
+    const user = setupUser();
+    render(<NewOrganisationPage />);
+
+    await fillName(user);
+    await save(user);
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/platform/crm"));
+  });
 });

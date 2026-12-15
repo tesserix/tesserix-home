@@ -7,7 +7,7 @@ const replace = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace, push: vi.fn() }),
-  usePathname: () => "/platform/crm",
+  usePathname: () => "/platform/crm/follow-ups",
   // Every list already paged, as if the operator worked their way down each
   // one before touching a filter. Changing a filter must drop ALL THREE
   // cursors: one filter bar drives all three tabs and `tabHref` carries every
@@ -111,7 +111,7 @@ describe("CrmQueueView filter changes", () => {
 describe("CrmQueueView pagers", () => {
   it("puts each queue's pager inside that queue's own section", () => {
     renderView(
-      group({ ...READY_GROUP, total: 259, nextHref: "/platform/crm?dueCursor=due-4" }),
+      group({ ...READY_GROUP, total: 259, nextHref: "/platform/crm/follow-ups?dueCursor=due-4" }),
       group({
         ...READY_GROUP,
         heading: "Drifting",

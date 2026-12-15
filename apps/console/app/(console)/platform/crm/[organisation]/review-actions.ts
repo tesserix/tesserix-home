@@ -37,6 +37,6 @@ export async function reviewOrganisationAction(
   );
   if (!result.ok) return result;
   revalidatePath(`/platform/crm/${organisationId}`);
-  revalidatePath("/platform/crm/organisations");
+  revalidatePath("/platform/crm");
   return { ok: true };
 }

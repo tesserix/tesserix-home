@@ -187,7 +187,7 @@ export function queueState(input: QueueStateInput): SurfaceState {
  * browser had, not only the three this surface reads as filters — so
  * signing in again returns them exactly where they were. Same shape
  * `middleware.ts`'s `unauthorized` builds (`${pathname}${search}`) and
- * `crm/page.tsx`'s `currentPath`, for the identical reason.
+ * `crm/url.ts`'s `currentPath`, for the identical reason.
  */
 function currentPath(searchParams: QueueSearchParams): string {
   const params = new URLSearchParams();

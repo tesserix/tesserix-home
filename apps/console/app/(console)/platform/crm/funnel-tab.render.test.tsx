@@ -10,7 +10,7 @@ vi.mock("@/lib/db/crm-repo", () => ({
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  usePathname: () => "/platform/crm",
+  usePathname: () => "/platform/crm/follow-ups",
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -23,7 +23,7 @@ import {
   STALLED_EMPTY_MESSAGE,
 } from "./funnel-tab";
 
-const REAUTH = "/platform/crm?tab=funnel";
+const REAUTH = "/platform/crm/follow-ups?tab=funnel";
 
 function summaryOf(
   counts: Partial<Record<(typeof CRM_STAGES)[number], number>>,

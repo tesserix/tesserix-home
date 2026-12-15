@@ -9,7 +9,12 @@
  * touches the database, `next/headers` or a token.
  */
 
+import { consolePath } from "@tesserix/console-core";
+
 export type QueueSearchParams = Record<string, string | string[] | undefined>;
+
+/** Where the follow-up queue lives. `/platform/crm` itself is the leads list. */
+const BASE_PATH = consolePath("platform.crmFollowUps");
 
 export type CrmTab = "work" | "handoff" | "closed" | "funnel";
 
@@ -42,7 +47,7 @@ export function readCursor(
  * list's own cursor replaced.
  *
  * Copied rather than enumerated, for the reason `buildCursorHref`
- * (`organisations/page.tsx`) records — this page carries five filter params
+ * (`crm/page.tsx`) records — this page carries five filter params
  * plus `tab` plus the other lists' cursors, and a builder naming the ones it
  * knows about drops whichever it forgot the moment an operator pages. The
  * other cursors are part of that: paging Due must leave Drifting on the page
@@ -70,7 +75,7 @@ function buildQueueCursorHref(
   }
   params.set(cursorParam, cursor);
 
-  return `/platform/crm?${params.toString()}`;
+  return `${BASE_PATH}?${params.toString()}`;
 }
 
 /** One list's next-page link, or null when it is on its last page. */
@@ -112,7 +117,7 @@ export function currentPath(searchParams: QueueSearchParams): string {
     }
   }
   const qs = params.toString();
-  return qs ? `/platform/crm?${qs}` : "/platform/crm";
+  return qs ? `${BASE_PATH}?${qs}` : BASE_PATH;
 }
 
 /**
@@ -125,7 +130,7 @@ export function currentPath(searchParams: QueueSearchParams): string {
  * to apps/web; Work's is two queue reads and Closed's is one. A
  * `SurfaceTabs`-style "render both panels once, switch instantly" (as
  * `tickets/page.tsx` does for its Queue/Analytics split) would mean loading
- * `/platform/crm` on Work always pays for the Handoff fan-out too, whether
+ * the follow-ups page on Work always pays for the Handoff fan-out too, whether
  * or not anyone ever clicks that tab — every one of those calls a guaranteed
  * `unknown` today, and a genuine 8s stall on the WORK queue the day apps/web
  * is slow to answer rather than fast to 404. Only the active tab's data is
@@ -143,5 +148,5 @@ export function tabHref(searchParams: QueueSearchParams, tab: CrmTab): string {
     params.set("tab", tab);
   }
   const qs = params.toString();
-  return qs ? `/platform/crm?${qs}` : "/platform/crm";
+  return qs ? `${BASE_PATH}?${qs}` : BASE_PATH;
 }

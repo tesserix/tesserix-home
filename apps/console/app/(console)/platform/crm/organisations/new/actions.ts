@@ -180,6 +180,6 @@ export async function createOrganisationAction(formData: FormData): Promise<CrmA
     // with a clear next step, not caught database errors.
     mapContactRefusal);
   if (!result.ok) return result;
-  revalidatePath("/platform/crm/organisations");
+  revalidatePath("/platform/crm");
   return { ok: true };
 }

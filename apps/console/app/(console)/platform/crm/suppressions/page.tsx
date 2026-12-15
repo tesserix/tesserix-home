@@ -2,7 +2,7 @@ import { ConsolePageHeader } from "@/components/kit/page-header";
 // Imported from `surface-state`, not `states`: this is a server component,
 // and `states.tsx` is a "use client" module whose exports become client
 // references that throw when called on the server. See
-// `crm/page.tsx`/`crm/[organisation]/page.tsx` for the incident this guards
+// `crm/follow-ups/page.tsx`/`crm/[organisation]/page.tsx` for the incident this guards
 // against. Rendering the state (`SurfaceStateView`) is left to
 // `SuppressionsView`, a client component, the same way `DetailLayout`
 // renders it for the organisation detail page rather than this page doing
