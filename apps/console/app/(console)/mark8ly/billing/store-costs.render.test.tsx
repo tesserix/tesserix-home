@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import type { CostSnapshot } from "@/lib/costs/assemble";
@@ -169,10 +170,11 @@ describe("StoreCosts", () => {
     const rows = screen.getAllByRole("row").slice(1);
     expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Bravo Store", "Alpha Shop", "t-c-slug"]);
     const alpha = within(rows[1]).getAllByRole("cell").map((c) => c.textContent);
-    expect(alpha[2]).toMatch(/INR\s?499\.00/);
+    // Compared with formatMoney's own output: its symbol depends on the machine's locale ("INR 499.00" or "₹499.00").
+    expect(alpha[2]).toContain(formatMoney({ amount: 49900, currency: "INR" }));
     expect(alpha[2]).toContain("monthly");
-    expect(alpha[3]).toMatch(/^USD\s2\.50$/);
-    expect(alpha[4]).toMatch(/^USD\s5\.00$/);
+    expect(alpha[3]).toBe(formatMoney({ amount: 250, currency: "USD" }));
+    expect(alpha[4]).toBe(formatMoney({ amount: 500, currency: "USD" }));
     expect(alpha[7]).toBe("1.0");
     // A store with no subscription and no allocation last month shows dashes, never 0 revenue.
     const c = within(rows[2]).getAllByRole("cell").map((x) => x.textContent);
