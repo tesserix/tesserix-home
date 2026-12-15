@@ -12,6 +12,8 @@ import { fetchCostInputs } from "./aws";
 
 const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
 const KEEP_DAYS = 30;
+/** Inside the console server's own timeout, so a hung refresh still leaves time to answer. */
+const REFRESH_LIMIT_MS = 10_000;
 
 export type CostSnapshotResult =
   | { state: "not-configured" }
@@ -47,7 +49,7 @@ export async function getCostSnapshot(deps: SnapshotDeps = defaultDeps): Promise
 
   let snapshot: CostSnapshot;
   try {
-    snapshot = assembleSnapshot({ now, ...(await deps.fetch(now, roleArn)) });
+    snapshot = assembleSnapshot({ now, ...(await withLimit(deps.fetch(now, roleArn), REFRESH_LIMIT_MS)) });
   } catch (cause) {
     console.warn("[costs] Cost Explorer read failed", { cause: errorName(cause) });
     return latest
@@ -72,6 +74,14 @@ export async function latestSnapshot(): Promise<{ fetchedAt: Date; body: CostSna
 export async function saveSnapshot(body: CostSnapshot, at: Date): Promise<void> {
   await tesserixQuery("INSERT INTO cloud_cost_snapshots (fetched_at, body) VALUES ($1, $2)", [at, JSON.stringify(body)]);
   await tesserixQuery(`DELETE FROM cloud_cost_snapshots WHERE fetched_at < $1::timestamptz - interval '${KEEP_DAYS} days'`, [at]);
+}
+
+function withLimit<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error("refresh timed out"), { name: "TimeoutError" })), ms);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }
 
 function errorName(error: unknown): string {

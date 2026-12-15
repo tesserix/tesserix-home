@@ -69,6 +69,16 @@ describe("getCostSnapshot", () => {
     expect(d.fetch).not.toHaveBeenCalled();
   });
 
+  it("gives up on a refresh that hangs, and shows the previous snapshot", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const d = deps({ fetchedAt: hoursAgo(8), body: body("old") }, () => new Promise(() => {}));
+    const pending = getCostSnapshot(d);
+    await vi.advanceTimersByTimeAsync(10_001);
+    await expect(pending).resolves.toMatchObject({ state: "ok", stale: true });
+    vi.useRealTimers();
+  });
+
   it("still shows a fresh read when storing it fails", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const d = deps(null, inputs);

@@ -17,12 +17,15 @@ import { costWindow, type CostInputs } from "./assemble";
  * Cost Explorer's endpoint is us-east-1 whatever the console's region.
  */
 
+/** A stalled network (the NAT) must not hang the page: the refresh fails and the last snapshot shows. */
+const requestHandler = { connectionTimeout: 3_000, requestTimeout: 8_000 };
+
 const USAGE_ONLY: Expression = { Not: { Dimensions: { Key: "RECORD_TYPE", Values: ["Credit", "Refund", "Tax"] } } };
 
 export async function fetchCostInputs(now: Date, roleArn: string): Promise<CostInputs> {
   const credentials = await assumeCostRole(roleArn);
-  const ce = new CostExplorerClient({ region: "us-east-1", credentials });
-  const orgs = new OrganizationsClient({ region: "us-east-1", credentials });
+  const ce = new CostExplorerClient({ region: "us-east-1", credentials, requestHandler });
+  const orgs = new OrganizationsClient({ region: "us-east-1", credentials, requestHandler });
   const { start, end } = costWindow(now);
   const period = { Start: start, End: end };
 
@@ -50,7 +53,7 @@ export async function fetchCostInputs(now: Date, roleArn: string): Promise<CostI
 }
 
 async function assumeCostRole(roleArn: string) {
-  const res = await new STSClient({}).send(
+  const res = await new STSClient({ requestHandler }).send(
     new AssumeRoleCommand({ RoleArn: roleArn, RoleSessionName: "tesserix-console-costs", DurationSeconds: 900 }),
   );
   const c = res.Credentials;
@@ -70,24 +73,27 @@ async function allPages(ce: CostExplorerClient, input: GetCostAndUsageCommandInp
   return pages;
 }
 
-/** Today to the first of next month; none on a month's last day or when AWS has too little data. */
+/**
+ * AWS's forecast for tomorrow to the month's end (today's cost so far is in the month to date).
+ * None on a month's last day. Optional: any failure leaves the forecast blank rather than
+ * failing the whole refresh.
+ */
 async function monthEndForecast(ce: CostExplorerClient, now: Date): Promise<GetCostForecastResponse | null> {
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  const tomorrow = new Date(today.getTime() + 86_400_000);
+  const tomorrow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
   if (tomorrow >= nextMonth) return null;
   try {
     return await ce.send(
       new GetCostForecastCommand({
-        TimePeriod: { Start: today.toISOString().slice(0, 10), End: nextMonth.toISOString().slice(0, 10) },
+        TimePeriod: { Start: tomorrow.toISOString().slice(0, 10), End: nextMonth.toISOString().slice(0, 10) },
         Granularity: "MONTHLY",
         Metric: "UNBLENDED_COST",
         Filter: USAGE_ONLY,
       }),
     );
   } catch (error) {
-    if (error instanceof Error && error.name === "DataUnavailableException") return null;
-    throw error;
+    console.warn("[costs] no forecast", { cause: error instanceof Error ? error.name : String(error) });
+    return null;
   }
 }
 

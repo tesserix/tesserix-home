@@ -28,7 +28,8 @@ export interface CostSnapshot {
   readonly totals: Record<string, number>;
   readonly monthToDate: number;
   readonly lastMonth: number;
-  /** Org-wide forecast for the current month's end; null when AWS has none. */
+  /** Org-wide forecast for the current month's end (month to date plus AWS's forecast for the
+   *  days after today); null when AWS has none. */
   readonly forecast: number | null;
   /** Credits applied, as positive amounts, for months that had any. */
   readonly credits: Record<string, number>;
@@ -37,6 +38,7 @@ export interface CostSnapshot {
 export interface CostInputs {
   readonly usage: GetCostAndUsageResponse[];
   readonly credits: GetCostAndUsageResponse[];
+  /** AWS's forecast for tomorrow to the month's end; null when it has none or none is left. */
   readonly forecast: GetCostForecastResponse | null;
   readonly accounts: readonly { id: string; name: string }[];
 }
@@ -89,7 +91,10 @@ export function assembleSnapshot(input: CostInputs & { now: Date }): CostSnapsho
     }
   }
 
-  const forecast = Number(input.forecast?.Total?.Amount);
+  const monthToDate = totals[currentMonth] ?? 0;
+  const rest = Number(input.forecast?.Total?.Amount);
+  const lastDay = new Date(input.now.getTime() + 86_400_000).toISOString().slice(0, 7) !== currentMonth;
+  const forecast = input.forecast && Number.isFinite(rest) ? monthToDate + rest : lastDay ? monthToDate : null;
   return {
     generatedAt: input.now.toISOString(),
     months,
@@ -102,9 +107,9 @@ export function assembleSnapshot(input: CostInputs & { now: Date }): CostSnapsho
       })
       .sort((a, b) => b.monthToDate - a.monthToDate || a.accountName.localeCompare(b.accountName)),
     totals,
-    monthToDate: totals[currentMonth] ?? 0,
+    monthToDate,
     lastMonth: totals[months[months.length - 1]] ?? 0,
-    forecast: input.forecast && Number.isFinite(forecast) ? forecast : null,
+    forecast,
     credits,
   };
 }

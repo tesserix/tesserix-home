@@ -48,6 +48,17 @@ describe("CostsView", () => {
     expect(screen.getByText("−$25.00")).toBeInTheDocument();
   });
 
+  it("explains when no product tags have reached the bill yet", () => {
+    const untagged = {
+      ...SNAPSHOT,
+      untaggedMonths: [...SNAPSHOT.months, SNAPSHOT.currentMonth],
+      rows: SNAPSHOT.rows.map((r) => ({ ...r, product: null })),
+    };
+    render(<CostsView result={{ state: "ok", snapshot: untagged, fetchedAt: SNAPSHOT.generatedAt, stale: false }} />);
+    expect(screen.getByText(/No product tags in the bill yet/)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Dec 2026.*to date.*no product tags/ })).toBeInTheDocument();
+  });
+
   it("says when it is showing an older read", () => {
     render(<CostsView result={{ state: "ok", snapshot: SNAPSHOT, fetchedAt: "2026-12-14T08:00:00.000Z", stale: true }} />);
     expect(screen.getByRole("status")).toHaveTextContent("Couldn't refresh from AWS");

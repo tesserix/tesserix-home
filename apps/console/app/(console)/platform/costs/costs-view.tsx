@@ -38,6 +38,14 @@ export function CostsView({ result }: { readonly result: CostSnapshotResult }) {
         </p>
       ) : null}
 
+      {s.rows.length > 0 && s.rows.every((r) => r.product === null) ? (
+        <p className="rounded-md border border-border px-3 py-2 text-[13px]">
+          No product tags in the bill yet, so every cost shows as shared. AWS starts splitting by product
+          once the <code>sst:app</code> tag is switched on for billing, and earlier months fill in after the
+          backfill (usually within a day).
+        </p>
+      ) : null}
+
       <div className="grid gap-3 sm:grid-cols-3">
         <StatTile label="Month to date" value={usd(s.monthToDate)} />
         <StatTile label="Forecast, all accounts" value={s.forecast === null ? "—" : usd(s.forecast)} />
@@ -91,8 +99,8 @@ function cell(amount: number | undefined): string {
 }
 
 function columnHeader(month: string, current: string, untagged: readonly string[]): string {
-  if (month === current) return `${monthLabel(month)} · to date`;
-  return untagged.includes(month) ? `${monthLabel(month)} · no product tags` : monthLabel(month);
+  const label = month === current ? `${monthLabel(month)} · to date` : monthLabel(month);
+  return untagged.includes(month) ? `${label} · no product tags` : label;
 }
 
 function monthLabel(month: string): string {

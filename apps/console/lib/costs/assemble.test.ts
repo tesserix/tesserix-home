@@ -96,7 +96,8 @@ describe("assembleSnapshot", () => {
     expect(snap.totals["2026-11"]).toBeCloseTo(22.255, 6);
     expect(snap.lastMonth).toBeCloseTo(22.255, 6);
     expect(snap.monthToDate).toBeCloseTo(6.1, 6);
-    expect(snap.forecast).toBeCloseTo(12.3456, 6);
+    // AWS forecasts the rest of the month; the tile is month to date plus that.
+    expect(snap.forecast).toBeCloseTo(6.1 + 12.3456, 6);
     expect(snap.months).toEqual(["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]);
     expect(snap.currentMonth).toBe("2026-12");
   });
@@ -112,5 +113,11 @@ describe("assembleSnapshot", () => {
 
   it("has no forecast when Cost Explorer gave none", () => {
     expect(assembleSnapshot({ now: NOW, usage, credits, forecast: null, accounts: ACCOUNTS }).forecast).toBeNull();
+  });
+
+  it("forecasts the month to date on the month's last day, when nothing is left to forecast", () => {
+    const lastDay = new Date("2026-12-31T18:00:00Z");
+    const snap = assembleSnapshot({ now: lastDay, usage, credits, forecast: null, accounts: ACCOUNTS });
+    expect(snap.forecast).toBeCloseTo(6.1, 6);
   });
 });
