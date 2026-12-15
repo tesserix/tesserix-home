@@ -1,10 +1,9 @@
-import Link from "next/link";
+import { Suspense } from "react";
 import { ESTATE } from "@tesserix/console-core";
 import { getCurrentSession, hasCapability } from "@tesserix/platform-auth";
 import { requiresCapability } from "@/lib/internal-access";
 import { fetchDriftingQueue, fetchDueQueue } from "@/lib/crm-queues";
 import { DRIFT_DAYS } from "@/lib/crm";
-import type { QueueRow } from "@/lib/db/crm-repo";
 import { ConsolePageHeader } from "@/components/kit/page-header";
 // Imported from `surface-state` and not from `states`: this is a server
 // component, and `states.tsx` is a "use client" module whose exports become
@@ -38,6 +37,7 @@ import type { FilterDescriptor, FilterValues } from "@/components/kit/filter-bar
 import { OrganisationsView } from "./organisations-view";
 import { CrmTabs } from "./crm-tabs";
 import { CrmToolLinks } from "./crm-tool-links";
+import { FollowUpsStrip, type StripData } from "./follow-ups-strip";
 
 /**
  * The CRM page: the organisation browse and search surface (#213), the
@@ -348,12 +348,6 @@ function withoutCursor(searchParams: OrganisationsSearchParams): OrganisationsSe
 /** How many due organisations the follow-ups strip lists. */
 const STRIP_SIZE = 5;
 
-interface StripData {
-  due: readonly QueueRow[];
-  dueTotal: number;
-  driftingTotal: number;
-}
-
 /** The strip's reads. `null` on any failure: the strip hides, the list stays. */
 async function readFollowUpsStrip(): Promise<StripData | null> {
   try {
@@ -366,39 +360,6 @@ async function readFollowUpsStrip(): Promise<StripData | null> {
   } catch {
     return null;
   }
-}
-
-/** The follow-ups queue in brief, above the leads list. */
-function FollowUpsStrip({ data }: { data: StripData }) {
-  return (
-    <section aria-label="Follow-ups" className="flex flex-col gap-2 rounded-md border border-border p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-sm font-medium tabular-nums">
-          {data.dueTotal} due · {data.driftingTotal} drifting
-        </p>
-        <Link href="/platform/crm/follow-ups" className="text-sm text-muted-foreground hover:text-foreground hover:underline">
-          All follow-ups →
-        </Link>
-      </div>
-      {data.due.length > 0 ? (
-        <ul className="flex flex-col gap-1 text-sm">
-          {data.due.map((row) => (
-            <li key={row.id} className="flex flex-wrap gap-x-3">
-              <Link href={`/platform/crm/${row.organisationId}`} className="font-medium hover:underline">
-                {row.organisationName}
-              </Link>
-              {row.nextActionNote ? <span className="text-muted-foreground">{row.nextActionNote}</span> : null}
-              {row.nextActionAt ? (
-                <span className="text-muted-foreground tabular-nums">
-                  {new Date(row.nextActionAt).toLocaleDateString()}
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </section>
-  );
 }
 
 export interface OrganisationsStateInput {
@@ -502,7 +463,6 @@ export default async function OrganisationsPage({
   const pendingCount = await listOrganisations({ review: "pending" }, 1)
     .then((p) => p.total)
     .catch(() => null);
-  const strip = await stripPromise;
 
   return (
     <div className="flex flex-col gap-6">
@@ -517,7 +477,9 @@ export default async function OrganisationsPage({
         pendingCount={pendingCount}
       />
 
-      {strip ? <FollowUpsStrip data={strip} /> : null}
+      <Suspense fallback={null}>
+        <FollowUpsStrip data={stripPromise} />
+      </Suspense>
 
       <OrganisationsView
         rows={rows}

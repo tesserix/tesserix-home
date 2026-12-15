@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { OrganisationListRow } from "@/lib/db/crm-repo";
 import { UNKNOWN_COUNTRY, UNKNOWN_FOLLOWERS } from "@/lib/db/crm-filters";
 import { COUNTRY_LABELS } from "@/lib/db/crm-country";
@@ -399,6 +399,7 @@ describe("OrganisationsPage", () => {
       // `Select`, which portals its content only once opened.
       listOrganisations.mockResolvedValue(orgPage([]));
       render(await Page({ searchParams: Promise.resolve({}) }));
+    await act(async () => {}); // let the follow-ups strip settle before interacting
       fireEvent.click(screen.getByLabelText("Followers"));
       expect(screen.getByText("Unknown")).toBeInTheDocument();
     });
@@ -416,6 +417,7 @@ describe("OrganisationsPage", () => {
       // Radix `Select`, which portals its content only once opened.
       listOrganisations.mockResolvedValue(orgPage([]));
       render(await Page({ searchParams: Promise.resolve({}) }));
+    await act(async () => {}); // let the follow-ups strip settle before interacting
       fireEvent.click(screen.getByLabelText("Product"));
       expect(screen.getByText(/unassigned/i)).toBeInTheDocument();
     });
@@ -749,7 +751,7 @@ describe("the follow-ups strip", () => {
 
     render(await Page({ searchParams: Promise.resolve({}) }));
 
-    const strip = screen.getByRole("region", { name: "Follow-ups" });
+    const strip = await screen.findByRole("region", { name: "Follow-ups" });
     expect(strip).toHaveTextContent("7 due · 3 drifting");
     expect(fetchDueQueue).toHaveBeenCalledWith({}, 5);
 
@@ -758,6 +760,8 @@ describe("the follow-ups strip", () => {
     const first = within(due[0]).getByRole("link", { name: "Due Org 0" });
     expect(first).toHaveAttribute("href", "/platform/crm/org-0");
     expect(due[0]).toHaveTextContent("Call back 0");
+    // A fixed format in India time, the same on the server and in the browser.
+    expect(due[0]).toHaveTextContent("10 Dec");
 
     expect(within(strip).getByRole("link", { name: /All follow-ups/ })).toHaveAttribute(
       "href",
@@ -770,9 +774,21 @@ describe("the follow-ups strip", () => {
     fetchDueQueue.mockRejectedValue(new Error("platform-api down"));
 
     render(await Page({ searchParams: Promise.resolve({}) }));
+    await act(async () => {});
 
     expect(screen.queryByRole("region", { name: "Follow-ups" })).toBeNull();
     expect(screen.getByText("Glebe Flowers")).toBeInTheDocument();
+  });
+
+  it("never holds up the list while the queue read hangs", async () => {
+    listOrganisations.mockResolvedValue(orgPage([ORG_ROW]));
+    fetchDueQueue.mockReturnValue(new Promise(() => {}));
+
+    // The page itself must not wait on the strip: this resolves only if it doesn't.
+    render(await Page({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.getByText("Glebe Flowers")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Follow-ups" })).toBeNull();
   });
 });
 
