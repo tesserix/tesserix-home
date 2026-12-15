@@ -28,6 +28,7 @@ import (
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/catalog"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/conversions"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/crm"
+	"github.com/tesserix/tesserix-home/platform-api/internal/modules/delivery"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/emailtemplates"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/entities"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/kpis"
@@ -272,6 +273,19 @@ func run(log *slog.Logger) error {
 			Slugs:    cfg.Federation.SlugsImplementing("email-templates"),
 			Verifier: verifier,
 			Log:      log,
+		})
+	})
+
+	httpx.RegisterModule(mux, verifier, "delivery", func(m *http.ServeMux) {
+		delivery.Register(m, delivery.Config{
+			Fed: fed,
+			// SlugsImplementing for both, and separately: a product declares
+			// `outbox` and `email-sends` independently, and one that serves
+			// neither is not asked.
+			OutboxSlugs:     cfg.Federation.SlugsImplementing("outbox"),
+			EmailSendsSlugs: cfg.Federation.SlugsImplementing("email-sends"),
+			Verifier:        verifier,
+			Log:             log,
 		})
 	})
 
