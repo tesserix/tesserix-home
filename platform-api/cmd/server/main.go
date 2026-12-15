@@ -36,6 +36,7 @@ import (
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/site"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/sources"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/tenants"
+	"github.com/tesserix/tesserix-home/platform-api/internal/modules/tenantusage"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/tickets"
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/auth"
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/config"
@@ -286,6 +287,17 @@ func run(log *slog.Logger) error {
 			EmailSendsSlugs: cfg.Federation.SlugsImplementing("email-sends"),
 			Verifier:        verifier,
 			Log:             log,
+		})
+	})
+
+	httpx.RegisterModule(mux, verifier, "tenantusage", func(m *http.ServeMux) {
+		tenantusage.Register(m, tenantusage.Config{
+			Fed: fed,
+			// SlugsImplementing: only a product declaring `usage` is asked; none
+			// answers 501, so "not wired" never reads as "no usage".
+			Slugs:    cfg.Federation.SlugsImplementing("usage"),
+			Verifier: verifier,
+			Log:      log,
 		})
 	})
 
