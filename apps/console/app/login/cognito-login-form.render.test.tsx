@@ -25,6 +25,7 @@ const { CognitoLoginForm } = await import("./cognito-login-form");
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   browser.passkeysSupported.mockReturnValue(true);
 });
 
@@ -117,6 +118,25 @@ describe("passkey sign-in", () => {
     actions.completePasskeySignIn.mockResolvedValue({ outcome: "totp" });
     await pressPasskey();
     await waitFor(() => expect(screen.getByLabelText("Verification code")).toBeInTheDocument());
+  });
+
+  it("offers the passkey as an alternative under an 'or' divider, with no extra heading", () => {
+    render(<CognitoLoginForm returnTo="/" />);
+    expect(screen.getByText("or")).toBeInTheDocument();
+    expect(screen.queryByText("Use a passkey")).not.toBeInTheDocument();
+  });
+
+  it("remembers the email on this device after signing in, and fills it in next time", async () => {
+    actions.startPasskeySignIn.mockResolvedValue({ outcome: "passkey", options: "{}" });
+    browser.getAssertion.mockResolvedValue("{}");
+    actions.completePasskeySignIn.mockResolvedValue({ outcome: "complete", redirectTo: "/" });
+    const { unmount } = render(<CognitoLoginForm returnTo="/" />);
+    await userEvent.setup().type(screen.getByLabelText("Email"), "op@tesserix.test");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Sign in with a passkey" }));
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    unmount();
+    render(<CognitoLoginForm returnTo="/" />);
+    await waitFor(() => expect(screen.getByLabelText("Email")).toHaveValue("op@tesserix.test"));
   });
 
   it("hides the passkey button where the browser cannot use passkeys", () => {
