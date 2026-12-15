@@ -14,6 +14,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
+const session = { roles: ["crm"] as string[] };
+vi.mock("@tesserix/platform-auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tesserix/platform-auth")>()),
+  getCurrentSession: async () => ({ sub: "op-1", roles: session.roles }),
+}));
+vi.mock("@/lib/internal-access", () => ({ requiresCapability: () => true }));
+vi.mock("./actions", () => ({ followUpSignupAction: vi.fn() }));
+
 import { PlatformApiError } from "@/lib/platform-api";
 import type { OnboardingSession, OnboardingSessionList } from "@/lib/onboarding-sessions";
 import { ONBOARDING_UNAVAILABLE_TITLE } from "../constants";
@@ -184,6 +192,17 @@ describe("OnboardingSessionsPage", () => {
     expect(screen.getByText("merchant@example.com")).toBeTruthy();
     expect(screen.getByText("in_progress")).toBeTruthy();
     expect(screen.getByText("In flight")).toBeTruthy();
+  });
+
+  it("offers Follow up on abandoned rows only to a session holding crm", async () => {
+    fetchOnboardingSessions.mockResolvedValue({ ...PAGE, rows: [{ ...ROW, abandoned: true }] });
+    session.roles = ["crm"];
+    const { unmount } = render(await renderPage());
+    expect(screen.queryByRole("button", { name: "Follow up" })).not.toBeNull();
+    unmount();
+    session.roles = ["read"];
+    render(await renderPage());
+    expect(screen.queryByRole("button", { name: "Follow up" })).toBeNull();
   });
 
   it("renders an empty queue as an answer rather than as a failure", async () => {
