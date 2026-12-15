@@ -2,7 +2,6 @@
 // directive; it also holds the dialog, selection and notice state.
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button, Callout, CalloutDescription, Input } from "@tesserix/web";
@@ -90,19 +89,12 @@ function isWorkable(job: JobRow): boolean {
 }
 
 /**
- * The store, as the tenant id mark8ly sent. Linked into the tenant directory
- * searched by that id: the directory has no per-tenant page to link to.
+ * The store, as the tenant id mark8ly sent. Plain text: the tenant directory
+ * searches name, owner email and store slug, not ids, and has no per-tenant page.
  */
 function StoreCell({ tenantId }: { tenantId: string | null }) {
   if (!tenantId) return <span className="text-muted-foreground">—</span>;
-  return (
-    <Link
-      href={`/mark8ly/tenants?q=${encodeURIComponent(tenantId)}`}
-      className="font-mono text-xs underline-offset-4 hover:underline"
-    >
-      {tenantId}
-    </Link>
-  );
+  return <span className="font-mono text-xs">{tenantId}</span>;
 }
 
 function usePageChange(key: string) {

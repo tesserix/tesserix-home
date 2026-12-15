@@ -85,10 +85,10 @@ describe("tabs and rows", () => {
     expect(screen.getAllByText("webhook returned 500").length).toBeGreaterThan(0);
   });
 
-  it("links the store to the tenant directory", () => {
+  it("shows the store's id as text: the tenant directory can't search by id", () => {
     renderView();
-    const link = screen.getAllByRole("link", { name: TENANT })[0];
-    expect(link).toHaveAttribute("href", `/mark8ly/tenants?q=${TENANT}`);
+    expect(screen.getAllByText(TENANT).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: TENANT })).not.toBeInTheDocument();
   });
 
   it("offers Retry and Give up only on jobs that can still be worked", () => {
