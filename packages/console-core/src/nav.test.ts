@@ -249,6 +249,7 @@ describe("platformNav", () => {
           ["Do-not-contact", "platform.crmSuppressions"],
         ],
       ],
+      ["Costs", [["Cloud costs", "platform.costs"]]],
       [
         "Admin",
         [

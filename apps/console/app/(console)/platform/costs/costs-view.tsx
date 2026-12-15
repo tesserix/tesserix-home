@@ -1,0 +1,104 @@
+import { formatMoney, type Money } from "@tesserix/console-core";
+import { StatTile } from "@/components/kit/stat-tile";
+import { SurfaceStateView } from "@/components/kit/states";
+import type { CostRow } from "@/lib/costs/assemble";
+import type { CostSnapshotResult } from "@/lib/costs/snapshot";
+import { CostTable } from "./cost-table";
+
+/** The Cloud costs page body. Server-rendered; amounts are USD as AWS bills them. */
+export function CostsView({ result }: { readonly result: CostSnapshotResult }) {
+  if (result.state === "not-configured") {
+    return (
+      <SurfaceStateView
+        state={{
+          kind: "instrumentation-unavailable",
+          title: "Cloud costs aren't connected yet",
+          message: "The console has no cost role to read the AWS bill with (COST_READER_ROLE_ARN).",
+        }}
+        emptyMessage=""
+      />
+    );
+  }
+  if (result.state === "unavailable") {
+    return (
+      <SurfaceStateView
+        state={{ kind: "error", message: "Couldn't read costs from AWS. Try again in a few minutes." }}
+        emptyMessage=""
+      />
+    );
+  }
+
+  const { snapshot: s, fetchedAt, stale } = result;
+  const columns = [...s.months, s.currentMonth];
+  return (
+    <div className="flex flex-col gap-6">
+      {stale ? (
+        <p role="status" className="rounded-md border border-border px-3 py-2 text-[13px]">
+          Couldn&apos;t refresh from AWS. Showing the figures read at {utc(fetchedAt)}.
+        </p>
+      ) : null}
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <StatTile label="Month to date" value={usd(s.monthToDate)} />
+        <StatTile label="Forecast, all accounts" value={s.forecast === null ? "—" : usd(s.forecast)} />
+        <StatTile label="Last month" value={usd(s.lastMonth)} />
+      </div>
+
+      <CostTable
+        columns={columns.map((m) => ({ key: m, header: columnHeader(m, s.currentMonth, s.untaggedMonths) }))}
+        rows={[
+          ...s.rows.map((row) => ({
+            key: `${row.accountId}:${row.product ?? ""}`,
+            label: rowLabel(row),
+            cells: Object.fromEntries(columns.map((m) => [m, cell(m === s.currentMonth ? row.monthToDate : row.months[m])])),
+          })),
+          { key: "total", label: "Total", cells: Object.fromEntries(columns.map((m) => [m, cell(s.totals[m])])) },
+          ...(Object.keys(s.credits).length > 0
+            ? [
+                {
+                  key: "credits",
+                  label: "Credits applied",
+                  cells: Object.fromEntries(
+                    columns.map((m) => [m, s.credits[m] ? `−${formatMoney(usd(s.credits[m]))}` : ""]),
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
+
+      <p className="text-[12px] text-muted-foreground">
+        Usage cost in USD, before credits and tax, by the <code>sst:app</code> tag SST puts on what it deploys.
+        &ldquo;Shared / untagged&rdquo; is cost no product tag covers: the shared database and network, and
+        products not deployed with SST (Helivanta, co-parenting). Product tags were switched on in December 2026
+        and backfilled, so an odd split in an early month is a tagging gap, not a real shift. Read from AWS at{" "}
+        {utc(fetchedAt)}; refreshed every 6 hours.
+      </p>
+    </div>
+  );
+}
+
+function rowLabel(row: CostRow): string {
+  return `${row.product ?? "Shared / untagged"} · ${row.accountName}`;
+}
+
+function usd(amount: number): Money {
+  return { minor: Math.round(amount * 100), currency: "USD" };
+}
+
+function cell(amount: number | undefined): string {
+  return amount ? formatMoney(usd(amount)) : "—";
+}
+
+function columnHeader(month: string, current: string, untagged: readonly string[]): string {
+  if (month === current) return `${monthLabel(month)} · to date`;
+  return untagged.includes(month) ? `${monthLabel(month)} · no product tags` : monthLabel(month);
+}
+
+function monthLabel(month: string): string {
+  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+function utc(iso: string): string {
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+}

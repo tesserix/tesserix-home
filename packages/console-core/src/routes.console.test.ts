@@ -151,6 +151,8 @@ describe("console-native surfaces record no apps/web path", () => {
     //     postdates apps/web entirely.
     //   - platform.agentKeys: keys for the CRM connector's agents (Muse, the
     //     morning audit), which postdate apps/web entirely.
+    //   - platform.costs: the AWS bill per account and product, from Cost
+    //     Explorer in the management account, which postdates apps/web.
     //   - platform.profile: the operator's own record. apps/web had no such
     //     page — capabilities did not exist as a vocabulary until #261, so
     //     there was nothing for it to show.
@@ -170,6 +172,7 @@ describe("console-native surfaces record no apps/web path", () => {
       "platform.profile",
       "platform.auditLog",
       "platform.agentKeys",
+      "platform.costs",
       "mark8ly.billing",
       "mark8ly.billingCatalog",
       "mark8ly.signups",
