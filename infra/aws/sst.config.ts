@@ -12,6 +12,10 @@ const ACCOUNTS: Record<string, string> = {
   production: "916521377677",
 };
 
+// The management account's read-only cost role (aws-foundation org/console-costs.tf), assumed by
+// the console server for the Cloud costs page. Its trust names the console server role.
+const COST_READER_ROLE_ARN = "arn:aws:iam::329930151578:role/tesserix-console-cost-reader";
+
 // Google sign-in for staff who already signed in once (off until the Google OAuth client and its
 // two SSM parameters exist; see README). Flip a stage to true to turn it on.
 const GOOGLE_SIGNIN: Record<string, boolean> = {
@@ -421,6 +425,7 @@ export default $config({
         COGNITO_USER_POOL_ID: pool.id,
         // Access tokens from Claude's connector client are accepted at /api/mcp.
         CLAUDE_CONNECTOR_CLIENT_ID: connectorClient.id,
+        COST_READER_ROLE_ARN,
         PLATFORM_API_SIGV4: "true",
         ...dbEnv,
         ...asLambdaSsm(consoleSecrets),
@@ -429,6 +434,8 @@ export default $config({
         ...ssmRead(consoleSecrets),
         // A personal CRM key acts with its owner's live groups: read-only, this pool only.
         { actions: ["cognito-idp:AdminGetUser", "cognito-idp:AdminListGroupsForUser"], resources: [pool.arn] },
+        // The Cloud costs page (apps/console/lib/costs).
+        { actions: ["sts:AssumeRole"], resources: [COST_READER_ROLE_ARN] },
       ],
       // The platform account's shared edge ACL (aws-foundation, us-east-1). SST's Cdn takes it
       // as webAclArn (CloudFront's webAclId).
