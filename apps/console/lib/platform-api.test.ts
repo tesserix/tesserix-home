@@ -4,6 +4,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PlatformApiError,
+  deadLetterOutbox,
+  fetchEmailSends,
+  fetchOutbox,
+  requeueOutbox,
+  requeueOutboxMany,
   fetchOnboardingFunnel,
   fetchOnboardingSessions,
   fetchPlatformSources,
@@ -101,7 +106,7 @@ beforeEach((ctx) => {
 function installFetchStub<T extends (...args: never[]) => unknown>(impl: T): T {
   const owner = scope;
   if (!owner) {
-    // Unreachable today — all 31 call sites are inside `it()` bodies or helpers
+    // Unreachable today — all 32 call sites are inside `it()` bodies or helpers
     // called from them, so `beforeEach` has always run. Guarded anyway because
     // it is the one path that would fail silently: with no scope to record a
     // leak against, every call would be withheld and the test would hang to a
@@ -1414,5 +1419,96 @@ describe("fetchProductEntitlements as the console's machine identity", () => {
     expect(err.noOperatorToken).toBe(false);
     expect(err.message).toContain("no machine credential");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("delivery", () => {
+  const JOB = {
+    id: "job_1",
+    tenant_id: "t-1",
+    aggregate: "order",
+    aggregate_id: "o-1",
+    event_type: "order.created",
+    status: "failed",
+    created_at: "2026-12-15T09:00:00Z",
+  };
+  const PAGE = { items: [JOB], pagination: { page: 1, limit: 50, total: 1 } };
+
+  function respond(data: unknown, status = 200) {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(envelope(data)), {
+        status,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubEnv("PLATFORM_API_ORIGIN", "http://platform-api.test");
+    withToken("access-token-1");
+    installFetchStub(fetchMock);
+    return fetchMock;
+  }
+
+  function sent(fetchMock: ReturnType<typeof vi.fn>) {
+    const url = new URL(fetchMock.mock.calls[0][0] as string);
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    return { url, init, headers: new Headers(init.headers) };
+  }
+
+  it("lists jobs for mark8ly with the filters under mark8ly's own names", async () => {
+    const fetchMock = respond(PAGE);
+    const page = await fetchOutbox({ older_than_minutes: "15" }, 2);
+    const { url } = sent(fetchMock);
+    expect(url.pathname).toBe("/v1/delivery/outbox");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      source: "mark8ly",
+      older_than_minutes: "15",
+      page: "2",
+      limit: "50",
+    });
+    expect(page.items[0]?.id).toBe("job_1");
+  });
+
+  it("lists email sends", async () => {
+    const fetchMock = respond({ items: [], pagination: { page: 1, limit: 50, total: 0 } });
+    await fetchEmailSends({ status: "bounced" });
+    const { url } = sent(fetchMock);
+    expect(url.pathname).toBe("/v1/delivery/email-sends");
+    expect(url.searchParams.get("status")).toBe("bounced");
+  });
+
+  it("requeues one job with an idempotency key", async () => {
+    const fetchMock = respond({ id: "job_1", original_created_at: "x" });
+    await requeueOutbox("job_1");
+    const { url, init, headers } = sent(fetchMock);
+    expect(init.method).toBe("POST");
+    expect(url.pathname).toBe("/v1/delivery/outbox/job_1/requeue");
+    expect(url.searchParams.get("source")).toBe("mark8ly");
+    expect(headers.get("idempotency-key")).toMatch(/\S+/);
+  });
+
+  it("gives up on a job with the reason in the body", async () => {
+    const fetchMock = respond({ id: "job_1" });
+    await deadLetterOutbox("job_1", "bad payload");
+    const { url, init, headers } = sent(fetchMock);
+    expect(url.pathname).toBe("/v1/delivery/outbox/job_1/dead-letter");
+    expect(JSON.parse(String(init.body))).toEqual({ reason: "bad payload" });
+    expect(headers.get("idempotency-key")).toMatch(/\S+/);
+  });
+
+  it("retries many and returns the per-id results", async () => {
+    const fetchMock = respond({
+      results: [
+        { id: "a", ok: true },
+        { id: "b", ok: false, error: "already_published" },
+      ],
+    });
+    const results = await requeueOutboxMany(["a", "b"]);
+    const { url, init, headers } = sent(fetchMock);
+    expect(url.pathname).toBe("/v1/delivery/outbox/requeue");
+    expect(JSON.parse(String(init.body))).toEqual({ ids: ["a", "b"] });
+    expect(headers.get("idempotency-key")).toMatch(/\S+/);
+    expect(results).toEqual([
+      { id: "a", ok: true },
+      { id: "b", ok: false, error: "already_published" },
+    ]);
   });
 });

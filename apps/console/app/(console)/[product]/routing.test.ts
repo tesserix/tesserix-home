@@ -168,6 +168,10 @@ describe("the [product]/[entity] segment against Next's own route precedence", (
     expect(resolve("/mark8ly/email-templates")?.page).toBe("/mark8ly/email-templates");
   });
 
+  it("keeps the delivery page on its own page, not on the generic entity index", () => {
+    expect(resolve("/mark8ly/delivery")?.page).toBe("/mark8ly/delivery");
+  });
+
   it("still sends the other mark8ly entity paths to the generic page", () => {
     // The control for the row above: adding a static sibling must not have
     // pulled `users` off the generic index.

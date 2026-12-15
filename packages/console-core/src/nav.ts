@@ -139,6 +139,10 @@ export const mark8lyNav: readonly NavEntry[] = [
   // Signups is not here: it is the second tab on the Overview page.
   { name: "Announcements", route: "mark8ly.announcements", icon: "megaphone" },
   { name: "Email templates", route: "mark8ly.emailTemplates", icon: "mail" },
+  // Delivery health: failed background jobs and failed or bounced emails.
+  // After Email templates because it is the same family — what mark8ly sends
+  // and whether it arrived — and before the pending entry, which stays last.
+  { name: "Delivery", route: "mark8ly.delivery", icon: "activity" },
   // Last. It was first when it was the only entry; it moves to the end
   // because it is the one entry still `pending`, and a rail whose first row
   // is an unclickable SOON badge reads as a rail that does not work. No

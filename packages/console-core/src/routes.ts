@@ -369,6 +369,23 @@ export const ROUTES = {
     product: "mark8ly",
   },
 
+  // mark8ly's DELIVERY health: background jobs (the outbox) that failed or
+  // stalled, and emails that failed or bounced, with retry and give-up on the
+  // jobs (#142). The rows stay in mark8ly's own tables; the console reads and
+  // writes them through platform-api's `delivery` module over the same
+  // federation as every other `mark8ly.*` route.
+  //
+  // Console-only: no `web`, because apps/web never had this surface, and no
+  // `mobile`, because expo-router has no screen for it. `platform`, matching
+  // the module's routes and what mark8ly's own middleware checks. The email
+  // rows carry recipient addresses, which is one more reason it is not a
+  // phone surface by default.
+  "mark8ly.delivery": {
+    console: "/mark8ly/delivery",
+    capability: "platform",
+    product: "mark8ly",
+  },
+
   // Platform rail. The console owns their identity so the rail can be built
   // from one source; none of the surfaces is built here yet.
   // Served at the console root: the estate map already lives there, and it is the only way back to the

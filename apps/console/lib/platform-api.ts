@@ -1,4 +1,14 @@
 import {
+  parseEmailSendsPage,
+  parseJobsPage,
+  parseRequeueResults,
+  type DeliveryPage,
+  type DeliveryQuery,
+  type EmailSendRow,
+  type JobRow,
+  type RequeueResult,
+} from "./delivery";
+import {
   parseEmailTemplateDetail,
   parseEmailTemplatesPage,
 } from "./email-templates";
@@ -1110,5 +1120,73 @@ export async function testSendEmailTemplate(
       headers: { "content-type": "application/json", "idempotency-key": idempotencyKey() },
       body: JSON.stringify({ to, vars }),
     },
+  );
+}
+
+// ---- delivery health (mark8ly's outbox and email sends) ---------------------
+//
+// PLATFORM-API's `delivery` module, one product per `?source=`. Lists answer
+// `{items, pagination}` inside the usual envelope's `data`. Every write sends
+// an `idempotency-key`, which the module refuses to mint for itself.
+
+const DELIVERY_SOURCE = "mark8ly";
+export const DELIVERY_PAGE_SIZE = 50;
+
+function deliveryQuery(filters: DeliveryQuery, page: number): string {
+  const params = new URLSearchParams({ source: DELIVERY_SOURCE });
+  for (const [key, value] of Object.entries(filters)) params.set(key, value);
+  params.set("page", String(page));
+  params.set("limit", String(DELIVERY_PAGE_SIZE));
+  return params.toString();
+}
+
+/** Background jobs. `filters` are mark8ly's own params (`status`, `older_than_minutes`). */
+export async function fetchOutbox(filters: DeliveryQuery = {}, page = 1): Promise<DeliveryPage<JobRow>> {
+  const data = await platformRequest("delivery jobs", `/v1/delivery/outbox?${deliveryQuery(filters, page)}`);
+  return parseJobsPage(data);
+}
+
+/** Sent emails. Rows carry recipient addresses; the caller must not log them. */
+export async function fetchEmailSends(
+  filters: DeliveryQuery = {},
+  page = 1,
+): Promise<DeliveryPage<EmailSendRow>> {
+  const data = await platformRequest(
+    "delivery emails",
+    `/v1/delivery/email-sends?${deliveryQuery(filters, page)}`,
+  );
+  return parseEmailSendsPage(data);
+}
+
+const WRITE_HEADERS = () => ({
+  "content-type": "application/json",
+  "idempotency-key": idempotencyKey(),
+});
+
+const SOURCE_QUERY = `source=${DELIVERY_SOURCE}`;
+
+export async function requeueOutbox(id: string): Promise<void> {
+  await platformRequest(
+    "delivery retry",
+    `/v1/delivery/outbox/${encodeURIComponent(id)}/requeue?${SOURCE_QUERY}`,
+    { method: "POST", headers: WRITE_HEADERS(), body: "{}" },
+  );
+}
+
+/** Up to 100 ids; the answer is per id, never one verdict for the batch. */
+export async function requeueOutboxMany(ids: string[]): Promise<RequeueResult[]> {
+  const data = await platformRequest("delivery retry many", `/v1/delivery/outbox/requeue?${SOURCE_QUERY}`, {
+    method: "POST",
+    headers: WRITE_HEADERS(),
+    body: JSON.stringify({ ids }),
+  });
+  return parseRequeueResults(data);
+}
+
+export async function deadLetterOutbox(id: string, reason: string): Promise<void> {
+  await platformRequest(
+    "delivery give up",
+    `/v1/delivery/outbox/${encodeURIComponent(id)}/dead-letter?${SOURCE_QUERY}`,
+    { method: "POST", headers: WRITE_HEADERS(), body: JSON.stringify({ reason }) },
   );
 }
