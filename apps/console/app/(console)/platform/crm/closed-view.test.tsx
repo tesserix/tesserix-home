@@ -7,7 +7,7 @@ const replace = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace, push: vi.fn() }),
-  usePathname: () => "/platform/crm",
+  usePathname: () => "/platform/crm/follow-ups",
   // The counterpart of `queue-view.test.tsx`'s mock, and the reason #567
   // exists: the operator paged the two work queues, switched to Closed —
   // `tabHref` carrying `dueCursor`/`driftCursor` across with everything else

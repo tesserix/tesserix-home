@@ -371,5 +371,6 @@ describe("copyAndLogDm — the audit row", () => {
 
     expect(revalidatePath).toHaveBeenCalledWith(`/platform/crm/${ORG_ID}`);
     expect(revalidatePath).toHaveBeenCalledWith("/platform/crm");
+    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm/follow-ups");
   });
 });

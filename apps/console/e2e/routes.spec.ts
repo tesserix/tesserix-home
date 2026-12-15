@@ -65,8 +65,8 @@ const ABSENT_UUID = "00000000-0000-4000-8000-000000000000";
 
 const ROUTES: ReadonlyArray<{ name: string; path: string }> = [
   { name: "console home", path: "/" },
-  { name: "CRM home", path: "/platform/crm" },
-  { name: "organisations browse", path: "/platform/crm/organisations" },
+  { name: "CRM home (leads)", path: "/platform/crm" },
+  { name: "CRM follow-ups", path: "/platform/crm/follow-ups" },
   { name: "new organisation", path: "/platform/crm/organisations/new" },
   { name: "CRM suppressions", path: "/platform/crm/suppressions" },
   { name: "CRM import", path: "/platform/crm-import" },

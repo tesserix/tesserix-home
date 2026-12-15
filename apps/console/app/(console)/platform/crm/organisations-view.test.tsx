@@ -16,7 +16,7 @@ const url = vi.hoisted(() => ({ query: "" }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace, push: vi.fn() }),
-  usePathname: () => "/platform/crm/organisations",
+  usePathname: () => "/platform/crm",
   useSearchParams: () => new URLSearchParams(url.query),
 }));
 
@@ -300,7 +300,7 @@ function sortQuery(header: string): URLSearchParams {
   const link = within(screen.getByRole("columnheader", { name: header })).getByRole("link");
   const href = link.getAttribute("href") ?? "";
   const [path, query] = href.split("?");
-  expect(path).toBe("/platform/crm/organisations");
+  expect(path).toBe("/platform/crm");
   return new URLSearchParams(query);
 }
 

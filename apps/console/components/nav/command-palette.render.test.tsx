@@ -139,10 +139,10 @@ describe("ConsoleCommandPalette", () => {
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
       await screen.findByPlaceholderText(/search routes and tickets/i),
-      "crm organisations",
+      "crm follow ups",
     );
     await waitFor(() =>
-      expect(screen.queryByRole("option", { name: /Crm Organisations/i })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("option", { name: /Crm Follow Ups/i })).not.toBeInTheDocument(),
     );
   });
 
@@ -203,9 +203,9 @@ describe("ConsoleCommandPalette", () => {
     await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(
       await screen.findByPlaceholderText(/search routes and tickets/i),
-      "crm organisations",
+      "crm follow ups",
     );
-    expect(await screen.findByRole("option", { name: /Crm Organisations/i })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /Crm Follow Ups/i })).toBeInTheDocument();
   });
 
   it("does not claim nothing matches while a full list of routes is showing", async () => {

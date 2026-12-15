@@ -87,7 +87,7 @@ describe("pagerLinks", () => {
 
 // The limit is a parameter because a second page size now exists: the CRM
 // organisations list pages 100 rows (`PAGE_SIZE` in
-// `platform/crm/organisations/page.tsx`) while every Kora surface pages
+// `platform/crm/page.tsx`) while every Kora surface pages
 // `ENTITIES_LIMIT`. Left at the default, page 3 of 259 rows at 100 per page
 // counts 100 rows ahead instead of 200 and offers a Next to an empty page —
 // the exact off-by-one this function exists to prevent, just at the other end.

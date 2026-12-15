@@ -99,7 +99,7 @@ describe("createOrganisationAction", () => {
     const result = await createOrganisationAction(form);
 
     expect(result).toEqual({ ok: true });
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm/organisations");
+    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm");
   });
 
   it("returns the wrapper's failure verbatim without revalidating", async () => {

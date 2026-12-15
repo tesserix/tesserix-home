@@ -168,12 +168,12 @@ describe("ConsoleSidebar", () => {
 
     const growth = screen.getByRole("button", { name: "Sales" });
     expect(growth).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("Follow-ups")).toBeVisible();
+    expect(screen.getByText("CRM", { selector: "a *, a" })).toBeVisible();
 
     await user.click(growth);
 
     expect(growth).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText("Follow-ups")).not.toBeVisible();
+    expect(screen.getByText("CRM", { selector: "a *, a" })).not.toBeVisible();
   });
 
   it("keeps pending entries visible-but-disabled inside an open group", () => {
@@ -201,7 +201,7 @@ describe("ConsoleSidebar", () => {
       "aria-expanded",
       "false",
     );
-    expect(screen.getByText("Follow-ups")).not.toBeVisible();
+    expect(screen.getByText("CRM", { selector: "a *, a" })).not.toBeVisible();
   });
 
   it("opens the group holding the current route, whatever was stored", () => {

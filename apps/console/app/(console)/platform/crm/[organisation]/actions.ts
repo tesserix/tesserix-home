@@ -406,6 +406,7 @@ export async function linkConversion(input: LinkConversionInput): Promise<CrmAct
     mapAlreadyLinked);
   if (!result.ok) return result;
   revalidatePath("/platform/crm");
+  revalidatePath("/platform/crm/follow-ups");
   revalidatePath(`/platform/crm/${input.organisationId}`);
   return { ok: true };
 }
@@ -653,11 +654,11 @@ export async function eraseContactAction(contactId: string): Promise<EraseContac
     revalidatePath(`/platform/crm/${result.value.organisationId}`);
     // The browse list renders each organisation's primary contact name, so
     // without this the erased name stays on screen at
-    // `/platform/crm/organisations` — the one surface that reaches a lead in
+    // `/platform/crm` (the leads list) — the one surface that reaches a lead in
     // its first fourteen days, and the one `createOrganisationAction`
     // already revalidates. Inside the `result.value` guard, like the detail
     // path: a contact that was already gone changed nothing to revalidate.
-    revalidatePath("/platform/crm/organisations");
+    revalidatePath("/platform/crm");
   }
   return { ok: true, pendingRedaction: result.value?.activitiesPendingRedaction.length ?? 0 };
 }
@@ -723,10 +724,10 @@ export async function deleteOrganisationAction(
     }),
     mapDeleteAuditFailure);
   if (!result.ok) return result;
+  // The leads list and the queue: a deleted organisation still listed on
+  // either links to a detail page that no longer exists.
   revalidatePath("/platform/crm");
-  // Not just the queue: a deleted organisation that is still listed on the
-  // browse surface links to a detail page that no longer exists.
-  revalidatePath("/platform/crm/organisations");
+  revalidatePath("/platform/crm/follow-ups");
   return { ok: true };
 }
 
@@ -851,7 +852,7 @@ export async function updateOrganisationAction(
   revalidatePath(`/platform/crm/${organisationId}`);
   // The browse surface renders each organisation's name and location, so an
   // edit to either leaves a stale row there without this.
-  revalidatePath("/platform/crm/organisations");
+  revalidatePath("/platform/crm");
   return { ok: true };
 }
 
@@ -1255,6 +1256,7 @@ export async function copyAndLogDm(input: CopyAndLogDmInput): Promise<CrmActionR
   // `last_contacted_at`, and a lead that just moved `new` → `contacted` is
   // gone from the stage-`new` working set this feature exists to clear.
   revalidatePath("/platform/crm");
+  revalidatePath("/platform/crm/follow-ups");
   return { ok: true };
 }
 
@@ -1342,6 +1344,7 @@ export async function voidOpportunityAction(
   // live deal the database says is already voided, which is exactly when a
   // refresh is owed.
   revalidatePath("/platform/crm");
+  revalidatePath("/platform/crm/follow-ups");
   return { ok: true };
 }
 
@@ -1372,6 +1375,7 @@ export async function restoreOpportunityAction(
   if (!result.ok) return result;
   revalidatePath(`/platform/crm/${result.value.organisationId}`);
   revalidatePath("/platform/crm");
+  revalidatePath("/platform/crm/follow-ups");
   return { ok: true };
 }
 
@@ -1472,7 +1476,7 @@ export async function setPrimaryContactAction(
   // The browse surface filters and displays on the PRIMARY contact's follower
   // band, so a promotion that is not revalidated there leaves an organisation
   // filed under the old primary's band — the silent mis-filing #247 describes.
-  revalidatePath("/platform/crm/organisations");
+  revalidatePath("/platform/crm");
   return { ok: true };
 }
 

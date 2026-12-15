@@ -24,7 +24,7 @@ import {
 } from "@/components/kit/filter-bar";
 import { ResultPager } from "@/components/kit/result-pager";
 import { SurfaceStateView, type SurfaceState } from "@/components/kit/states";
-import { formatFollowers, followersTitle } from "../followers";
+import { formatFollowers, followersTitle } from "./followers";
 import { COUNTRY_LABELS } from "@/lib/db/crm-country";
 import { UNKNOWN_LABEL } from "@/lib/db/crm-filters";
 import type {

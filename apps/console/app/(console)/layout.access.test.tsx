@@ -91,6 +91,9 @@ describe("the console access gate", () => {
 
     await renderAt(consolePath("platform.crmSuppressions"));
     expect(checkOperatorCapabilityLive).toHaveBeenLastCalledWith(expect.anything(), "crm");
+
+    await renderAt(consolePath("platform.crmFollowUps"));
+    expect(checkOperatorCapabilityLive).toHaveBeenLastCalledWith(expect.anything(), "crm");
   });
 
   // A detail page is not its own route entry. Without the prefix match it

@@ -59,7 +59,7 @@ describe("reviewOrganisationAction", () => {
     const [, params] = vi.mocked(tesserixQuery).mock.calls.at(-1)!;
     expect((params as unknown[])[1]).toBe("crm.organisation.review");
     expect(revalidatePath).toHaveBeenCalledWith(`/platform/crm/${ORG}`);
-    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm/organisations");
+    expect(revalidatePath).toHaveBeenCalledWith("/platform/crm");
   });
 
   it("refuses someone without crm, and reviews nothing", async () => {

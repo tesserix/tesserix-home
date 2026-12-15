@@ -1,23 +1,30 @@
-import Link from "next/link";
-import { getCurrentSession, hasCapability } from "@tesserix/platform-auth";
+import { Suspense } from "react";
 import { ESTATE } from "@tesserix/console-core";
+import { getCurrentSession, hasCapability } from "@tesserix/platform-auth";
 import { requiresCapability } from "@/lib/internal-access";
+import { fetchDriftingQueue, fetchDueQueue } from "@/lib/crm-queues";
+import { DRIFT_DAYS } from "@/lib/crm";
 import { ConsolePageHeader } from "@/components/kit/page-header";
-import { CrmToolLinks } from "./crm-tool-links";
-import type { QueueItem, QueueStatus, QueueStatusTone } from "@/components/kit/queue-list";
-import type { FilterDescriptor, FilterValues } from "@/components/kit/filter-bar";
 // Imported from `surface-state` and not from `states`: this is a server
 // component, and `states.tsx` is a "use client" module whose exports become
 // client references that throw when called on the server. See
-// `tickets/page.tsx` for the incident this guards against.
+// `crm/follow-ups/page.tsx:9-12` for the incident this guards against.
 import { resolveState, type SurfaceState } from "@/components/kit/surface-state";
 // Not `toSurfaceError`: these rejections come straight off `pg`, and its
 // verbatim `.message` would render a Postgres error to an operator. See
 // `@/lib/db-read-error`.
 import { dbReadError } from "@/lib/db-read-error";
-import { type QueuePage, type QueueRow, type QueueFilter } from "@/lib/db/crm-repo";
-import { fetchDriftingQueue, fetchDueQueue } from "@/lib/crm-queues";
-import { CRM_STAGES, DRIFT_DAYS, isCrmStage, isOpenStage, type CrmStage } from "@/lib/crm";
+import {
+  listOrganisations,
+  type ListOrganisationsOptions,
+  type OrganisationFilter,
+  type OrganisationListRow,
+  type OrganisationSort,
+  type OrganisationSortKey,
+  type SortDirection,
+} from "@/lib/db/crm-repo";
+import { pagerLinks, readPage } from "@/components/kit/entity-page";
+import { COUNTRY_LABELS } from "@/lib/db/crm-country";
 import {
   FOLLOWER_BANDS,
   UNASSIGNED_PRODUCT,
@@ -26,157 +33,68 @@ import {
   UNKNOWN_LABEL,
   isFollowerFilter,
 } from "@/lib/db/crm-filters";
-import { COUNTRY_LABELS } from "@/lib/db/crm-country";
-import { DUE_CURSOR_PARAM, DRIFT_CURSOR_PARAM } from "./cursor-params";
-import { productLabel } from "./product-label";
-import { CrmQueueView } from "./queue-view";
-import { renderHandoffTab } from "./handoff-tab";
-import { renderClosedTab } from "./closed-tab";
-import { renderFunnelTab } from "./funnel-tab";
-import {
-  buildQueueNextHref,
-  buildQueuePreviousHref,
-  currentPath,
-  readCursor,
-  readTab,
-  tabHref,
-  type CrmTab,
-  type QueueSearchParams,
-} from "./url";
+import type { FilterDescriptor, FilterValues } from "@/components/kit/filter-bar";
+import { OrganisationsView } from "./organisations-view";
+import { CrmTabs } from "./crm-tabs";
+import { CrmToolLinks } from "./crm-tool-links";
+import { FollowUpsStrip, type StripData } from "./follow-ups-strip";
 
 /**
- * The CRM follow-up queue — everything a sales rep should look at today.
+ * The CRM page: the organisation browse and search surface (#213), the
+ * leads list at `/platform/crm`.
  *
- * Due and Drifting are two separate reads (Task 4) and stay two separate
- * groups here: a lead surfaced by the drift rule (nobody scheduled anything,
- * and the org has gone quiet) reads very differently from one an operator
- * deliberately booked a next action for, and merging them into one list would
- * erase that distinction.
- *
- * The two other tabs are reads of what this one deliberately excludes, and
- * each lives in its own module: `handoff-tab.tsx` (won, not yet linked to a
- * conversion) and `closed-tab.tsx` (won or lost, the terminal stages both
- * queues filter out).
+ * `commitImport` creates every opportunity at stage 'new' with a null
+ * `next_action_at` and null `last_contacted_at`, so a freshly imported lead
+ * is on neither the Due nor the Drifting queue for fourteen days. This page
+ * is the only way to reach it in the meantime.
  */
 
-const DUE_LIMIT = 100;
-const DRIFTING_LIMIT = 100;
-
-/** The `empty` copy for each group, exported so tests assert on the string
- *  the page ships rather than a second copy of it that could drift. */
-export const DUE_EMPTY_MESSAGE = "Nothing due. Nothing needs action right now.";
-export const DRIFTING_EMPTY_MESSAGE = "Nothing drifting. Every open lead is either scheduled or fresh.";
-
-const STAGE_LABELS: Record<CrmStage, string> = {
-  new: "New",
-  contacted: "Contacted",
-  qualified: "Qualified",
-  won: "Won",
-  lost: "Lost",
-};
-
-const STAGE_TONES: Record<CrmStage, QueueStatusTone> = {
-  new: "neutral",
-  contacted: "info",
-  qualified: "info",
-  won: "success",
-  lost: "error",
-};
-
-/** Status badge for a row: the stage, not the severity. */
-export function stageStatus(stage: CrmStage): QueueStatus {
-  return { label: STAGE_LABELS[stage], tone: STAGE_TONES[stage] };
-}
-
-function subtitleOf(row: QueueRow): string | undefined {
-  const parts = [row.owner ? `Owner: ${row.owner}` : null, row.nextActionNote].filter(
-    (part): part is string => Boolean(part),
-  );
-  return parts.length > 0 ? parts.join(" · ") : undefined;
-}
-
 /**
- * A row's identity is opaque to `QueueList` — this is where a `QueueRow`
- * becomes a `QueueItem`.
- *
- * `waitingSince` is `quietSince`, never `lastContactedAt`: the latter is
- * null for a never-contacted opportunity, while `quietSince` falls back to
- * its creation date in SQL (crm-repo.ts) — the value the drifting query is
- * actually ordered by. Recomputing the fallback here would risk the two
- * copies disagreeing.
+ * How many rows this surface renders per page. A 300-row import linked here
+ * and, before pagination, showed 100 rows with nothing to say the other 200
+ * existed — this page is the only way to reach a lead in its first fourteen
+ * days, so the count and the next-page link both matter.
  */
-export function toQueueItem(row: QueueRow): QueueItem {
-  return {
-    key: row.id,
-    title: row.organisationName,
-    subtitle: subtitleOf(row),
-    product: productLabel(row.product),
-    waitingSince: row.quietSince,
-    dueAt: row.nextActionAt ?? undefined,
-    // A starred opportunity is one an operator flagged as important; it
-    // outranks the group's baseline urgency either way.
-    severity: row.isStarred ? "critical" : "normal",
-    status: stageStatus(row.stage),
-    href: `/platform/crm/${row.organisationId}`,
-  };
-}
+const PAGE_SIZE = 100;
 
-/** Stages an operator can actually filter to on the Work tab. Both
- *  `dueOpportunities` and `driftingOpportunities` exclude `won`/`lost`
- *  unconditionally (terminal deals are not work) — offering them in the
- *  select would let an operator pick a filter that always renders two empty
- *  groups, with nothing telling them the choice was refused rather than
- *  simply unmatched. Those deals have a tab of their own instead. */
-const OPEN_CRM_STAGES = CRM_STAGES.filter(isOpenStage);
+export const EMPTY_MESSAGE = "No organisations yet. Import some leads to get started.";
 
-/** And the complement, for the Closed tab: exactly the stages
- *  `closedOpportunities` can return. */
-const CLOSED_CRM_STAGES = CRM_STAGES.filter((stage) => !isOpenStage(stage));
+export type OrganisationsSearchParams = Record<string, string | string[] | undefined>;
 
 /**
- * The queue's filters.
+ * The organisations surface's filter bar.
  *
  * Product options come from the estate, not from whatever rows happen to be
- * on the current page — deriving them from rows would only ever offer the
- * products that already have opportunities, which is the one thing an
- * operator can't already see.
+ * on the current page — same reasoning as `QUEUE_FILTERS` in `crm/follow-ups/page.tsx`.
+ * "Unassigned" is last rather than alphabetised in: every migrated lead and
+ * every import lands with a null product (the bug #213 fixes), so it answers
+ * a different question ("show me the rows nothing has been assigned to yet")
+ * than picking a product does, and it is the option that surfaces the entire
+ * present dataset — omitting it would hide all 259 production organisations
+ * behind a filter that looks like it covers everyone.
  *
- * Owner is free text: there is no fixed roster to draw a `select` from here.
+ * Country options are the closed set `COUNTRY_LABELS` declares — chips over
+ * the derived column, never a free-text box over the raw `location` that
+ * column exists to replace.
  */
-export const QUEUE_FILTERS: FilterDescriptor[] = [
+export const ORGANISATION_FILTERS: FilterDescriptor[] = [
+  { key: "q", label: "Search organisations", type: "search" },
   {
     key: "product",
     label: "Product",
     type: "select",
-    // "Unassigned" is last, not alphabetised in with the estate: every
-    // import and every migrated lead has a null product (the bug #213
-    // fixes), so this option answers a different question ("show me the
-    // rows nothing has been assigned to yet") than picking a product does.
     options: [
       ...ESTATE.map((product) => ({ value: product.context, label: product.name })),
       { value: UNASSIGNED_PRODUCT, label: "Unassigned" },
     ],
   },
   {
-    key: "stage",
-    label: "Stage",
-    type: "select",
-    options: OPEN_CRM_STAGES.map((stage) => ({ value: stage, label: STAGE_LABELS[stage] })),
-  },
-  {
-    key: "owner",
-    label: "Owner",
-    type: "search",
-  },
-  {
     key: "country",
     label: "Country",
     type: "select",
-    // The closed set the derived `crm_organisations.country` column can
-    // hold, plus "Unknown" — same options as the browse surface's `country`
-    // filter. "Unknown" is last rather than alphabetised in, like
-    // "Unassigned" above: it answers "show me the rows no market could be
-    // derived for" (208 of 259 today), not "show me a market".
+    // "Unknown" closes the set, last for the same reason "Unassigned" is:
+    // 208 of the 259 organisations have no derived country, so the named
+    // codes between them reach under a fifth of the table.
     options: [
       ...Object.entries(COUNTRY_LABELS).map(([code, label]) => ({ value: code, label })),
       { value: UNKNOWN_COUNTRY, label: UNKNOWN_LABEL },
@@ -186,101 +104,67 @@ export const QUEUE_FILTERS: FilterDescriptor[] = [
     key: "followers",
     label: "Followers",
     type: "select",
-    // Same bands, in the same order, as the browse surface's `followers`
-    // filter — this queue's own qualification signal (see the module doc).
-    // "Unknown" closes the set: a NULL follower count matches no band, so
-    // without it those rows are reachable from no value of this filter.
+    // Likewise: 51 organisations have no follower count on their primary
+    // contact and match no band, so "Unknown" is the only way to see them.
     options: [
       ...Object.entries(FOLLOWER_BANDS).map(([value, band]) => ({ value, label: band.label })),
       { value: UNKNOWN_FOLLOWERS, label: UNKNOWN_LABEL },
     ],
   },
+  {
+    key: "email",
+    label: "Email",
+    type: "select",
+    options: [{ value: "1", label: "Has email on file" }],
+  },
 ];
-
-/** The Closed tab's filters: the same axes, because the same
- *  `filterClause` applies them to the same join, with the stage select
- *  offering the two stages that list CAN return instead of the three it
- *  cannot. Derived from `QUEUE_FILTERS` rather than restated, so a new axis
- *  is added once. */
-export const CLOSED_FILTERS: FilterDescriptor[] = QUEUE_FILTERS.map((descriptor) =>
-  descriptor.key === "stage"
-    ? {
-        ...descriptor,
-        options: CLOSED_CRM_STAGES.map((stage) => ({
-          value: stage,
-          label: STAGE_LABELS[stage],
-        })),
-      }
-    : descriptor,
-);
-
-/**
- * Which stages a tab's read can actually return.
- *
- * The Work tab's two queries exclude `won`/`lost` in SQL and the Closed
- * tab's includes only those, so a stage outside a tab's own set is not a
- * narrower filter — it is a contradiction. Forwarded, `?stage=won` on the
- * Work tab produced `stage NOT IN ('won','lost') AND o.stage = 'won'`: zero
- * rows, no error, rendered as "filtered, matched nothing". Dropping it
- * instead is what `readQueueFilters` documents for every other out-of-range
- * value.
- *
- * The Handoff tab renders no filter bar and passes no filters to its read,
- * so which set it takes is unobservable there; it shares the Work tab's
- * rather than inventing a third.
- */
-function admitsStage(tab: CrmTab, stage: CrmStage): boolean {
-  return tab === "closed" ? !isOpenStage(stage) : isOpenStage(stage);
-}
 
 /**
  * Read the filters out of the URL.
  *
- * A query string is untrusted input: `stage` is only honoured when it is a
- * real `CrmStage` the active tab can return (an unrecognised value — e.g.
- * `?stage=banana` — or one this tab's query excludes is treated the same as
- * no filter at all, not forwarded to SQL and not reported as an error: a bad
- * value in a bookmarked or hand-edited URL should read as "unfiltered", not
- * break the page), `product` only when the estate declares it, and a repeated
- * param (arrives as an array) is dropped rather than guessed at.
+ * A query string is untrusted input, so every filter follows the same
+ * contract `readQueueFilters` (`crm/follow-ups/page.tsx`) established: an unrecognised
+ * value — a `followers` band that isn't one of `FOLLOWER_BANDS`, a `product`
+ * the estate doesn't declare and isn't `UNASSIGNED_PRODUCT`, a `country` not
+ * in `COUNTRY_LABELS` — is treated as no filter at all, never forwarded to
+ * SQL and never reported as an error. `q` maps to `OrganisationFilter.search`.
+ * `import` maps to `OrganisationFilter.importId` — an import's result page
+ * links here as `/platform/crm?import=<uuid>`, and without
+ * honouring that param the link would land on the unfiltered list showing
+ * every organisation, not just the batch the operator just imported.
+ * `email=1` is the only recognised value for the boolean `hasEmail` filter;
+ * anything else (including absence) leaves it unset.
  */
-export function readQueueFilters(
-  searchParams: QueueSearchParams,
-  tab: CrmTab = "work",
-): QueueFilter {
-  const filters: QueueFilter = {};
+export function readOrganisationFilters(searchParams: OrganisationsSearchParams): OrganisationFilter {
+  const filters: OrganisationFilter = {};
+
+  const rawSearch = searchParams.q;
+  if (typeof rawSearch === "string" && rawSearch !== "") {
+    filters.search = rawSearch;
+  }
+
+  const rawImportId = searchParams.import;
+  if (typeof rawImportId === "string" && rawImportId !== "") {
+    filters.importId = rawImportId;
+  }
 
   const rawProduct = searchParams.product;
   if (typeof rawProduct === "string" && rawProduct !== "") {
-    // The sentinel isn't a real product's context, so it fails the ESTATE
-    // check below by design — checked first, or "Unassigned" would round-trip
-    // through the URL as if it were an unrecognised value and silently drop.
+    // The sentinel is checked first, or it would fail the ESTATE check below
+    // and round-trip through the URL as if it were an unrecognised value —
+    // same ordering `readQueueFilters` uses.
     if (rawProduct === UNASSIGNED_PRODUCT || ESTATE.some((product) => product.context === rawProduct)) {
       filters.product = rawProduct;
     }
   }
 
-  const rawStage = searchParams.stage;
-  if (
-    typeof rawStage === "string" &&
-    rawStage !== "" &&
-    isCrmStage(rawStage) &&
-    admitsStage(tab, rawStage)
-  ) {
-    filters.stage = rawStage;
-  }
-
-  const rawOwner = searchParams.owner;
-  if (typeof rawOwner === "string" && rawOwner !== "") {
-    filters.owner = rawOwner;
-  }
-
   const rawCountry = searchParams.country;
-  // `Object.hasOwn`, not `in` — `in` walks the prototype chain, so
-  // `?country=__proto__` would read as a recognised code. Same guard the
-  // organisations page uses. The unknown sentinel is admitted alongside,
-  // because it is not a COUNTRY_LABELS key and would otherwise be dropped as
-  // an unrecognised code — the "Unknown" option would silently do nothing.
+  // `Object.hasOwn`, not `in`: `in` walks the prototype chain, so
+  // `?country=__proto__` (or `constructor`, `toString`) passed as a
+  // recognised code and reached the repo's exact-match clause. Same guard
+  // `isFollowerFilter` uses. The unknown sentinel names no country, so it is
+  // admitted explicitly ahead of that check — otherwise picking "Unknown"
+  // reads as an unrecognised code and silently unfilters the surface.
   if (
     typeof rawCountry === "string" &&
     (rawCountry === UNKNOWN_COUNTRY || Object.hasOwn(COUNTRY_LABELS, rawCountry))
@@ -293,288 +177,328 @@ export function readQueueFilters(
     filters.followers = rawFollowers;
   }
 
+  if (searchParams.email === "1") {
+    filters.hasEmail = true;
+  }
+
+  // Only the two review lists are named; anything else is the team's list.
+  if (searchParams.review === "pending" || searchParams.review === "rejected") {
+    filters.review = searchParams.review;
+  }
+
   return filters;
 }
 
-/** The applied filters as the bar's display values. */
-export function toFilterValues(filters: QueueFilter): FilterValues {
+/**
+ * The direction each sortable column takes when the URL names no `?dir=`.
+ *
+ * Per column rather than one shared default because the columns are read
+ * differently: a name reads A–Z, while a follower count and a creation date
+ * are asked for biggest-first and newest-first. A single default would be
+ * wrong for one of them.
+ *
+ * The KEYS are this page's copy of the repo's allow-list, and `satisfies`
+ * keeps the copy honest: `Record<OrganisationSortKey, …>` fails to compile if
+ * `ORGANISATION_SORTS` gains a column this record has not given a default, or
+ * if this record names one the repo does not have. It is a type-only link, so
+ * nothing here imports the repo's SQL at runtime — deliberately, since the
+ * value it maps each key to is an ORDER BY expression and only the repo has
+ * any business splicing that into a statement.
+ */
+const SORT_DIRECTION_DEFAULTS = {
+  name: "asc",
+  followers: "desc",
+  created: "desc",
+} satisfies Record<OrganisationSortKey, SortDirection>;
+
+/**
+ * The largest `?page=` this surface honours.
+ *
+ * `readPage` already turns nonsense into page 1, but it accepts any positive
+ * integer, and `?page=999999999999999999999999` parses to 1e24 — which the
+ * repo multiplies by the page size and passes as a query parameter, where
+ * `String(1e26)` is the exponent form `"1e+26"` rather than an integer
+ * literal. A page far past the end can only ever render empty, so refusing to
+ * ask for one costs an operator nothing they could have wanted. 10,000 pages
+ * is a million rows, against 259 today.
+ */
+const MAX_PAGE = 10_000;
+
+/**
+ * Read the ordering out of the URL.
+ *
+ * Same contract as `readOrganisationFilters` above and as `readQueueFilters`
+ * (`crm/follow-ups/page.tsx`): a `?sort=` this surface does not offer reads as UNSORTED
+ * — the default `created_at DESC` list — and is never forwarded. That is a
+ * deliberate degradation of a hand-edited URL, not a swallowed error: the repo
+ * throws `UnknownSortKeyError` on a key it cannot serve, which is the right
+ * answer for a link-builder with a bug and the wrong one for an operator who
+ * mistyped a query string, so this page is expected to be the first line and
+ * the throw the backstop. A key that got past here would be a bug in this
+ * function, and the repo would still refuse it rather than reorder silently.
+ *
+ * `Object.hasOwn`, never `in`: `in` walks the prototype chain, so
+ * `?sort=__proto__` (or `constructor`, `toString`) would read as a recognised
+ * column — the same defect `?country=__proto__` had, except that the value a
+ * sort key resolves to is spliced into an `ORDER BY`.
+ *
+ * An unrecognised `?dir=` keeps the sort and falls back to the column's
+ * default: the key is valid and only the direction is junk, so dropping the
+ * sort as well would answer a typo by reordering the whole table.
+ */
+export function readOrganisationSort(searchParams: OrganisationsSearchParams): OrganisationSort | null {
+  const rawSort = searchParams.sort;
+  if (typeof rawSort !== "string" || !Object.hasOwn(SORT_DIRECTION_DEFAULTS, rawSort)) {
+    return null;
+  }
+  const key = rawSort as OrganisationSortKey;
+
+  const rawDirection = searchParams.dir;
+  const direction: SortDirection =
+    rawDirection === "asc" || rawDirection === "desc"
+      ? rawDirection
+      : SORT_DIRECTION_DEFAULTS[key];
+
+  return { key, direction };
+}
+
+/** The applied filters as the bar's display values — same shape as
+ *  `toFilterValues` in `crm/follow-ups/page.tsx`. */
+export function toOrganisationFilterValues(filters: OrganisationFilter): FilterValues {
   const values: FilterValues = {};
+  if (filters.search) values.q = filters.search;
   if (filters.product) values.product = filters.product;
-  if (filters.stage) values.stage = filters.stage;
-  if (filters.owner) values.owner = filters.owner;
   if (filters.country) values.country = filters.country;
   if (filters.followers) values.followers = filters.followers;
+  if (filters.hasEmail) values.email = "1";
   return values;
 }
 
-export interface QueueGroupStateInput {
-  error: unknown;
-  rows: readonly QueueItem[];
-  filtered: boolean;
-  /** Named in the operator-facing failure copy ("Could not load the Due
-   *  queue"), so a failed group says WHICH group failed — the other one is
-   *  still rendering its own rows beside it. */
-  surface: string;
+const BASE_PATH = "/platform/crm";
+
+/**
+ * Builds a `?cursor=` link by copying every param already on the URL and
+ * replacing only `cursor` — never by naming the params this page currently
+ * knows about. This surface has five filter params (`q`, `product`,
+ * `country`, `followers`, `email`) on top of `import`; a builder that
+ * enumerated known params would silently drop whichever ones it forgot the
+ * moment an operator pages, landing them on an unfiltered (or differently
+ * filtered) page 2.
+ *
+ * One builder serves both controls because the cursor itself carries the
+ * direction it points in (see `lib/db/keyset-cursor.ts`). A `?direction=`
+ * beside it would be one copy-paste away from being lost, and a link whose
+ * direction went missing renders the wrong page in silence.
+ */
+function buildCursorHref(searchParams: OrganisationsSearchParams, cursor: string | null): string | null {
+  if (!cursor) return null;
+
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(searchParams)) {
+    if (key === "cursor") continue;
+    if (typeof value === "string") {
+      params.set(key, value);
+    } else if (Array.isArray(value)) {
+      for (const entry of value) params.append(key, entry);
+    }
+  }
+  params.set("cursor", cursor);
+
+  return `${BASE_PATH}?${params.toString()}`;
+}
+
+/** The next page's link, or null when this is the last page. */
+export function buildNextHref(searchParams: OrganisationsSearchParams, nextCursor: string | null): string | null {
+  return buildCursorHref(searchParams, nextCursor);
+}
+
+/** The previous page's link, or null on the first page. Named rather than
+ *  folded into one call site so a reader can see which control a link
+ *  belongs to without decoding the cursor it carries. */
+export function buildPreviousHref(
+  searchParams: OrganisationsSearchParams,
+  previousCursor: string | null,
+): string | null {
+  return buildCursorHref(searchParams, previousCursor);
 }
 
 /**
- * Which of the six states a group is in — `resolveState`, not
- * `triageState`, which can never return `empty` and would leave
- * `DUE_EMPTY_MESSAGE`/`DRIFTING_EMPTY_MESSAGE` unreachable. See #133.
+ * The URL's params with any `?cursor=` removed, for the sorted pager to build
+ * `?page=` links from.
+ *
+ * This changes no query, because this page never sends a cursor under a sort:
+ * `ListOrganisationsOptions` is a union whose sorted branch types `cursor` as
+ * `undefined`, so the pair does not compile. Not because the repo would
+ * discard one — `listOrganisations` decodes `options.cursor` and pushes its
+ * keyset predicate whenever it is present, sort or no sort, so a call
+ * carrying both would filter by `(created_at, id)` while ordering and
+ * offsetting by something else. The union is what makes that unreachable.
+ *
+ * What this does change is the link: `pageHref` copies every param it does
+ * not own, so a cursor left over from the unsorted view would ride along to
+ * page 2 and out to whoever the link is shared with — where clearing the sort
+ * would page them from a position they never chose. `page` needs no such
+ * handling; `pageHref` owns it and replaces it.
  */
-export function queueGroupState(input: QueueGroupStateInput): SurfaceState {
+function withoutCursor(searchParams: OrganisationsSearchParams): OrganisationsSearchParams {
+  const { cursor: _cursor, ...rest } = searchParams;
+  return rest;
+}
+
+/** How many due organisations the follow-ups strip lists. */
+const STRIP_SIZE = 5;
+
+/** The strip's reads. `null` on any failure: the strip hides, the list stays. */
+async function readFollowUpsStrip(): Promise<StripData | null> {
+  try {
+    const [due, drifting] = await Promise.all([
+      fetchDueQueue({}, STRIP_SIZE),
+      // Only the total is shown, so one row is enough.
+      fetchDriftingQueue({}, DRIFT_DAYS, 1),
+    ]);
+    return { due: due.rows.slice(0, STRIP_SIZE), dueTotal: due.total, driftingTotal: drifting.total };
+  } catch {
+    return null;
+  }
+}
+
+export interface OrganisationsStateInput {
+  error: unknown;
+  rows: readonly OrganisationListRow[];
+  filtered: boolean;
+}
+
+export function organisationsState(input: OrganisationsStateInput): SurfaceState {
   return resolveState({
-    // The page awaits both reads before rendering; there is no client-side
-    // pending window here.
     isLoading: false,
-    error: dbReadError(input.error, input.surface),
+    error: dbReadError(input.error, "organisations"),
     rows: input.rows,
     filtered: input.filtered,
   });
 }
 
-function CrmTabNav({
-  searchParams,
-  active,
-}: {
-  searchParams: QueueSearchParams;
-  active: CrmTab;
-}) {
-  const tabs: { id: CrmTab; label: string }[] = [
-    { id: "work", label: "Work" },
-    { id: "handoff", label: "Handoff" },
-    { id: "closed", label: "Closed" },
-    { id: "funnel", label: "Funnel" },
-  ];
-  return (
-    // Plain page links, not ARIA tabs: `role="tab"` with no `role="tablist"`
-    // parent is an orphan-role violation, and `aria-selected` is the wrong
-    // semantic for an element that navigates rather than toggling a panel
-    // in place — `aria-current="page"` is the correct affordance for "which
-    // page, among these links, is the current one".
-    <nav className="flex gap-1 border-b border-border" aria-label="CRM views">
-      {tabs.map((tab) => (
-        <Link
-          key={tab.id}
-          href={tabHref(searchParams, tab.id)}
-          aria-current={active === tab.id ? "page" : undefined}
-          // Explicit, not relying on Next's own heuristics for a fully
-          // dynamic route: prefetching Handoff would fire its fan-out the
-          // moment this link scrolls into view on the Work tab, which is
-          // exactly the load this whole fix exists to avoid paying for
-          // unless the operator actually clicks it. Only Handoff: the other
-          // two tabs each cost one or two queue reads, not a fan-out of up
-          // to a hundred outbound calls.
-          prefetch={tab.id === "handoff" ? false : undefined}
-          className={
-            active === tab.id
-              ? "border-b-2 border-foreground px-3 py-2 text-sm font-medium text-foreground"
-              : "border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
-          }
-        >
-          {tab.label}
-        </Link>
-      ))}
-    </nav>
-  );
-}
-
-/** The page a rejected read stands in for: no rows, and counts that claim
- *  nothing. The group renders its error state, so these are never displayed
- *  — they exist so the caller has one shape to read rather than a union. */
-const NO_PAGE: QueuePage = {
-  rows: [],
-  total: 0,
-  precedingCount: 0,
-  nextCursor: null,
-  previousCursor: null,
-};
-
-/** A settled queue read as a page plus the rejection, if any. */
-function settledPage(result: PromiseSettledResult<QueuePage>): {
-  page: QueuePage;
-  error: unknown;
-} {
-  return result.status === "fulfilled"
-    ? { page: result.value, error: null }
-    : { page: NO_PAGE, error: result.reason };
-}
-
-/**
- * The Work tab's content: due/drifting queues, filtered per the URL.
- *
- * A plain async function `CrmPage` calls and awaits — not a nested async
- * Server Component rendered as unawaited JSX (`<WorkTab/>`). Next.js's real
- * RSC renderer can await a nested async component fine, but this repo's
- * tests render `CrmPage`'s output through plain `@testing-library/react`
- * (`render(await CrmPage(...))`), which has no RSC runtime to resolve a
- * pending child — it would silently render an empty tree. Every data-fetching
- * page in this app (`tickets/page.tsx`, `crm/[organisation]/page.tsx`, this
- * page before this change) awaits its data as a plain function call and
- * returns already-resolved JSX for exactly this reason. The other two tabs'
- * renderers are the same shape, for the same reason.
- */
-async function renderWorkTab({
-  searchParams,
-  filters,
-  filtered,
-  reauthReturnTo,
-}: {
-  searchParams: QueueSearchParams;
-  filters: QueueFilter;
-  filtered: boolean;
-  reauthReturnTo: string;
-}) {
-  // `allSettled`, not `all`: a failure reading one group (due vs. drifting —
-  // two independent queries) must not blank the other. `Promise.all` rejects
-  // the whole render on the first rejection. This is also what contains a
-  // malformed cursor: the repo REJECTS one rather than quietly serving page
-  // one, and that rejection lands here as this group's error state — never
-  // as an unhandled 500 for the page, and never as the other queue going
-  // blank alongside it.
-  //
-  // `filters` is passed straight into both reads — the predicates run in
-  // SQL, ahead of ORDER BY/LIMIT (Ruling 11). Filtering the returned page in
-  // TypeScript instead would answer "rows matching the filter among the
-  // first N overall", silently dropping a match ranked below the cut-off.
-  // The cursors are passed for the same reason: paging in SQL is the only
-  // way page two can contain rows page one never fetched.
-  const [dueResult, driftingResult] = await Promise.allSettled([
-    fetchDueQueue(filters, DUE_LIMIT, readCursor(searchParams, DUE_CURSOR_PARAM)),
-    fetchDriftingQueue(
-      filters,
-      DRIFT_DAYS,
-      DRIFTING_LIMIT,
-      readCursor(searchParams, DRIFT_CURSOR_PARAM),
-    ),
-  ]);
-
-  const due = settledPage(dueResult);
-  const drifting = settledPage(driftingResult);
-
-  const dueItems = due.page.rows.map(toQueueItem);
-  const driftingItems = drifting.page.rows.map(toQueueItem);
-
-  const dueState = queueGroupState({
-    error: due.error,
-    rows: dueItems,
-    filtered,
-    surface: "the Due queue",
-  });
-  const driftingState = queueGroupState({
-    error: drifting.error,
-    rows: driftingItems,
-    filtered,
-    surface: "the Drifting queue",
-  });
-
-  return (
-    <CrmQueueView
-      descriptors={QUEUE_FILTERS}
-      values={toFilterValues(filters)}
-      reauthReturnTo={reauthReturnTo}
-      due={{
-        heading: "Due",
-        // Lower-case and read as a noun phrase: the pager builds
-        // "Next page of {label}" and "{label} pagination" out of it.
-        pagerLabel: "the due queue",
-        items: dueItems,
-        state: dueState,
-        emptyMessage: DUE_EMPTY_MESSAGE,
-        total: due.page.total,
-        precedingCount: due.page.precedingCount,
-        nextHref: buildQueueNextHref(searchParams, DUE_CURSOR_PARAM, due.page.nextCursor),
-        previousHref: buildQueuePreviousHref(
-          searchParams,
-          DUE_CURSOR_PARAM,
-          due.page.previousCursor,
-        ),
-      }}
-      drifting={{
-        heading: "Drifting",
-        pagerLabel: "the drifting queue",
-        items: driftingItems,
-        state: driftingState,
-        emptyMessage: DRIFTING_EMPTY_MESSAGE,
-        total: drifting.page.total,
-        precedingCount: drifting.page.precedingCount,
-        nextHref: buildQueueNextHref(
-          searchParams,
-          DRIFT_CURSOR_PARAM,
-          drifting.page.nextCursor,
-        ),
-        previousHref: buildQueuePreviousHref(
-          searchParams,
-          DRIFT_CURSOR_PARAM,
-          drifting.page.previousCursor,
-        ),
-      }}
-    />
-  );
-}
-
-export default async function CrmPage({
+export default async function OrganisationsPage({
   searchParams,
 }: {
-  searchParams: Promise<QueueSearchParams>;
+  searchParams: Promise<OrganisationsSearchParams>;
 }) {
   const resolvedSearchParams = await searchParams;
+  // Started first, read last: a slow queue must not hold up the list.
+  const stripPromise = readFollowUpsStrip();
   // Discoverability only: the import page and its action enforce `crm-import`.
   const session = await getCurrentSession();
   const canImport = !requiresCapability() || hasCapability(session?.roles, "crm-import");
-  const activeTab = readTab(resolvedSearchParams);
-  // Read against the active tab: which stages are admissible differs between
-  // the Work and Closed tabs, and a stage neither can return is dropped
-  // rather than forwarded (see `admitsStage`).
-  const filters = readQueueFilters(resolvedSearchParams, activeTab);
-  const filtered = Object.keys(filters).length > 0;
-  // Computed once, ahead of the tab split: the query string it carries
-  // (including `tab` itself) already answers "which tab, with which
-  // filters" for both branches below, so signing in again lands the
-  // operator back on whichever tab and filters they left.
-  const reauthReturnTo = currentPath(resolvedSearchParams);
+  const filters = readOrganisationFilters(resolvedSearchParams);
+  // Every active filter counts toward `filtered`, not just `search`: an
+  // empty result under any one of them must resolve to `filtered-empty`
+  // ("nothing matches what you asked for"), not the plain `empty` state
+  // ("no organisations exist at all") — the two read very differently to an
+  // operator who just narrowed the list, and only one has a way out
+  // (`onClearFilters`).
+  const filtered =
+    Boolean(filters.search) ||
+    Boolean(filters.importId) ||
+    Boolean(filters.product) ||
+    Boolean(filters.country) ||
+    Boolean(filters.followers) ||
+    Boolean(filters.hasEmail);
 
-  // Only the active tab's data is ever read — see `tabHref`'s doc comment.
-  // Awaited here, as a plain function call, and embedded as already-resolved
-  // JSX below, not rendered as a nested `<Tab/>` async component: see
-  // `renderWorkTab`'s doc comment for why.
-  let content;
-  if (activeTab === "handoff") {
-    content = await renderHandoffTab(reauthReturnTo);
-  } else if (activeTab === "funnel") {
-    // No `searchParams`, no filters: this tab states a breakdown rather than
-    // listing rows, and `funnel-tab.tsx`'s header records why a filtered
-    // breakdown is the wrong thing to show.
-    content = await renderFunnelTab({ reauthReturnTo });
-  } else if (activeTab === "closed") {
-    content = await renderClosedTab({
-      searchParams: resolvedSearchParams,
-      descriptors: CLOSED_FILTERS,
-      values: toFilterValues(filters),
-      filters,
-      filtered,
-      reauthReturnTo,
-    });
-  } else {
-    content = await renderWorkTab({
-      searchParams: resolvedSearchParams,
-      filters,
-      filtered,
-      reauthReturnTo,
-    });
+  const sort = readOrganisationSort(resolvedSearchParams);
+  // Clamped rather than trusted — see MAX_PAGE. Read only under a sort: the
+  // unsorted list has no offset to apply a `?page=` to, and honouring one
+  // there would look like paging while changing nothing.
+  const pageNumber = sort ? Math.min(readPage(resolvedSearchParams), MAX_PAGE) : 1;
+
+  const rawCursor = resolvedSearchParams.cursor;
+  const cursor = typeof rawCursor === "string" && rawCursor !== "" ? rawCursor : undefined;
+
+  // A sort DROPS the cursor rather than carrying it: a keyset position names a
+  // place in `(created_at, id)` order, which is not the order a sorted page is
+  // in, so applying it would skip rows the URL asked to see.
+  // `ListOrganisationsOptions` is a union so this is the only shape that
+  // compiles — the two positions cannot both be asked for.
+  const options: ListOrganisationsOptions = sort ? { sort, page: pageNumber } : { cursor };
+
+  let rows: readonly OrganisationListRow[] = [];
+  let total = 0;
+  let precedingCount = 0;
+  let nextHref: string | null = null;
+  let previousHref: string | null = null;
+  let error: unknown = null;
+  try {
+    const page = await listOrganisations(filters, PAGE_SIZE, options);
+    rows = page.rows;
+    total = page.total;
+    // From the repo either way: under a sort it is the offset capped at
+    // `total`, so a `?page=` past the end still states a range inside the
+    // result set. `pagerLinks` computes its own, uncapped, and only its two
+    // links are taken below.
+    precedingCount = page.precedingCount;
+    if (sort) {
+      const links = pagerLinks(
+        BASE_PATH,
+        withoutCursor(resolvedSearchParams),
+        pageNumber,
+        page.rows.length,
+        page.total,
+        // This surface's own page size, not `ENTITIES_LIMIT`: at the default,
+        // page 3 of 259 rows counts 100 ahead instead of 200 and offers a
+        // Next to an empty page.
+        PAGE_SIZE,
+      );
+      nextHref = links.nextHref;
+      previousHref = links.previousHref;
+    } else {
+      nextHref = buildNextHref(resolvedSearchParams, page.nextCursor);
+      previousHref = buildPreviousHref(resolvedSearchParams, page.previousCursor);
+    }
+  } catch (caught) {
+    error = caught;
   }
+
+  const state = organisationsState({ error, rows, filtered });
+
+  // The badge on "Awaiting review". Best-effort: a failed count hides the badge
+  // and never the page.
+  const pendingCount = await listOrganisations({ review: "pending" }, 1)
+    .then((p) => p.total)
+    .catch(() => null);
 
   return (
     <div className="flex flex-col gap-6">
       <ConsolePageHeader
         title="CRM"
-        description="Leads and opportunities that need a rep's attention today."
+        description="Every business the CRM knows about, searchable by name, contact, or handle."
         actions={<CrmToolLinks canImport={canImport} />}
       />
 
-      <CrmTabNav searchParams={resolvedSearchParams} active={activeTab} />
+      <CrmTabs
+        current={filters.review === "pending" || filters.review === "rejected" ? filters.review : "leads"}
+        pendingCount={pendingCount}
+      />
 
-      {content}
+      <Suspense fallback={null}>
+        <FollowUpsStrip data={stripPromise} />
+      </Suspense>
+
+      <OrganisationsView
+        rows={rows}
+        state={state}
+        emptyMessage={
+          filters.review === "pending"
+            ? "Nothing is awaiting review."
+            : filters.review === "rejected"
+              ? "Nothing has been rejected."
+              : EMPTY_MESSAGE
+        }
+        descriptors={ORGANISATION_FILTERS}
+        values={toOrganisationFilterValues(filters)}
+        total={total}
+        precedingCount={precedingCount}
+        nextHref={nextHref}
+        previousHref={previousHref}
+        sort={sort}
+      />
     </div>
   );
 }

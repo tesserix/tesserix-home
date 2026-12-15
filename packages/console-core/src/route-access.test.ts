@@ -115,14 +115,11 @@ describe("the CRM import door", () => {
     expect(capabilityForPath(consolePath("platform.crm"))).toBe("crm");
   });
 
-  it("is hidden from a CRM editor's rail, which keeps every other Sales entry", () => {
-    const names = visibleNav(platformNav, ["read", "crm"], true).flatMap((e) =>
-      isNavGroup(e) ? e.items.map((i) => i.name) : [e.name],
-    );
-    expect(names).not.toContain("Import leads");
-    expect(names).toEqual(
-      expect.arrayContaining(["Follow-ups", "Organisations", "Templates", "Do-not-contact"]),
-    );
+  it("is not on a CRM editor's rail, which shows exactly one CRM item", () => {
+    const sales = visibleNav(platformNav, ["read", "crm"], true)
+      .filter(isNavGroup)
+      .find((e) => e.name === "Sales");
+    expect(sales?.items.map((i) => i.name)).toEqual(["CRM"]);
   });
 });
 
