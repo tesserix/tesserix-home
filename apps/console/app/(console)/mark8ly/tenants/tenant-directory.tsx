@@ -38,6 +38,7 @@ import {
 import { splitTenantId, type EstateTenant, type TenantSourceFailure } from "@/lib/tenants";
 import { TenantLifecycleAction } from "./tenant-lifecycle-controls";
 import { TenantPricingOverrideAction } from "./tenant-pricing-override-controls";
+import { TenantPurgeAction } from "./tenant-purge-controls";
 
 /**
  * The client half of the tenant directory.
@@ -195,6 +196,9 @@ export interface TenantDirectoryProps {
   /** Why each product that failed has no vocabulary — see
    *  `TenantLifecycleActionProps.reasonCodeGaps`. Passed straight through. */
   reasonCodeGaps?: ReasonCodeGaps;
+  /** Whether the session holds `hard-delete`; offers "Delete store…" on
+   *  suspended rows. Defaults to false so a caller that does not say hides it. */
+  canHardDelete?: boolean;
   state: SurfaceState;
   emptyMessage: string;
   /** What the directory does and does not cover. */
@@ -211,6 +215,7 @@ export function TenantDirectory({
   failures,
   reasonCodes = NO_REASON_CODES,
   reasonCodeGaps = NO_REASON_CODE_GAPS,
+  canHardDelete = false,
   state,
   emptyMessage,
   scopeNote,
@@ -300,6 +305,7 @@ export function TenantDirectory({
                       reasonCodeGaps={reasonCodeGaps}
                     />
                     <TenantPricingOverrideAction tenant={tenant} />
+                    <TenantPurgeAction tenant={tenant} canHardDelete={canHardDelete} />
                   </div>
                 </TableCell>
               </TableRow>

@@ -1,3 +1,4 @@
+import { getCurrentSession, hasCapability } from "@tesserix/platform-auth";
 import { ConsolePageHeader } from "@/components/kit/page-header";
 import type { FilterDescriptor, FilterValues } from "@/components/kit/filter-bar";
 // Imported from `surface-state` and NOT from `states`: this is a server
@@ -12,6 +13,7 @@ import {
   type SurfaceError,
   type SurfaceState,
 } from "@/components/kit/surface-state";
+import { requiresCapability } from "@/lib/internal-access";
 import { fetchEstateTenants, fetchLifecycleReasonCodes } from "@/lib/platform-api";
 // From the standalone module, not the `lib/platform-api` re-export: this is a
 // server component so either would work, but the single-identity rule in
@@ -309,6 +311,17 @@ export async function fetchReasonCodeCatalog(
   return { catalog, gaps };
 }
 
+/**
+ * Whether to offer "Delete store…". Follows the session's `hard-delete`, not
+ * `platform`; the server actions and platform-api check both again.
+ */
+export function canDeleteStores(
+  roles: readonly string[] | undefined,
+  enforced: boolean = requiresCapability(),
+): boolean {
+  return !enforced || hasCapability(roles, "hard-delete");
+}
+
 export default async function EstateTenantDirectory({
   searchParams,
 }: {
@@ -338,6 +351,7 @@ export default async function EstateTenantDirectory({
   // it costs nothing when the read failed: there are no rows, so no products.
   const { catalog: reasonCodes, gaps: reasonCodeGaps } =
     await fetchReasonCodeCatalog(productsOnScreen(tenants));
+  const session = await getCurrentSession();
 
   return (
     <div className="flex flex-col gap-6">
@@ -353,6 +367,7 @@ export default async function EstateTenantDirectory({
         failures={failures}
         reasonCodes={reasonCodes}
         reasonCodeGaps={reasonCodeGaps}
+        canHardDelete={canDeleteStores(session?.roles)}
         state={directoryState({ error, rows: tenants, filtered })}
         emptyMessage={emptyMessageFor(failures)}
         scopeNote={DIRECTORY_SCOPE_NOTE}

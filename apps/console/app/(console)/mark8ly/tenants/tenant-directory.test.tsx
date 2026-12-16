@@ -25,6 +25,8 @@ vi.mock("./actions", () => ({
   setTenantLifecycleAction: vi.fn(),
   grantTenantPricingOverrideAction: vi.fn(),
   revokeTenantPricingOverrideAction: vi.fn(),
+  previewStorePurgeAction: vi.fn(),
+  purgeStoreAction: vi.fn(),
 }));
 
 import type { EstateTenant } from "@/lib/tenants";
@@ -51,7 +53,7 @@ const REASON_CODES = {
   mark8ly: { suspend: [{ code: "nonpayment", label: "Non-payment" }] },
 };
 
-function renderDirectory(tenants: readonly EstateTenant[]) {
+function renderDirectory(tenants: readonly EstateTenant[], extra: Partial<TenantDirectoryProps> = {}) {
   const props: TenantDirectoryProps = {
     descriptors: [],
     values: {},
@@ -61,6 +63,7 @@ function renderDirectory(tenants: readonly EstateTenant[]) {
     state: { kind: "ready" },
     emptyMessage: "No tenants.",
     scopeNote: "Every product's tenants.",
+    ...extra,
   };
   return render(<TenantDirectory {...props} />);
 }
@@ -101,5 +104,24 @@ describe("the controls on a tenant's row", () => {
     // this itself — what is asserted here is that the row reaches it.
     expect(screen.getByRole("button", { name: "Pricing override" })).toBeDisabled();
     expect(screen.getByText(/Pricing overrides are minted only for/)).toBeInTheDocument();
+  });
+});
+
+describe("the store deletion control", () => {
+  const SUSPENDED_ROW: EstateTenant = { ...MARK8LY, status: "suspended" };
+
+  it("is mounted on a suspended row when the session may hard-delete", () => {
+    renderDirectory([SUSPENDED_ROW], { canHardDelete: true });
+    expect(screen.getByRole("button", { name: "Delete store Acme Stores" })).toBeInTheDocument();
+  });
+
+  it("is not mounted on an active row", () => {
+    renderDirectory([MARK8LY], { canHardDelete: true });
+    expect(screen.queryByRole("button", { name: /Delete store/ })).toBeNull();
+  });
+
+  it("is not mounted for a session without hard-delete, which is the default", () => {
+    renderDirectory([SUSPENDED_ROW]);
+    expect(screen.queryByRole("button", { name: /Delete store/ })).toBeNull();
   });
 });

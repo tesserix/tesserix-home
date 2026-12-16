@@ -223,6 +223,12 @@ the `crm-editor` group (`read` + `crm`) does not hold it.
 | `hard-delete` | `/platform/gdpr` |
 | `rotate-credentials` | `/platform/break-glass` |
 
+`hard-delete` is also a **verb** on `/mark8ly/tenants`: "Delete store…" on a
+suspended row (#722) is offered only to a session holding it, and the server
+actions and platform-api's `GET /v1/tenants/{id}/purge/preview` and
+`POST /v1/tenants/{id}/purge` each require `platform` AND `hard-delete`.
+platform-api also refuses unless mark8ly reports the store as suspended.
+
 ### Capabilities that guard no surface
 
 `publish-catalog`, `adjust-balance`, `execute-refund` are **verbs**, asserted by

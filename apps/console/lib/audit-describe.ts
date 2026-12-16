@@ -62,6 +62,7 @@ export const ACTION_VERBS: Readonly<Record<string, string>> = {
   "billing.promo.coupon.mint": "issued a promo coupon",
   "billing.tenant.override.mint": "granted a tenant price override",
   "billing.tenant.override.retire": "retired a tenant price override",
+  "mark8ly.tenant.purge": "deleted the store {target}",
   "billing.catalog.publish.refused": "was refused publishing the plan catalog",
   "billing.entitlements.seed": "seeded plan entitlements",
   "billing.entitlements.seed.refused": "was refused seeding plan entitlements",

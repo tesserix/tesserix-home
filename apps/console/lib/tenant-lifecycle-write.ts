@@ -61,7 +61,7 @@ const LABEL = "tenants";
  * formats as `${label}: ${CODE} — ${message}`, and our messages contain
  * em-dashes of their own, so splitting on the first one truncates them.
  */
-function apiMessage(error: PlatformApiError): string | undefined {
+export function apiMessage(error: PlatformApiError): string | undefined {
   const withoutLabel = error.message.startsWith(`${LABEL}: `)
     ? error.message.slice(LABEL.length + 2)
     : error.message;
