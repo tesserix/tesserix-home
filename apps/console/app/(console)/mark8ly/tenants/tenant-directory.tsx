@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   Badge,
   Callout,
@@ -222,6 +223,9 @@ export function TenantDirectory({
   reauthReturnTo,
 }: TenantDirectoryProps) {
   const { set, clear } = useUrlFilters(descriptors);
+  // A store-deletion outcome. Held here, not on the row: the refresh that
+  // follows a delete removes the row and would take the notice with it.
+  const [purgeNotice, setPurgeNotice] = useState<string | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -239,6 +243,12 @@ export function TenantDirectory({
           product being unreachable must not hide the tenants the others
           returned. */}
       <IncompleteDirectory failures={failures} />
+
+      {purgeNotice ? (
+        <p role="status" className="text-pretty text-sm text-muted-foreground">
+          {purgeNotice}
+        </p>
+      ) : null}
 
       {state.kind === "ready" ? (
         <Table aria-label="Tenants">
@@ -305,7 +315,11 @@ export function TenantDirectory({
                       reasonCodeGaps={reasonCodeGaps}
                     />
                     <TenantPricingOverrideAction tenant={tenant} />
-                    <TenantPurgeAction tenant={tenant} canHardDelete={canHardDelete} />
+                    <TenantPurgeAction
+                      tenant={tenant}
+                      canHardDelete={canHardDelete}
+                      onNotice={setPurgeNotice}
+                    />
                   </div>
                 </TableCell>
               </TableRow>

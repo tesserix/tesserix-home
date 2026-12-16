@@ -48,6 +48,9 @@ export interface TenantPurgeActionProps {
   tenant: EstateTenant;
   /** Whether the session holds `hard-delete` (the page reads it). */
   canHardDelete: boolean;
+  /** Shows an outcome above the table: this row unmounts once the refresh
+   *  drops the deleted store, so the notice cannot live here. */
+  onNotice: (message: string) => void;
   /** Injected for tests; default to the real server actions. */
   onPreview?: typeof previewStorePurgeAction;
   onPurge?: typeof purgeStoreAction;
@@ -60,6 +63,7 @@ function rows(n: number): string {
 export function TenantPurgeAction({
   tenant,
   canHardDelete,
+  onNotice,
   onPreview = previewStorePurgeAction,
   onPurge = purgeStoreAction,
 }: TenantPurgeActionProps) {
@@ -76,7 +80,6 @@ export function TenantPurgeAction({
   // after success is refused server-side as already deleted.
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   if (!canHardDelete || !isPurgeable(tenant.status)) return null;
 
@@ -104,13 +107,12 @@ export function TenantPurgeAction({
   const start = () => {
     setReasonCode("");
     setReason("");
-    setNotice(null);
     setOpen(true);
     void loadPreview(null);
   };
 
   const finish = (message: string) => {
-    setNotice(message);
+    onNotice(message);
     setOpen(false);
     router.refresh();
   };
@@ -135,6 +137,8 @@ export function TenantPurgeAction({
         finish(result.warning ? `${what} ${result.warning}` : what);
       } else if (result.kind === "gone") {
         finish(`${preview.tenantName} was already deleted.`);
+      } else if (result.kind === "unconfirmed") {
+        finish(result.message);
       } else if (result.kind === "stale") {
         await loadPreview(result.message);
       } else {
@@ -162,12 +166,6 @@ export function TenantPurgeAction({
       >
         Delete store…
       </Button>
-
-      {notice ? (
-        <span role="status" className="max-w-xs text-pretty text-xs text-muted-foreground">
-          {notice}
-        </span>
-      ) : null}
 
       <Dialog open={open} onOpenChange={(next) => (pending ? undefined : setOpen(next))}>
         <DialogContent className="sm:max-w-[520px]">
@@ -273,7 +271,10 @@ export function TenantPurgeAction({
 
           {step === "confirm" && preview ? (
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${id}-typed`}>Type {preview.tenantName} to confirm</Label>
+              <Label htmlFor={`${id}-typed`}>
+                Type <code className="whitespace-pre rounded bg-muted px-1 font-mono">{preview.tenantName}</code>{" "}
+                to confirm
+              </Label>
               <Input
                 id={`${id}-typed`}
                 value={typed}
@@ -302,7 +303,7 @@ export function TenantPurgeAction({
               <Button
                 type="button"
                 variant="destructive"
-                disabled={pending || typed !== preview.tenantName}
+                disabled={pending || typed.length === 0 || typed !== preview.tenantName}
                 onClick={() => void submit()}
               >
                 {pending ? "Deleting…" : "Delete store permanently"}

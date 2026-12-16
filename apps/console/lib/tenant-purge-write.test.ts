@@ -204,15 +204,50 @@ describe("purgeStore", () => {
     expect(JSON.parse(String(rows[0][4]))).toEqual({ purge_incomplete: 1 });
   });
 
-  it("audits a deletion mark8ly could not audit, and keeps the dialog's message", async () => {
+  // The store is gone, so the dialog treats it as a deletion with a warning.
+  it("audits a deletion mark8ly could not audit, and reports it as a deletion with a warning", async () => {
     vi.mocked(postStorePurge).mockRejectedValue(
       apiError(500, "INTERNAL_SERVER_ERROR", "deleted, but mark8ly could not write its audit row"),
     );
     const result = await purgeStore(INPUT);
-    expect(result).toMatchObject({ ok: false, kind: "error", message: expect.stringMatching(/could not write its audit row/) });
+    expect(result).toEqual({ ok: true, totalRows: null, warning: expect.stringMatching(/could not write its audit row/) });
     const rows = auditRows();
     expect(rows.map((r) => r[1])).toEqual(["mark8ly.tenant.purge"]);
     expect(JSON.parse(String(rows[0][4]))).toEqual({ purge_unaudited: 1 });
+  });
+
+  // platform-api's federation call timed out (503), or the console never got
+  // platform-api's answer: mark8ly may still have finished, so this is recorded.
+  it.each([
+    ["a 503 from platform-api", apiError(503, "SERVICE_UNAVAILABLE", "mark8ly did not complete the store purge")],
+    ["a gateway timeout", new PlatformApiError("tenants: response was not JSON", 504)],
+    ["a transport failure", new PlatformApiError("tenants: request failed (socket hang up)", undefined, { cause: new Error("socket hang up") })],
+  ])("records %s as an unconfirmed deletion", async (_label, error) => {
+    vi.mocked(postStorePurge).mockRejectedValue(error);
+    const result = await purgeStore(INPUT);
+    expect(result).toEqual({
+      ok: false,
+      kind: "unconfirmed",
+      message: expect.stringMatching(/may or may not have finished/),
+    });
+    const rows = auditRows();
+    expect(rows.map((r) => r[1])).toEqual(["mark8ly.tenant.purge"]);
+    expect(rows[0][2]).toBe(TENANT);
+    expect(JSON.parse(String(rows[0][4]))).toEqual({ purge_unconfirmed: 1 });
+  });
+
+  it("does not record a failure before anything was sent as unconfirmed", async () => {
+    vi.mocked(postStorePurge).mockRejectedValue(
+      new PlatformApiError("tenants: could not obtain a platform API access token for this session"),
+    );
+    await expect(purgeStore(INPUT)).resolves.toMatchObject({ ok: false, kind: "error" });
+    expect(auditRows()).toHaveLength(0);
+  });
+
+  it("does not record a 4xx refusal as a deletion", async () => {
+    vi.mocked(postStorePurge).mockRejectedValue(apiError(400, "VALIDATION_FAILED", "mark8ly refused the request: invalid_request"));
+    await expect(purgeStore(INPUT)).resolves.toMatchObject({ ok: false, kind: "error" });
+    expect(auditRows()).toHaveLength(0);
   });
 
   it("does not claim a deletion for any other 500", async () => {

@@ -30,7 +30,7 @@ export type StorePurgePreviewOutcome =
 
 export type StorePurgeOutcome =
   | { ok: true; totalRows: number | null; warning?: string }
-  | { ok: false; kind: "stale" | "gone" | "refused" | "error"; message: string };
+  | { ok: false; kind: "stale" | "gone" | "refused" | "unconfirmed" | "error"; message: string };
 
 const NO_PERMISSION = "You do not have permission to delete a store.";
 const GONE = "This store no longer exists. It may already have been deleted.";
@@ -40,8 +40,9 @@ const NOT_CONFIRMED =
   "The deletion could not be confirmed. Reload the preview to see the store's current state before trying again.";
 const CLEANUP_RUNNING = "mark8ly's local cleanup is still running; it retries on its own.";
 const UNAUDITED_FROM_API = "deleted, but mark8ly could not write its audit row";
-const UNAUDITED =
-  "The store was deleted, but mark8ly could not write its audit row. The console recorded the deletion.";
+const UNAUDITED = "mark8ly could not write its audit row; the console recorded the deletion.";
+const UNCONFIRMED =
+  "The delete may or may not have finished — mark8ly didn't answer in time. Check the tenant list in a minute; if the store is still there, try again.";
 
 async function checkCapabilities(session: Awaited<ReturnType<typeof getCurrentSession>>) {
   // `platform` is the surface, `hard-delete` the verb; platform-api checks both too.
@@ -83,7 +84,19 @@ export async function previewStorePurge(tenantId: string): Promise<StorePurgePre
 type Deleted =
   | { kind: "deleted"; result: StorePurgeResult }
   | { kind: "incomplete" }
-  | { kind: "unaudited" };
+  | { kind: "unaudited" }
+  // No answer: mark8ly may have finished after platform-api gave up waiting.
+  | { kind: "unconfirmed" };
+
+/**
+ * The request may have reached mark8ly but no verdict came back: platform-api's
+ * 503 (its federation call timed out or failed), a gateway's 502/504, or a
+ * transport failure on the console's own call. A 4xx is a refusal, never this.
+ */
+function isUnanswered(cause: PlatformApiError): boolean {
+  if (cause.status === undefined) return cause.cause !== undefined;
+  return cause.status >= 502 && cause.status <= 504;
+}
 
 /**
  * `storeSlugs` must be the preview's, unedited: mark8ly refuses any other set
@@ -111,6 +124,7 @@ export async function purgeStore(input: StorePurgeInput): Promise<StorePurgeOutc
           // unrelated 500 is never recorded as a deletion.
           if (cause.status === 502 && cause.code === "EXTERNAL_SERVICE_ERROR") return { kind: "incomplete" };
           if (cause.status === 500 && apiMessage(cause) === UNAUDITED_FROM_API) return { kind: "unaudited" };
+          if (isUnanswered(cause)) return { kind: "unconfirmed" };
           throw cause;
         }
       },
@@ -123,7 +137,8 @@ export async function purgeStore(input: StorePurgeInput): Promise<StorePurgeOutc
     });
     if (done.kind === "deleted") return { ok: true, totalRows: done.result.totalRows };
     if (done.kind === "incomplete") return { ok: true, totalRows: null, warning: CLEANUP_RUNNING };
-    return { ok: false, kind: "error", message: UNAUDITED };
+    if (done.kind === "unaudited") return { ok: true, totalRows: null, warning: UNAUDITED };
+    return { ok: false, kind: "unconfirmed", message: UNCONFIRMED };
   } catch (cause) {
     if (cause instanceof CapabilityError) return { ok: false, kind: "refused", message: NO_PERMISSION };
     if (cause instanceof PlatformApiError) {

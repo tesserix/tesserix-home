@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { getDefaultNormalizer, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const refresh = vi.fn();
+const onNotice = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn() }),
 }));
@@ -58,6 +59,7 @@ function setup(
       canHardDelete={overrides.canHardDelete ?? true}
       onPreview={onPreview}
       onPurge={onPurge}
+      onNotice={onNotice}
     />,
   );
   return { user, onPreview, onPurge };
@@ -160,6 +162,30 @@ describe("step 2: the reason", () => {
 });
 
 describe("step 3: typing the name", () => {
+  // Leading, trailing and doubled spaces are part of the name to type, so
+  // they must be visible.
+  it("shows the name to type in a whitespace-preserving code span", async () => {
+    const { user } = setup({ preview: { ...PREVIEW, tenantName: " Acme  Stores " } });
+    await toConfirm(user);
+    const name = screen.getByText(" Acme  Stores ", {
+      selector: "code",
+      normalizer: getDefaultNormalizer({ trim: false, collapseWhitespace: false }),
+    });
+    expect(name).toHaveClass("whitespace-pre");
+    const input = screen.getByLabelText(/to confirm/);
+    await user.type(input, "Acme Stores");
+    expect(confirmButton()).toBeDisabled();
+    await user.clear(input);
+    await user.type(input, " Acme  Stores ");
+    expect(confirmButton()).toBeEnabled();
+  });
+
+  it("never enables the delete for an empty name", async () => {
+    const { user } = setup({ preview: { ...PREVIEW, tenantName: "" } });
+    await toConfirm(user);
+    expect(confirmButton()).toBeDisabled();
+  });
+
   it("enables the delete only for the exact name", async () => {
     const { user } = setup();
     await toConfirm(user);
@@ -201,7 +227,7 @@ async function submit(onPurge: ReturnType<typeof vi.fn>, onPreview?: ReturnType<
 describe("outcomes", () => {
   it("closes on success, says what was deleted and refreshes", async () => {
     await submit(vi.fn().mockResolvedValue({ ok: true, totalRows: 42 }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Deleted Acme Stores: 42 rows");
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith("Deleted Acme Stores: 42 rows."));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(refresh).toHaveBeenCalled();
   });
@@ -214,9 +240,34 @@ describe("outcomes", () => {
         warning: "mark8ly's local cleanup is still running; it retries on its own.",
       }),
     );
-    const status = await screen.findByRole("status");
-    expect(status).toHaveTextContent("Deleted Acme Stores");
-    expect(status).toHaveTextContent("cleanup is still running");
+    await waitFor(() =>
+      expect(onNotice).toHaveBeenCalledWith(expect.stringMatching(/^Deleted Acme Stores\. .*cleanup is still running/)),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  // The store is gone even though mark8ly's own audit row is missing.
+  it("closes and refreshes when mark8ly could not write its audit row", async () => {
+    await submit(
+      vi.fn().mockResolvedValue({
+        ok: true,
+        totalRows: null,
+        warning: "mark8ly could not write its audit row; the console recorded the deletion.",
+      }),
+    );
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith(expect.stringMatching(/could not write its audit row/)));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  // No answer in time: the store may be gone, so the list is re-read.
+  it("closes, says the delete may not have finished, and refreshes when unconfirmed", async () => {
+    const message =
+      "The delete may or may not have finished — mark8ly didn't answer in time. Check the tenant list in a minute; if the store is still there, try again.";
+    await submit(vi.fn().mockResolvedValue({ ok: false, kind: "unconfirmed", message }));
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith(message));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(refresh).toHaveBeenCalled();
   });
@@ -246,7 +297,7 @@ describe("outcomes", () => {
     await submit(
       vi.fn().mockResolvedValue({ ok: false, kind: "gone", message: "This store no longer exists." }),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent("Acme Stores was already deleted");
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith("Acme Stores was already deleted."));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(refresh).toHaveBeenCalled();
@@ -259,6 +310,7 @@ describe("outcomes", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("mark8ly does not offer store deletion");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(refresh).not.toHaveBeenCalled();
+    expect(onNotice).not.toHaveBeenCalled();
   });
 
   // Review focus 4: a double click sends one request.
