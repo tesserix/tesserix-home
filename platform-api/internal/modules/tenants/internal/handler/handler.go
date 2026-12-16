@@ -5,6 +5,8 @@
 //	    ?q=<text>             free-text search, passed through to each product
 //	    ?status=<status>      the product's own status vocabulary
 //	    ?limit=<n>            rows asked of each product (default 100)
+//	GET  /v1/tenants/{id}/purge/preview, POST /v1/tenants/{id}/purge
+//	                          store deletion: `platform` AND `hard-delete` (purge.go)
 //
 // # The capability is `platform`
 //
@@ -43,7 +45,10 @@ func New(svc *service.Service, log *slog.Logger) *Handler {
 type Route struct {
 	Method  string
 	Pattern string
-	handler func(*Handler) http.HandlerFunc
+	// HardDelete marks the irreversible routes, which gate on `hard-delete`
+	// on top of `platform`.
+	HardDelete bool
+	handler    func(*Handler) http.HandlerFunc
 }
 
 // MaxLimit bounds what a caller may ask each product for. A request above it
@@ -73,6 +78,10 @@ var RouteTable = []Route{
 	// mistaken for a tenant called "lifecycle": ServeMux prefers the literal.
 	{Method: http.MethodGet, Pattern: "/v1/tenants/lifecycle/reason-codes",
 		handler: func(h *Handler) http.HandlerFunc { return h.reasonCodes }},
+	{Method: http.MethodGet, Pattern: "/v1/tenants/{id}/purge/preview", HardDelete: true,
+		handler: func(h *Handler) http.HandlerFunc { return h.purgePreview }},
+	{Method: http.MethodPost, Pattern: "/v1/tenants/{id}/purge", HardDelete: true,
+		handler: func(h *Handler) http.HandlerFunc { return h.purge }},
 }
 
 // maxLifecycleBody caps what will be read from a lifecycle request. The body
@@ -172,12 +181,18 @@ func (h *Handler) writeLifecycleError(w http.ResponseWriter, r *http.Request, ve
 	httpx.WriteError(w, r, httpx.Unavailable("the product could not be reached to "+verb+" this tenant"), h.log)
 }
 
-// Routes mounts the table behind the capability gate.
+// Routes mounts the table behind the capability gate. The irreversible routes
+// stack `hard-delete` under `platform`, as emailtemplates stacks `mass-send`:
+// the surface says where an operator works, the verb that they may destroy.
 func (h *Handler) Routes(mux *http.ServeMux, verifier *auth.Verifier) {
 	for _, r := range RouteTable {
+		next := http.Handler(r.handler(h))
+		if r.HardDelete {
+			next = auth.RequireCapability(auth.CapHardDelete, h.log, next)
+		}
 		mux.Handle(r.Method+" "+r.Pattern,
 			auth.Authenticate(verifier, h.log,
-				auth.RequireCapability(auth.CapPlatform, h.log, r.handler(h))))
+				auth.RequireCapability(auth.CapPlatform, h.log, next)))
 	}
 }
 

@@ -13,35 +13,37 @@ import (
 // a route added later without a capability decision turns the suite red rather
 // than passing untested. Mirrors the audit and tools modules.
 func TestEveryRouteNamesItsCapability(t *testing.T) {
-	want := map[string]auth.Capability{
-		"GET /v1/tenants": auth.CapPlatform,
+	want := map[string][]auth.Capability{
+		"GET /v1/tenants": {auth.CapPlatform},
 		// Suspension is reversible and operational, so `platform` alone —
 		// the same gate the directory read uses.
-		//
-		// The IRREVERSIBLE verb is deliberately not in this table, because it
-		// is deliberately not in RouteTable: tenant purge belongs behind
-		// `platform` AND `hard-delete`, and no route in this service requires
-		// a verb capability yet. Making purge the first one is a decision that
-		// deserves its own review rather than riding along with a reversible
-		// sibling.
-		"POST /v1/tenants/{id}/suspend":   auth.CapPlatform,
-		"POST /v1/tenants/{id}/unsuspend": auth.CapPlatform,
+		"POST /v1/tenants/{id}/suspend":   {auth.CapPlatform},
+		"POST /v1/tenants/{id}/unsuspend": {auth.CapPlatform},
 		// The vocabulary those two writes require, gated the same way. It
 		// reads nothing about a tenant and mutates nothing — but it is the
 		// menu on a `platform` write, and gating it lower would let an
 		// operator who cannot suspend enumerate the reasons one is suspended
 		// for, which is a small disclosure with no purpose behind it.
-		"GET /v1/tenants/lifecycle/reason-codes": auth.CapPlatform,
+		"GET /v1/tenants/lifecycle/reason-codes": {auth.CapPlatform},
+		// Purge is IRREVERSIBLE: the surface AND the verb, stacked the way
+		// emailtemplates stacks mass-send. The preview is gated the same, since
+		// it exists only to arm the purge and lists what a tenant holds.
+		"GET /v1/tenants/{id}/purge/preview": {auth.CapPlatform, auth.CapHardDelete},
+		"POST /v1/tenants/{id}/purge":        {auth.CapPlatform, auth.CapHardDelete},
 	}
 	for _, r := range handler.RouteTable {
 		key := r.Method + " " + r.Pattern
-		capability, ok := want[key]
+		capabilities, ok := want[key]
 		if !ok {
 			t.Errorf("route %s has no capability case in this test — decide one and add it", key)
 			continue
 		}
-		if capability != auth.CapPlatform {
-			t.Errorf("route %s: capability %q; tenants sits in the platform rail's Operate group", key, capability)
+		if capabilities[0] != auth.CapPlatform {
+			t.Errorf("route %s: surface %q; tenants sits in the platform rail's Operate group", key, capabilities[0])
+		}
+		if r.HardDelete != (len(capabilities) == 2) {
+			t.Errorf("route %s: HardDelete=%v disagrees with the capabilities this test names (%v); "+
+				"HardDelete is what mounts the hard-delete gate", key, r.HardDelete, capabilities)
 		}
 	}
 }
@@ -57,12 +59,12 @@ func TestEveryRouteNamesItsCapability(t *testing.T) {
 // the failure this test exists to catch. So 403 is the assertion, and any
 // other status passes.
 func TestEveryRouteIsReachedWhenTheCapabilityIsHeld(t *testing.T) {
-	a := serve(t)
+	a := serveSlugs(t, []string{productSlug}, "platform", "hard-delete")
 	for _, r := range handler.RouteTable {
 		path := strings.ReplaceAll(r.Pattern, "{id}", "mark8ly:t1")
 		got := a.do(r.Method, path, "", nil)
 		if got.status == http.StatusForbidden {
-			t.Errorf("%s %s with platform = 403; the capability gate refused an operator who holds it: %s",
+			t.Errorf("%s %s with platform+hard-delete = 403; the capability gate refused an operator who holds it: %s",
 				r.Method, path, got.raw)
 		}
 	}
