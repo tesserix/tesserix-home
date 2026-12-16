@@ -426,6 +426,8 @@ export default $config({
         // Access tokens from Claude's connector client are accepted at /api/mcp.
         CLAUDE_CONNECTOR_CLIENT_ID: connectorClient.id,
         COST_READER_ROLE_ARN,
+        // Per-store cost estimates on mark8ly's Billing page split this account's bill (lib/costs).
+        MARK8LY_PRODUCTION_ACCOUNT_ID: MARK8LY_PRODUCTION.account,
         PLATFORM_API_SIGV4: "true",
         ...dbEnv,
         ...asLambdaSsm(consoleSecrets),
@@ -676,7 +678,7 @@ export default $config({
       FEDERATION_MARK8LY_DEFAULT_SERVICE: "marketplace-api",
       FEDERATION_MARK8LY_MARKETPLACE_API_BASE_URL: `${u}/api/v1/platform`,
       FEDERATION_MARK8LY_MARKETPLACE_API_ENTITIES: "tenants,users",
-      FEDERATION_MARK8LY_MARKETPLACE_API_ENDPOINTS: "outbox,onboarding,billing,inbox,conversions,email-templates,email-sends",
+      FEDERATION_MARK8LY_MARKETPLACE_API_ENDPOINTS: "outbox,onboarding,billing,inbox,conversions,email-templates,email-sends,usage",
       FEDERATION_MARK8LY_PLATFORM_API_BASE_URL: `${u}/platform/api/v1/platform`,
       FEDERATION_MARK8LY_PLATFORM_API_ENDPOINTS: "email-templates",
     });

@@ -11,8 +11,12 @@ import {
   type SurfaceState,
 } from "@/components/kit/surface-state";
 import type { FilterDescriptor, FilterValues } from "@/components/kit/filter-bar";
-import { fetchEstateSubscriptions, fetchEstateTrials } from "@/lib/platform-api";
-import type { SubscriptionPage, TrialPage } from "@/lib/billing";
+import { fetchEstateSubscriptions, fetchEstateTenants, fetchEstateTrials, fetchTenantUsage } from "@/lib/platform-api";
+import type { Subscription, SubscriptionPage, TrialPage } from "@/lib/billing";
+import { allocateTenantCosts } from "@/lib/costs/allocate";
+import { getCostSnapshot } from "@/lib/costs/snapshot";
+import { storeNameMap } from "@/lib/store-names";
+import { Suspense } from "react";
 import {
   DEFAULT_TRIAL_WINDOW_DAYS,
   TRIAL_STATUSES,
@@ -26,6 +30,7 @@ import {
   type TrialScope,
 } from "@/lib/trial-scope";
 import { BillingViews, CatalogLink } from "./billing-views";
+import { StreamedStoreCosts, type StoreCostsView } from "./store-costs";
 
 /**
  * The estate's billing surface — contract §8.2, and the console's first
@@ -215,6 +220,79 @@ function currentPath(searchParams: BillingSearchParams): string {
   return qs ? `/mark8ly/billing?${qs}` : "/mark8ly/billing";
 }
 
+export const STORE_COST_NOTES = {
+  notConfigured: "Per-store cost estimates are not configured: the console has no cost role or no mark8ly production account to read.",
+  costsUnavailable: "Per-store cost estimates are unavailable: the cloud cost read did not answer. They return when it does.",
+  pending: "Per-store estimates appear after the next cost refresh (within 6 hours).",
+  usageUnavailable: "Per-store cost estimates are unavailable: mark8ly's store usage could not be read just now.",
+  noActive: "No store is active, so there is nothing to split mark8ly production's bill across.",
+} as const;
+
+/**
+ * Each store's estimated share of mark8ly production's AWS bill, this month to
+ * date and last month (issue #721). Best-effort: every failure is a note, never
+ * an error on the Billing page.
+ */
+export async function loadStoreCosts(
+  subscriptionsRead: readonly Subscription[] | Promise<readonly Subscription[]>,
+): Promise<StoreCostsView> {
+  const note = (message: string): StoreCostsView => ({ kind: "note", message });
+  if (!process.env.MARK8LY_PRODUCTION_ACCOUNT_ID) return note(STORE_COST_NOTES.notConfigured);
+
+  const result = await getCostSnapshot().catch((cause: unknown) => {
+    console.warn("[store-costs] cost snapshot read failed", describe(cause));
+    return { state: "unavailable" } as const;
+  });
+  if (result.state === "not-configured") return note(STORE_COST_NOTES.notConfigured);
+  if (result.state !== "ok") return note(STORE_COST_NOTES.costsUnavailable);
+  const byService = result.snapshot.mark8lyByService;
+  if (!byService) return note(STORE_COST_NOTES.pending);
+
+  const current = result.snapshot.currentMonth;
+  const last = result.snapshot.months[result.snapshot.months.length - 1];
+  const names = fetchEstateTenants({ product: "mark8ly" })
+    .then((t) => storeNameMap(t.tenants))
+    .catch((): Record<string, string> => ({}));
+  let usage: Awaited<ReturnType<typeof fetchTenantUsage>>[];
+  try {
+    usage = await Promise.all([fetchTenantUsage(current), fetchTenantUsage(last)]);
+  } catch (cause) {
+    // Logged: a contract change on mark8ly's side would otherwise show this note forever, silently.
+    console.warn("[store-costs] tenant usage read failed", describe(cause));
+    return note(STORE_COST_NOTES.usageUnavailable);
+  }
+  const [now, before] = usage;
+
+  const thisMonth = allocateTenantCosts(byService.months[current] ?? {}, now.tenants);
+  if (thisMonth.length === 0) return note(STORE_COST_NOTES.noActive);
+  // mark8ly lists every tenant every month, with today's status.
+  const lastMonth = new Map(allocateTenantCosts(byService.months[last] ?? {}, before.tenants).map((t) => [t.tenantId, t.cost]));
+  const subscriptions = await subscriptionsRead;
+  const subs = new Map(subscriptions.map((s) => [s.tenantId, s]));
+  const storeNames = await names;
+
+  const rows = now.tenants.map((t, i) => {
+    const sub = subs.get(t.tenantId);
+    return {
+      tenantId: t.tenantId,
+      name: sub?.tenantName ?? storeNames[t.tenantId] ?? (t.slug || t.tenantId),
+      status: t.status,
+      ...(sub?.amount && { revenue: sub.amount, period: sub.period }),
+      thisMonth: thisMonth[i].cost,
+      lastMonth: lastMonth.get(t.tenantId) ?? null,
+      orders: t.orders,
+      emailsSent: t.emailsSent,
+      mediaBytes: t.mediaBytes,
+      customDomains: t.customDomains,
+    };
+  });
+  return { kind: "ready", rows: rows.sort((a, b) => b.thisMonth - a.thisMonth) };
+}
+
+function describe(cause: unknown): { cause: string; message: string } {
+  return cause instanceof Error ? { cause: cause.name, message: cause.message } : { cause: "unknown", message: String(cause) };
+}
+
 export default async function EstateBilling({
   searchParams,
 }: {
@@ -231,8 +309,12 @@ export default async function EstateBilling({
   // Only the trials read is scoped. The subscriptions tab is a different
   // question with no expiry window, and it already answers "every tenant on a
   // trial" through its own `plan` filter.
+  const subsRead = fetchEstateSubscriptions(BILLING_SOURCE);
+  // Started now, alongside the billing reads, and rendered under Suspense: the
+  // cost section may refresh from AWS and must never hold up Billing.
+  const storeCosts = loadStoreCosts(subsRead.then((p) => p.data).catch((): Subscription[] => []));
   const [subsResult, trialsResult] = await Promise.allSettled([
-    fetchEstateSubscriptions(BILLING_SOURCE),
+    subsRead,
     fetchEstateTrials(trialQueryFor(scope)),
   ]);
 
@@ -267,6 +349,10 @@ export default async function EstateBilling({
         })}
         reauthReturnTo={currentPath(resolvedSearchParams)}
       />
+
+      <Suspense fallback={null}>
+        <StreamedStoreCosts view={storeCosts} />
+      </Suspense>
     </div>
   );
 }

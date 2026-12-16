@@ -13,6 +13,7 @@ import {
   parseEmailTemplatesPage,
 } from "./email-templates";
 import { PlatformApiError } from "./platform-api-error";
+import { parseTenantUsage, type TenantUsageReport } from "./tenant-usage";
 
 export type LeadStatus = "new" | "contacted" | "qualified" | "converted" | "lost";
 
@@ -1121,6 +1122,15 @@ export async function testSendEmailTemplate(
       body: JSON.stringify({ to, vars }),
     },
   );
+}
+
+/**
+ * One month (`YYYY-MM`) of each mark8ly store's usage — platform-api's
+ * `tenantusage` module, gated on `billing`. Drives the per-store cost estimates.
+ */
+export async function fetchTenantUsage(month: string): Promise<TenantUsageReport> {
+  const query = new URLSearchParams({ source: "mark8ly", month });
+  return parseTenantUsage(await platformRequest("tenant usage", `/v1/tenant-usage?${query.toString()}`));
 }
 
 // ---- delivery health (mark8ly's outbox and email sends) ---------------------

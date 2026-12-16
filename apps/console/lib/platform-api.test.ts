@@ -16,6 +16,7 @@ import {
   fetchProductKpis,
   fetchEstateSubscriptions,
   fetchEstateTrials,
+  fetchTenantUsage,
   fetchProductEntitlements,
   ticketsQuery,
 } from "./platform-api";
@@ -106,7 +107,7 @@ beforeEach((ctx) => {
 function installFetchStub<T extends (...args: never[]) => unknown>(impl: T): T {
   const owner = scope;
   if (!owner) {
-    // Unreachable today — all 32 call sites are inside `it()` bodies or helpers
+    // Unreachable today — all 33 call sites are inside `it()` bodies or helpers
     // called from them, so `beforeEach` has always run. Guarded anyway because
     // it is the one path that would fail silently: with no scope to record a
     // leak against, every call would be withheld and the test would hang to a
@@ -1510,5 +1511,31 @@ describe("delivery", () => {
       { id: "a", ok: true },
       { id: "b", ok: false, error: "already_published" },
     ]);
+  });
+});
+
+describe("fetchTenantUsage", () => {
+  it("asks for one month of mark8ly's usage and parses it", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify(
+          envelope({
+            month: "2026-11",
+            generatedAt: "2026-12-16T09:00:00Z",
+            tenants: [{ tenantId: "t-1", slug: "acme", status: "active", orders: 1, emailsSent: 2, mediaBytes: 3, customDomains: 0 }],
+          }),
+        ),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    vi.stubEnv("PLATFORM_API_ORIGIN", "http://platform-api.test");
+    withToken("access-token-1");
+    installFetchStub(fetchMock);
+
+    const usage = await fetchTenantUsage("2026-11");
+    const url = new URL(fetchMock.mock.calls[0][0] as string);
+    expect(url.pathname).toBe("/v1/tenant-usage");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ source: "mark8ly", month: "2026-11" });
+    expect(usage.tenants[0]).toMatchObject({ tenantId: "t-1", mediaBytes: 3 });
   });
 });

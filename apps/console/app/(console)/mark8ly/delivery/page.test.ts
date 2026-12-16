@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { deliveryState, readPageNumber, readView, storeNameMap } from "./page";
+import { deliveryState, readPageNumber, readView } from "./page";
+import { storeNameMap } from "@/lib/store-names";
 
 describe("readView", () => {
   const VIEWS = [{ value: "a" }, { value: "b" }] as const;

@@ -24,12 +24,23 @@ const USAGE_ONLY: Expression = { Not: { Dimensions: { Key: "RECORD_TYPE", Values
 
 export async function fetchCostInputs(now: Date, roleArn: string): Promise<CostInputs> {
   const credentials = await assumeCostRole(roleArn);
-  const ce = new CostExplorerClient({ region: "us-east-1", credentials, requestHandler });
-  const orgs = new OrganizationsClient({ region: "us-east-1", credentials, requestHandler });
-  const { start, end } = costWindow(now);
-  const period = { Start: start, End: end };
+  return readCostInputs(now, {
+    ce: new CostExplorerClient({ region: "us-east-1", credentials, requestHandler }),
+    orgs: new OrganizationsClient({ region: "us-east-1", credentials, requestHandler }),
+  });
+}
 
-  const [usage, credits, forecast, accounts] = await Promise.all([
+/** The reads themselves, on clients already holding the cost role. */
+export async function readCostInputs(
+  now: Date,
+  { ce, orgs }: { ce: CostExplorerClient; orgs: OrganizationsClient },
+): Promise<CostInputs> {
+  const { start, end, months } = costWindow(now);
+  const period = { Start: start, End: end };
+  // Per-store estimates (Billing page): every cost in mark8ly's production account, by service.
+  const mark8lyAccount = process.env.MARK8LY_PRODUCTION_ACCOUNT_ID;
+
+  const [usage, credits, forecast, accounts, mark8lyPages] = await Promise.all([
     allPages(ce, {
       TimePeriod: period,
       Granularity: "MONTHLY",
@@ -48,8 +59,23 @@ export async function fetchCostInputs(now: Date, roleArn: string): Promise<CostI
     }),
     monthEndForecast(ce, now),
     listAccounts(orgs),
+    mark8lyAccount
+      ? allPages(ce, {
+          TimePeriod: { Start: `${months[months.length - 1]}-01`, End: end },
+          Granularity: "MONTHLY",
+          Metrics: ["UnblendedCost"],
+          GroupBy: [{ Type: "DIMENSION", Key: "SERVICE" }],
+          Filter: { And: [{ Dimensions: { Key: "LINKED_ACCOUNT", Values: [mark8lyAccount] } }, USAGE_ONLY] },
+        })
+      : null,
   ]);
-  return { usage, credits, forecast, accounts };
+  return {
+    usage,
+    credits,
+    forecast,
+    accounts,
+    ...(mark8lyAccount && mark8lyPages && { mark8lyByService: { accountId: mark8lyAccount, pages: mark8lyPages } }),
+  };
 }
 
 async function assumeCostRole(roleArn: string) {
