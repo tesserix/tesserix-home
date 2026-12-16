@@ -56,10 +56,9 @@ func serveNoProducts(t *testing.T) *api { t.Helper(); return serveSlugs(t, nil, 
 
 func serveSlugs(t *testing.T, slugs []string, roles ...string) *api {
 	t.Helper()
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	asked := make(chan string, 4)
-	product := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	a := serveProduct(t, slugs, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked <- r.URL.String()
 		// The lifecycle verbs answer a DIFFERENT envelope from the directory
 		// read — `{data: {...}}` rather than `{data: [...], pagination}`. A
@@ -77,7 +76,16 @@ func serveSlugs(t *testing.T, slugs []string, roles ...string) *api {
 			return
 		}
 		_, _ = w.Write([]byte(`{"data":[{"id":"t1","name":"Acme","owner_email":"a@x.test","status":"active","created_at":"2026-08-12T09:31:00Z"}],"pagination":{"page":1,"limit":50,"total":1}}`))
-	}))
+	}), roles...)
+	a.asked = asked
+	return a
+}
+
+// serveProduct is serveSlugs with the product stub supplied by the test.
+func serveProduct(t *testing.T, slugs []string, productHandler http.Handler, roles ...string) *api {
+	t.Helper()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	product := httptest.NewServer(productHandler)
 	t.Cleanup(product.Close)
 
 	fed := federation.NewClient(federation.NewRegistry([]federation.Product{
@@ -90,7 +98,7 @@ func serveSlugs(t *testing.T, slugs []string, roles ...string) *api {
 			Fed: fed, Slugs: slugs, Verifier: verifier, Log: log,
 		})
 	})
-	return &api{handler: httpx.WithMiddleware(mux), t: t, asked: asked}
+	return &api{handler: httpx.WithMiddleware(mux), t: t}
 }
 
 type response struct {

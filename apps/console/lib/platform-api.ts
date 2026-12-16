@@ -569,6 +569,36 @@ export async function fetchLifecycleReasonCodes(
   );
 }
 
+/**
+ * What deleting a store would remove. `tenantId` is the namespaced
+ * `<source>:<id>`; platform-api splits it, as for suspend.
+ */
+export async function fetchStorePurgePreview(
+  tenantId: string,
+): Promise<import("./tenant-purge").StorePurgePreview> {
+  const { parseStorePurgePreview } = await import("./tenant-purge");
+  return parseStorePurgePreview(
+    await platformRequest("tenants", `/v1/tenants/${encodeURIComponent(tenantId)}/purge/preview`),
+  );
+}
+
+/**
+ * Permanently delete a suspended store. Irreversible; platform-api re-checks
+ * suspension and mark8ly refuses slugs that no longer match the store.
+ */
+export async function postStorePurge(
+  input: import("./tenant-purge").StorePurgeInput,
+): Promise<import("./tenant-purge").StorePurgeResult> {
+  const { parseStorePurgeResult, purgeRequestBody } = await import("./tenant-purge");
+  return parseStorePurgeResult(
+    await platformRequest("tenants", `/v1/tenants/${encodeURIComponent(input.tenantId)}/purge`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": idempotencyKey() },
+      body: JSON.stringify(purgeRequestBody(input)),
+    }),
+  );
+}
+
 /** The page size the billing surfaces ask each product for. */
 export const BILLING_LIMIT = 100;
 

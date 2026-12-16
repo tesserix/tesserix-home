@@ -73,7 +73,7 @@ describe("an audit row in plain words", () => {
       "billing.catalog.publish", "billing.catalog.parity.rerun", "billing.catalog.draft.start",
       "billing.catalog.draft.discard", "billing.catalog.draft.amount.set", "billing.promo.create",
       "billing.promo.update", "billing.promo.deactivate", "billing.promo.coupon.mint",
-      "billing.tenant.override.mint", "billing.tenant.override.retire",
+      "billing.tenant.override.mint", "billing.tenant.override.retire", "mark8ly.tenant.purge",
     ]) {
       expect(describeEntry(row(action), actors, keys).verb, action).not.toContain(".");
     }
@@ -101,6 +101,12 @@ describe("review fixes", () => {
     expect(say(row("crm.import", "leads.csv (legitimate_interests)"))).toBe("Mahesh imported leads from leads.csv (legitimate_interests)");
     expect(say(row("capability.refused.surface", "/platform/x"))).toBe("Mahesh was refused access to /platform/x");
     expect(say(row("order.status_changed", undefined, "demo@mark8ly.com", "mark8ly"))).toBe("demo@mark8ly.com changed order status");
+  });
+
+  it("says a store was deleted, naming it", () => {
+    expect(say(row("mark8ly.tenant.purge", `Acme (mark8ly:${ORG})`))).toBe(
+      `Mahesh deleted the store Acme (mark8ly:${ORG})`,
+    );
   });
 
   it("has verbs for the billing entitlement actions", () => {

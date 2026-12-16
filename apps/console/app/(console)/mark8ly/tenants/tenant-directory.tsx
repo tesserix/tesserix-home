@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   Badge,
   Callout,
@@ -38,6 +39,7 @@ import {
 import { splitTenantId, type EstateTenant, type TenantSourceFailure } from "@/lib/tenants";
 import { TenantLifecycleAction } from "./tenant-lifecycle-controls";
 import { TenantPricingOverrideAction } from "./tenant-pricing-override-controls";
+import { TenantPurgeAction } from "./tenant-purge-controls";
 
 /**
  * The client half of the tenant directory.
@@ -195,6 +197,9 @@ export interface TenantDirectoryProps {
   /** Why each product that failed has no vocabulary — see
    *  `TenantLifecycleActionProps.reasonCodeGaps`. Passed straight through. */
   reasonCodeGaps?: ReasonCodeGaps;
+  /** Whether the session holds `hard-delete`; offers "Delete store…" on
+   *  suspended rows. Defaults to false so a caller that does not say hides it. */
+  canHardDelete?: boolean;
   state: SurfaceState;
   emptyMessage: string;
   /** What the directory does and does not cover. */
@@ -211,12 +216,16 @@ export function TenantDirectory({
   failures,
   reasonCodes = NO_REASON_CODES,
   reasonCodeGaps = NO_REASON_CODE_GAPS,
+  canHardDelete = false,
   state,
   emptyMessage,
   scopeNote,
   reauthReturnTo,
 }: TenantDirectoryProps) {
   const { set, clear } = useUrlFilters(descriptors);
+  // A store-deletion outcome. Held here, not on the row: the refresh that
+  // follows a delete removes the row and would take the notice with it.
+  const [purgeNotice, setPurgeNotice] = useState<string | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -234,6 +243,12 @@ export function TenantDirectory({
           product being unreachable must not hide the tenants the others
           returned. */}
       <IncompleteDirectory failures={failures} />
+
+      {purgeNotice ? (
+        <p role="status" className="text-pretty text-sm text-muted-foreground">
+          {purgeNotice}
+        </p>
+      ) : null}
 
       {state.kind === "ready" ? (
         <Table aria-label="Tenants">
@@ -300,6 +315,11 @@ export function TenantDirectory({
                       reasonCodeGaps={reasonCodeGaps}
                     />
                     <TenantPricingOverrideAction tenant={tenant} />
+                    <TenantPurgeAction
+                      tenant={tenant}
+                      canHardDelete={canHardDelete}
+                      onNotice={setPurgeNotice}
+                    />
                   </div>
                 </TableCell>
               </TableRow>

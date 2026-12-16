@@ -9,6 +9,7 @@ import {
   DIRECTORY_UNAVAILABLE_MESSAGE,
   DIRECTORY_UNAVAILABLE_TITLE,
   TENANT_FILTERS,
+  canDeleteStores,
   currentPath,
   directoryState,
   emptyMessageFor,
@@ -402,5 +403,14 @@ describe("fetchReasonCodeCatalog", () => {
 
     expect(await fetchReasonCodeCatalog([])).toEqual({ catalog: {}, gaps: {} });
     expect(fetchLifecycleReasonCodes).not.toHaveBeenCalled();
+  });
+});
+
+// Review focus 2: the button follows the session's hard-delete, not platform.
+describe("canDeleteStores", () => {
+  it("needs hard-delete when capabilities are enforced", () => {
+    expect(canDeleteStores(["platform"], true)).toBe(false);
+    expect(canDeleteStores(undefined, true)).toBe(false);
+    expect(canDeleteStores(["platform", "hard-delete"], true)).toBe(true);
   });
 });

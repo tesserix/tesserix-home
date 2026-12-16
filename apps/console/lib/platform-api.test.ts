@@ -18,6 +18,8 @@ import {
   fetchEstateTrials,
   fetchTenantUsage,
   fetchProductEntitlements,
+  fetchStorePurgePreview,
+  postStorePurge,
   ticketsQuery,
 } from "./platform-api";
 // Named explicitly — see the helper's own doc comment (#421). Every fixture
@@ -107,7 +109,7 @@ beforeEach((ctx) => {
 function installFetchStub<T extends (...args: never[]) => unknown>(impl: T): T {
   const owner = scope;
   if (!owner) {
-    // Unreachable today — all 33 call sites are inside `it()` bodies or helpers
+    // Unreachable today — all 34 call sites are inside `it()` bodies or helpers
     // called from them, so `beforeEach` has always run. Guarded anyway because
     // it is the one path that would fail silently: with no scope to record a
     // leak against, every call would be withheld and the test would hang to a
@@ -1537,5 +1539,78 @@ describe("fetchTenantUsage", () => {
     expect(url.pathname).toBe("/v1/tenant-usage");
     expect(Object.fromEntries(url.searchParams)).toEqual({ source: "mark8ly", month: "2026-11" });
     expect(usage.tenants[0]).toMatchObject({ tenantId: "t-1", mediaBytes: 3 });
+  });
+});
+
+describe("store purge", () => {
+  const TENANT = "mark8ly:2b0f5f9e-1f2a-4c31-9c66-6f3d2b8e5a10";
+  const ENCODED = "/v1/tenants/mark8ly%3A2b0f5f9e-1f2a-4c31-9c66-6f3d2b8e5a10";
+
+  function respond(data: unknown) {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(envelope(data)), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubEnv("PLATFORM_API_ORIGIN", "http://platform-api.test");
+    withToken("access-token-1");
+    installFetchStub(fetchMock);
+    return fetchMock;
+  }
+
+  function sent(fetchMock: ReturnType<typeof vi.fn>) {
+    const url = new URL(fetchMock.mock.calls[0][0] as string);
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    return { url, init, headers: new Headers(init.headers) };
+  }
+
+  it("reads the preview for the namespaced id", async () => {
+    const fetchMock = respond({
+      tenant_id: "t1",
+      tenant_name: "Acme",
+      status: "suspended",
+      store_slugs: ["acme"],
+      tables: [{ table: "orders", rows: 3 }],
+      total_rows: 3,
+    });
+    const preview = await fetchStorePurgePreview(TENANT);
+    const { url, init } = sent(fetchMock);
+    expect(url.pathname).toBe(`${ENCODED}/purge/preview`);
+    expect(init.method ?? "GET").toBe("GET");
+    expect(preview.storeSlugs).toEqual(["acme"]);
+  });
+
+  it("posts the preview's slugs, the reason and an idempotency key", async () => {
+    const fetchMock = respond({ tenant_name: "Acme", total_rows: 3, purged_at: "2026-12-16T10:00:00Z" });
+    const result = await postStorePurge({
+      tenantId: TENANT,
+      storeSlugs: ["acme"],
+      reasonCode: "abandoned",
+      reason: "never onboarded",
+    });
+    const { url, init, headers } = sent(fetchMock);
+    expect(init.method).toBe("POST");
+    expect(url.pathname).toBe(`${ENCODED}/purge`);
+    expect(headers.get("idempotency-key")).toMatch(/\S+/);
+    expect(JSON.parse(String(init.body))).toEqual({
+      store_slugs: ["acme"],
+      reason_code: "abandoned",
+      reason: "never onboarded",
+    });
+    expect(result.totalRows).toBe(3);
+  });
+
+  it("never sends free text on an erasure request", async () => {
+    const fetchMock = respond({ tenant_name: "Acme", total_rows: 0, purged_at: "x" });
+    await postStorePurge({
+      tenantId: TENANT,
+      storeSlugs: [],
+      reasonCode: "erasure_request",
+      reason: "Jane Doe asked",
+    });
+    const { init } = sent(fetchMock);
+    expect(String(init.body)).not.toContain("Jane");
+    expect(JSON.parse(String(init.body))).toEqual({ store_slugs: [], reason_code: "erasure_request" });
   });
 });

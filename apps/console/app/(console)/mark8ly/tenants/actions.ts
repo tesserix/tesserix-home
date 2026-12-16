@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import type { LifecycleVerb } from "@/lib/tenant-lifecycle";
 import {
   setTenantLifecycle,
@@ -13,6 +14,13 @@ import {
   type TenantPricingOverrideInput,
   type TenantPricingOverrideRevokeInput,
 } from "@/lib/tenant-pricing-override-write";
+import type { StorePurgeInput } from "@/lib/tenant-purge";
+import {
+  previewStorePurge,
+  purgeStore,
+  type StorePurgeOutcome,
+  type StorePurgePreviewOutcome,
+} from "@/lib/tenant-purge-write";
 
 /**
  * Suspending and unsuspending a tenant, as a server action.
@@ -97,4 +105,20 @@ export async function revokeTenantPricingOverrideAction(
   input: TenantPricingOverrideRevokeInput,
 ): Promise<PricingOverrideRevokeResult> {
   return revokeTenantPricingOverride(input);
+}
+
+/**
+ * Deleting a suspended store (#722), as two server actions. Shells over
+ * `lib/tenant-purge-write`, which owns both capability checks (`platform` and
+ * `hard-delete`), the console audit row and the error mapping. The purge
+ * revalidates (the plan asks it to) besides the dialog's `router.refresh()`.
+ */
+export async function previewStorePurgeAction(tenantId: string): Promise<StorePurgePreviewOutcome> {
+  return previewStorePurge(tenantId);
+}
+
+export async function purgeStoreAction(input: StorePurgeInput): Promise<StorePurgeOutcome> {
+  const result = await purgeStore(input);
+  revalidatePath("/mark8ly/tenants");
+  return result;
 }
