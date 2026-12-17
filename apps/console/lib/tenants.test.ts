@@ -33,6 +33,16 @@ describe("parseEstateTenants", () => {
     expect(parsed.tenants[0].createdAt).toBeUndefined();
   });
 
+  it("parses countries, dropping anything that is not a 2-letter code", () => {
+    const parse = (countries: unknown) =>
+      parseEstateTenants({ tenants: [{ ...row, countries }], failures: [] }).tenants[0].countries;
+    expect(parse(["AU", "IN"])).toEqual(["AU", "IN"]);
+    expect(parse(["AU", "india", 7, null, "I"])).toEqual(["AU"]);
+    expect(parse([])).toEqual([]);
+    expect(parse("AU")).toBeUndefined();
+    expect(parse(undefined)).toBeUndefined();
+  });
+
   // A renamed field upstream must be a failure, not a blank column. Only the
   // second kind of bug gets fixed.
   it.each(["id", "name", "status", "source"])("throws when %s is missing", (field) => {
