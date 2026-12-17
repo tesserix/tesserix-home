@@ -29,6 +29,9 @@ export interface EstateTenant {
    */
   readonly status: string;
   readonly createdAt?: string;
+  /** ISO 3166-1 alpha-2 codes of the tenant's stores. Absent until the product
+   * sends the field. */
+  readonly countries?: readonly string[];
   readonly source: string;
 }
 
@@ -58,6 +61,11 @@ function optionalStr(value: unknown, path: string): string | undefined {
   return value;
 }
 
+function optionalCountries(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.filter((c): c is string => typeof c === "string" && /^[A-Za-z]{2}$/.test(c));
+}
+
 function parseTenant(value: unknown, path: string): EstateTenant {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     fail(`${path} is not an object`);
@@ -75,6 +83,7 @@ function parseTenant(value: unknown, path: string): EstateTenant {
     source: str(row.source, `${path}.source`),
     ownerEmail: optionalStr(row.owner_email, `${path}.owner_email`),
     createdAt: optionalStr(row.created_at, `${path}.created_at`),
+    countries: optionalCountries(row.countries),
   };
 }
 

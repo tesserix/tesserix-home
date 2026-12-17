@@ -157,6 +157,23 @@ function Absent() {
   return <span className="text-muted-foreground">—</span>;
 }
 
+// Pinned to "en" so the server render and the client hydrate print the same
+// text whatever the viewer's locale.
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+
+/** Country names, comma-joined. A code Intl cannot name prints as itself. */
+export function formatCountries(codes: readonly string[]): string {
+  return codes
+    .map((code) => {
+      try {
+        return regionNames.of(code.toUpperCase()) ?? code;
+      } catch {
+        return code;
+      }
+    })
+    .join(", ");
+}
+
 /**
  * Name plus the product's OWN id beneath it.
  *
@@ -257,6 +274,7 @@ export function TenantDirectory({
               <TableHead>Tenant</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Owner</TableHead>
+              <TableHead>Country</TableHead>
               <TableHead>Product</TableHead>
               <TableHead>Created</TableHead>
             {/* Plural since T3 mounted the pricing override control beside
@@ -281,6 +299,9 @@ export function TenantDirectory({
                 </TableCell>
                 <TableCell>
                   {tenant.ownerEmail ? tenant.ownerEmail : <Absent />}
+                </TableCell>
+                <TableCell>
+                  {tenant.countries?.length ? formatCountries(tenant.countries) : <Absent />}
                 </TableCell>
                 <TableCell>
                   <Badge variant="outline">{sourceLabel(tenant.source)}</Badge>

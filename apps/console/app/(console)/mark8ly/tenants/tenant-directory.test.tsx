@@ -174,3 +174,19 @@ describe("the outcome of deleting a store", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Deleted Acme Stores: 3 rows.");
   });
 });
+
+describe("the Country column", () => {
+  it("names each country in English, joined by commas, and dashes when there are none", () => {
+    renderDirectory([
+      { ...MARK8LY, countries: ["AU", "IN"] },
+      { ...OTHER, countries: [] },
+      { ...OTHER, id: "kora:c-10", name: "Old Row" },
+    ]);
+    expect(screen.getByRole("columnheader", { name: "Country" })).toBeInTheDocument();
+    expect(screen.getByText("Australia, India")).toBeInTheDocument();
+    // [] and absent both render the em-dash; two rows, so two dashes here
+    // alongside the other absent cells.
+    const cells = screen.getAllByRole("row").slice(1).map((r) => r.querySelectorAll("td")[3]?.textContent);
+    expect(cells).toEqual(["Australia, India", "—", "—"]);
+  });
+});

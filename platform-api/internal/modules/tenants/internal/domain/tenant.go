@@ -25,6 +25,10 @@ type Tenant struct {
 	// given. Parsing it here would buy nothing and could fail a whole page on
 	// one malformed row.
 	CreatedAt string `json:"created_at,omitempty"`
+	// Countries are the ISO 3166-1 alpha-2 codes of the tenant's stores, as the
+	// product reports them. Omitted when the product does not send the field —
+	// "absent" and "no stores" look the same to the console, which shows a dash.
+	Countries []string `json:"countries,omitempty"`
 	// Source is REQUIRED on every row, for the reason the audit module states:
 	// "who" without "where" is not a whole answer, and the console renders
 	// this column.

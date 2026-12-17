@@ -293,9 +293,9 @@ describe("TenantDirectory", () => {
     expect(screen.getByText(DIRECTORY_SCOPE_NOTE)).toBeInTheDocument();
   });
 
-  it("renders an em-dash for a tenant whose product supplied no owner or date", () => {
+  it("renders an em-dash for a tenant whose product supplied no owner, country or date", () => {
     renderDirectory({ tenants: [KORA_TENANT] });
-    expect(screen.getAllByText("—")).toHaveLength(2);
+    expect(screen.getAllByText("—")).toHaveLength(3);
   });
 });
 

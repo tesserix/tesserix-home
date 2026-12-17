@@ -190,3 +190,21 @@ func TestEstateReturnsNonNilSlicesWhenEmpty(t *testing.T) {
 		t.Error("both slices must be non-nil so they serialise as [] rather than null")
 	}
 }
+
+func TestEstatePassesCountriesThrough(t *testing.T) {
+	srv := product(t, `{"data":[{"id":"1","name":"A","status":"active","countries":["AU","IN"]},{"id":"2","name":"B","status":"active"}],"pagination":{"page":1,"limit":50,"total":2}}`)
+	defer srv.Close()
+	fed := federation.NewClient(federation.NewRegistry([]federation.Product{
+		{Slug: "mark8ly", Services: []federation.Service{{Name: "mark8ly", BaseURL: srv.URL, Entities: []string{"tenants"}}}}}), srv.Client())
+
+	page, err := New(fed, []string{"mark8ly"}, testLogger()).Estate(context.Background(), op(), Query{})
+	if err != nil {
+		t.Fatalf("Estate: %v", err)
+	}
+	if got := page.Tenants[0].Countries; len(got) != 2 || got[0] != "AU" || got[1] != "IN" {
+		t.Errorf("countries = %v, want [AU IN]", got)
+	}
+	if page.Tenants[1].Countries != nil {
+		t.Errorf("absent countries = %v, want nil (omitted)", page.Tenants[1].Countries)
+	}
+}
