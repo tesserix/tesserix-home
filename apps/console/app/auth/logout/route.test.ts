@@ -171,6 +171,7 @@ describe("revoking platform API access on sign-out", () => {
 
   it(
     "still signs the operator out locally when the delete HANGS",
+    { timeout: 6_000 },
     async () => {
       // The failure mode this branch introduced: before the token store,
       // logout did no I/O and could not hang. The cookie is expired on the
@@ -203,7 +204,6 @@ describe("revoking platform API access on sign-out", () => {
         expect.objectContaining({ sid: "sid-789" }),
       );
     },
-    { timeout: 6_000 },
   );
 });
 
