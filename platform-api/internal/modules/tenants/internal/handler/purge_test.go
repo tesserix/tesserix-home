@@ -232,6 +232,10 @@ func TestPurgeMapsTheProductsAnswers(t *testing.T) {
 		wantText   string
 	}{
 		{"stale preview", 409, `{"error":"confirmation_mismatch","expected":["acme","b"]}`, 409, "the store changed since the preview — review it again"},
+		// mark8ly's own check under its teardown lock (mark8ly#1372): an operator
+		// unsuspended the store after our preview. Nothing was deleted, so it must
+		// read as a refusal, never as an unconfirmed (possibly done) delete.
+		{"unsuspended meanwhile", 409, `{"error":"not_suspended","message":"only a suspended store can be deleted"}`, 409, "only a suspended store can be deleted"},
 		{"already gone", 404, `{"error":"tenant_not_found"}`, 404, "no such store (it may already be deleted)"},
 		{"bad reason", 400, `{"error":"invalid_reason_code"}`, 400, "invalid_reason_code"},
 		{"bad request", 400, `{"error":"invalid_request"}`, 400, "invalid_request"},

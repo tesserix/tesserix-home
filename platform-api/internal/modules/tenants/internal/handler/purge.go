@@ -131,6 +131,11 @@ func (h *Handler) writePurgeError(w http.ResponseWriter, r *http.Request, verb, 
 	switch code {
 	case "confirmation_mismatch":
 		httpx.WriteError(w, r, httpx.Conflict("the store changed since the preview — review it again"), h.log)
+	case "not_suspended":
+		// mark8ly's own check under its teardown lock (mark8ly#1372): unsuspended
+		// after our preview. Nothing was deleted, so a refusal, never a 5xx the
+		// console would record as an unconfirmed delete.
+		httpx.WriteError(w, r, httpx.Conflict("only a suspended store can be deleted"), h.log)
 	case "tenant_not_found":
 		httpx.WriteError(w, r, httpx.NotFound("no such store (it may already be deleted)"), h.log)
 	case "invalid_reason_code", "invalid_request", "invalid_tenant_id":
