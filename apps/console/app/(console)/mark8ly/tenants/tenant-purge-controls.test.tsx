@@ -1,5 +1,11 @@
-import { getDefaultNormalizer, render, screen, waitFor } from "@testing-library/react";
+import {
+  getDefaultNormalizer,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const refresh = vi.fn();
@@ -40,6 +46,8 @@ const PREVIEW: StorePurgePreview = {
   totalRows: 42,
 };
 
+type PurgeProps = ComponentProps<typeof TenantPurgeAction>;
+
 function setup(
   overrides: {
     tenant?: EstateTenant;
@@ -50,15 +58,19 @@ function setup(
   } = {},
 ) {
   const onPreview =
-    overrides.onPreview ?? vi.fn().mockResolvedValue({ ok: true, preview: overrides.preview ?? PREVIEW });
-  const onPurge = overrides.onPurge ?? vi.fn().mockResolvedValue({ ok: true, totalRows: 42 });
+    overrides.onPreview ??
+    vi
+      .fn()
+      .mockResolvedValue({ ok: true, preview: overrides.preview ?? PREVIEW });
+  const onPurge =
+    overrides.onPurge ?? vi.fn().mockResolvedValue({ ok: true, totalRows: 42 });
   const user = userEvent.setup();
   render(
     <TenantPurgeAction
       tenant={overrides.tenant ?? SUSPENDED}
       canHardDelete={overrides.canHardDelete ?? true}
-      onPreview={onPreview}
-      onPurge={onPurge}
+      onPreview={onPreview as PurgeProps["onPreview"]}
+      onPurge={onPurge as PurgeProps["onPurge"]}
       onNotice={onNotice}
     />,
   );
@@ -66,7 +78,9 @@ function setup(
 }
 
 async function openDialog(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Delete store Acme Stores" }));
+  await user.click(
+    screen.getByRole("button", { name: "Delete store Acme Stores" }),
+  );
   await screen.findByText(/in total\. This cannot be undone\./);
 }
 
@@ -75,24 +89,33 @@ async function toReason(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "Continue" }));
 }
 
-async function pickReason(user: ReturnType<typeof userEvent.setup>, label: RegExp) {
+async function pickReason(
+  user: ReturnType<typeof userEvent.setup>,
+  label: RegExp,
+) {
   await user.click(screen.getByLabelText("Reason"));
   await user.click(await screen.findByRole("option", { name: label }));
 }
 
-async function toConfirm(user: ReturnType<typeof userEvent.setup>, note = "never onboarded") {
+async function toConfirm(
+  user: ReturnType<typeof userEvent.setup>,
+  note = "never onboarded",
+) {
   await toReason(user);
   await pickReason(user, /abandoned/i);
   if (note) await user.type(screen.getByLabelText("Notes (optional)"), note);
   await user.click(screen.getByRole("button", { name: "Continue" }));
 }
 
-const confirmButton = () => screen.getByRole("button", { name: "Delete store permanently" });
+const confirmButton = () =>
+  screen.getByRole("button", { name: "Delete store permanently" });
 
 describe("who sees the control", () => {
   it("shows it on a suspended row when the session holds hard-delete", () => {
     setup();
-    expect(screen.getByRole("button", { name: "Delete store Acme Stores" })).toHaveTextContent("Delete store…");
+    expect(
+      screen.getByRole("button", { name: "Delete store Acme Stores" }),
+    ).toHaveTextContent("Delete store…");
   });
 
   // Review focus 1, at the UI: never offered for a store that is not suspended.
@@ -126,16 +149,27 @@ describe("step 1: the preview", () => {
   it("refuses to go on when the fresh preview says the store is not suspended", async () => {
     const { user } = setup({ preview: { ...PREVIEW, status: "active" } });
     await openDialog(user);
-    expect(screen.getByText(/only a suspended store can be deleted/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/only a suspended store can be deleted/i),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
   });
 
   it("shows why when the preview cannot be read", async () => {
     const { user } = setup({
-      onPreview: vi.fn().mockResolvedValue({ ok: false, message: "mark8ly does not offer store deletion" }),
+      onPreview: vi
+        .fn()
+        .mockResolvedValue({
+          ok: false,
+          message: "mark8ly does not offer store deletion",
+        }),
     });
-    await user.click(screen.getByRole("button", { name: "Delete store Acme Stores" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("mark8ly does not offer store deletion");
+    await user.click(
+      screen.getByRole("button", { name: "Delete store Acme Stores" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "mark8ly does not offer store deletion",
+    );
     expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
   });
 });
@@ -157,7 +191,9 @@ describe("step 2: the reason", () => {
     await pickReason(user, /erasure/i);
     expect(screen.getByLabelText("Notes (optional)")).toBeDisabled();
     expect(screen.getByLabelText("Notes (optional)")).toHaveValue("");
-    expect(screen.getByText(/free text is not kept for erasure requests/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/free text is not kept for erasure requests/i),
+    ).toBeInTheDocument();
   });
 });
 
@@ -165,11 +201,16 @@ describe("step 3: typing the name", () => {
   // Leading, trailing and doubled spaces are part of the name to type, so
   // they must be visible.
   it("shows the name to type in a whitespace-preserving code span", async () => {
-    const { user } = setup({ preview: { ...PREVIEW, tenantName: " Acme  Stores " } });
+    const { user } = setup({
+      preview: { ...PREVIEW, tenantName: " Acme  Stores " },
+    });
     await toConfirm(user);
     const name = screen.getByText(" Acme  Stores ", {
       selector: "code",
-      normalizer: getDefaultNormalizer({ trim: false, collapseWhitespace: false }),
+      normalizer: getDefaultNormalizer({
+        trim: false,
+        collapseWhitespace: false,
+      }),
     });
     expect(name).toHaveClass("whitespace-pre");
     const input = screen.getByLabelText(/to confirm/);
@@ -205,7 +246,10 @@ describe("step 3: typing the name", () => {
   it("sends the preview's store slugs, the reason and the note", async () => {
     const { user, onPurge } = setup();
     await toConfirm(user);
-    await user.type(screen.getByLabelText(/Type Acme Stores to confirm/), "Acme Stores");
+    await user.type(
+      screen.getByLabelText(/Type Acme Stores to confirm/),
+      "Acme Stores",
+    );
     await user.click(confirmButton());
     expect(onPurge).toHaveBeenCalledWith({
       tenantId: "mark8ly:42",
@@ -216,10 +260,16 @@ describe("step 3: typing the name", () => {
   });
 });
 
-async function submit(onPurge: ReturnType<typeof vi.fn>, onPreview?: ReturnType<typeof vi.fn>) {
+async function submit(
+  onPurge: ReturnType<typeof vi.fn>,
+  onPreview?: ReturnType<typeof vi.fn>,
+) {
   const ctx = setup({ onPurge, onPreview });
   await toConfirm(ctx.user);
-  await ctx.user.type(screen.getByLabelText(/Type Acme Stores to confirm/), "Acme Stores");
+  await ctx.user.type(
+    screen.getByLabelText(/Type Acme Stores to confirm/),
+    "Acme Stores",
+  );
   await ctx.user.click(confirmButton());
   return ctx;
 }
@@ -227,7 +277,9 @@ async function submit(onPurge: ReturnType<typeof vi.fn>, onPreview?: ReturnType<
 describe("outcomes", () => {
   it("closes on success, says what was deleted and refreshes", async () => {
     await submit(vi.fn().mockResolvedValue({ ok: true, totalRows: 42 }));
-    await waitFor(() => expect(onNotice).toHaveBeenCalledWith("Deleted Acme Stores: 42 rows."));
+    await waitFor(() =>
+      expect(onNotice).toHaveBeenCalledWith("Deleted Acme Stores: 42 rows."),
+    );
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(refresh).toHaveBeenCalled();
   });
@@ -237,11 +289,16 @@ describe("outcomes", () => {
       vi.fn().mockResolvedValue({
         ok: true,
         totalRows: null,
-        warning: "mark8ly's local cleanup is still running; it retries on its own.",
+        warning:
+          "mark8ly's local cleanup is still running; it retries on its own.",
       }),
     );
     await waitFor(() =>
-      expect(onNotice).toHaveBeenCalledWith(expect.stringMatching(/^Deleted Acme Stores\. .*cleanup is still running/)),
+      expect(onNotice).toHaveBeenCalledWith(
+        expect.stringMatching(
+          /^Deleted Acme Stores\. .*cleanup is still running/,
+        ),
+      ),
     );
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(refresh).toHaveBeenCalled();
@@ -253,10 +310,15 @@ describe("outcomes", () => {
       vi.fn().mockResolvedValue({
         ok: true,
         totalRows: null,
-        warning: "mark8ly could not write its audit row; the console recorded the deletion.",
+        warning:
+          "mark8ly could not write its audit row; the console recorded the deletion.",
       }),
     );
-    await waitFor(() => expect(onNotice).toHaveBeenCalledWith(expect.stringMatching(/could not write its audit row/)));
+    await waitFor(() =>
+      expect(onNotice).toHaveBeenCalledWith(
+        expect.stringMatching(/could not write its audit row/),
+      ),
+    );
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(refresh).toHaveBeenCalled();
@@ -266,7 +328,9 @@ describe("outcomes", () => {
   it("closes, says the delete may not have finished, and refreshes when unconfirmed", async () => {
     const message =
       "The delete may or may not have finished — mark8ly didn't answer in time. Check the tenant list in a minute; if the store is still there, try again.";
-    await submit(vi.fn().mockResolvedValue({ ok: false, kind: "unconfirmed", message }));
+    await submit(
+      vi.fn().mockResolvedValue({ ok: false, kind: "unconfirmed", message }),
+    );
     await waitFor(() => expect(onNotice).toHaveBeenCalledWith(message));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(refresh).toHaveBeenCalled();
@@ -277,7 +341,13 @@ describe("outcomes", () => {
     const onPreview = vi
       .fn()
       .mockResolvedValueOnce({ ok: true, preview: PREVIEW })
-      .mockResolvedValueOnce({ ok: true, preview: { ...PREVIEW, storeSlugs: ["acme", "acme-outlet", "acme-new"] } });
+      .mockResolvedValueOnce({
+        ok: true,
+        preview: {
+          ...PREVIEW,
+          storeSlugs: ["acme", "acme-outlet", "acme-new"],
+        },
+      });
     await submit(
       vi.fn().mockResolvedValue({
         ok: false,
@@ -288,16 +358,28 @@ describe("outcomes", () => {
     );
     expect(await screen.findByText("acme-new")).toBeInTheDocument();
     expect(onPreview).toHaveBeenCalledTimes(2);
-    expect(screen.getByText(/the store changed since the preview/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Delete store permanently" })).toBeNull();
+    expect(
+      screen.getByText(/the store changed since the preview/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Delete store permanently" }),
+    ).toBeNull();
   });
 
   // Review focus 4: a retry after success reads as already deleted, not an error.
   it("reads already deleted as a closed dialog and a refresh, not an error", async () => {
     await submit(
-      vi.fn().mockResolvedValue({ ok: false, kind: "gone", message: "This store no longer exists." }),
+      vi
+        .fn()
+        .mockResolvedValue({
+          ok: false,
+          kind: "gone",
+          message: "This store no longer exists.",
+        }),
     );
-    await waitFor(() => expect(onNotice).toHaveBeenCalledWith("Acme Stores was already deleted."));
+    await waitFor(() =>
+      expect(onNotice).toHaveBeenCalledWith("Acme Stores was already deleted."),
+    );
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(refresh).toHaveBeenCalled();
@@ -305,9 +387,17 @@ describe("outcomes", () => {
 
   it("keeps the dialog open with the message for anything else", async () => {
     await submit(
-      vi.fn().mockResolvedValue({ ok: false, kind: "error", message: "mark8ly does not offer store deletion" }),
+      vi
+        .fn()
+        .mockResolvedValue({
+          ok: false,
+          kind: "error",
+          message: "mark8ly does not offer store deletion",
+        }),
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent("mark8ly does not offer store deletion");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "mark8ly does not offer store deletion",
+    );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(refresh).not.toHaveBeenCalled();
     expect(onNotice).not.toHaveBeenCalled();
@@ -319,7 +409,10 @@ describe("outcomes", () => {
     const onPurge = vi.fn(() => new Promise((resolve) => (release = resolve)));
     const { user } = setup({ onPurge });
     await toConfirm(user);
-    await user.type(screen.getByLabelText(/Type Acme Stores to confirm/), "Acme Stores");
+    await user.type(
+      screen.getByLabelText(/Type Acme Stores to confirm/),
+      "Acme Stores",
+    );
     await user.dblClick(confirmButton());
     release({ ok: true, totalRows: 42 });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

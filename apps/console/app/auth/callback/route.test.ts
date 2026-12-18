@@ -418,6 +418,7 @@ describe("writing the platform API tokens to the store", () => {
 
   it(
     "still mints the session and redirects when the store hangs past its deadline",
+    { timeout: 6_000 },
     async () => {
       // The critical guarantee the throw test above does NOT cover: a store
       // that never settles — an unreachable-but-not-refusing Postgres, or an
@@ -448,7 +449,6 @@ describe("writing the platform API tokens to the store", () => {
         expect.objectContaining({ sub: "operator-1" }),
       );
     },
-    { timeout: 6_000 },
   );
 
   it("does not store anything when the exchange returns no access token", async () => {

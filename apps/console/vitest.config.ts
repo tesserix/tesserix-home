@@ -130,6 +130,7 @@ const SHARED = {
    * inside a later test is unaffected by what happens between tests.
    */
   restoreMocks: true,
+  mockReset: true,
 };
 
 export default defineConfig({

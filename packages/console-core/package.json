@@ -12,7 +12,9 @@
       "require": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "sideEffects": false,
   "scripts": {
     "build": "node ../../scripts/require-workspace-dist.mjs && tsup",
@@ -27,9 +29,10 @@
   "devDependencies": {
     "@tesserix/eslint-config": "workspace:*",
     "@tesserix/tsconfig": "workspace:*",
+    "@types/node": "^20",
     "eslint": "^9",
     "tsup": "^8.5.0",
     "typescript": "5.9.3",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
   }
 }
