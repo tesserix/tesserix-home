@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, MARK8LY_ADMIN, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } from "./iam";
+import { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } from "./iam";
 
 const role = (name: string) => `arn:aws:iam::916521377677:role/${name}`;
 
@@ -91,5 +91,16 @@ describe("mark8ly admin function", () => {
   it("has mark8ly's production function URL, no trailing slash", () => {
     expect(MARK8LY_ADMIN.url).toBe("https://zpwmb7ozmanovvfaugdfo4xgfu0nlbnj.lambda-url.ap-south-1.on.aws");
     expect(MARK8LY_ADMIN.url.endsWith("/")).toBe(false);
+  });
+});
+
+describe("development assistance", () => {
+  it("pins a separate development function and never grants its client production access", () => {
+    expect(DEVELOPMENT_ASSISTANCE.functionArn).toMatch(/^arn:aws:lambda:ap-south-1:737498657979:function:mark8ly-development-MarketplaceAdminFunction-[a-z0-9]+$/);
+    expect(DEVELOPMENT_ASSISTANCE.url).not.toBe(MARK8LY_ADMIN.url);
+    expect(DEVELOPMENT_ASSISTANCE.url).toMatch(/^https:\/\/[a-z0-9]+\.lambda-url\.ap-south-1\.on\.aws$/);
+    const policy = invokeUrlPolicy(DEVELOPMENT_ASSISTANCE.functionArn);
+    expect(policy).toContain(DEVELOPMENT_ASSISTANCE.functionArn);
+    expect(policy).not.toContain(MARK8LY_ADMIN.functionArn);
   });
 });

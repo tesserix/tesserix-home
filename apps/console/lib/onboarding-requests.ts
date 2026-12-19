@@ -146,3 +146,24 @@ export const statusLabel = (s: RequestStatus): string =>
 /** The status an operator may move a request to next. */
 export const nextStatuses = (s: RequestStatus): readonly RequestStatus[] =>
   s === "requested" ? ["in_progress", "completed"] : s === "in_progress" ? ["completed", "requested"] : [];
+
+export type QueueEnvironment = "production" | "development";
+
+export function queueEnvironment(value: unknown): QueueEnvironment {
+  if (value === undefined || value === "production") return "production";
+  if (value === "development") return value;
+  throw new Error("Unknown onboarding queue");
+}
+
+export function queueApi(environment: QueueEnvironment): string {
+  if (environment === "development") return "/v1/development/onboarding-requests";
+  if (environment === "production") return "/v1/onboarding-requests";
+  throw new Error("An explicit queue is required");
+}
+
+export function queuePath(environment: QueueEnvironment, id?: string, status?: RequestStatus): string {
+  const query = new URLSearchParams();
+  if (environment === "development") query.set("environment", environment);
+  if (status) query.set("status", status);
+  return `/mark8ly/onboarding-assistance${id ? "/" + encodeURIComponent(id) : ""}${query.size ? "?" + query : ""}`;
+}

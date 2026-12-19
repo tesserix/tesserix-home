@@ -291,9 +291,23 @@ func run(log *slog.Logger) error {
 		})
 	})
 
+	// Never register development in the shared product registry. Only the
+	// dedicated assistance routes can use this independently signed client.
+	var devAssistance *federation.Client
+	if base := os.Getenv("MARK8LY_DEVELOPMENT_ASSISTANCE_URL"); base != "" {
+		devReg := federation.NewRegistry([]federation.Product{{Slug: "mark8ly", Services: []federation.Service{
+			{Name: "marketplace-api", BaseURL: base, Endpoints: []string{"onboarding-requests"}},
+		}}})
+		devAssistance, err = federationClient(ctx, devReg)
+		if err != nil {
+			return err
+		}
+	}
+
 	httpx.RegisterModule(mux, verifier, "onboardingrequests", func(m *http.ServeMux) {
 		onboardingrequests.Register(m, onboardingrequests.Config{
-			Fed: fed,
+			Development: devAssistance,
+			Fed:         fed,
 			// SlugsImplementing: only a product declaring `onboarding-requests` is asked; none answers 501.
 			Slugs:    cfg.Federation.SlugsImplementing("onboarding-requests"),
 			Verifier: verifier,

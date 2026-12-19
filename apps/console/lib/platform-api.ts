@@ -14,6 +14,8 @@ import {
 } from "./email-templates";
 import { PlatformApiError } from "./platform-api-error";
 import {
+  queueApi,
+  type QueueEnvironment,
   parseDownloadLink,
   parseRequestDetail,
   parseRequestPage,
@@ -1178,32 +1180,33 @@ export async function fetchTenantUsage(month: string): Promise<TenantUsageReport
 
 const ONBOARDING_SOURCE = "mark8ly";
 
-export async function fetchOnboardingRequests(status?: string, page = 1): Promise<RequestPage> {
+export async function fetchOnboardingRequests(environment: QueueEnvironment, status?: string, page = 1): Promise<RequestPage> {
   const q = new URLSearchParams({ source: ONBOARDING_SOURCE, page: String(page) });
   if (status) q.set("status", status);
-  return parseRequestPage(await platformRequest("onboarding requests", `/v1/onboarding-requests?${q.toString()}`));
+  return parseRequestPage(await platformRequest("onboarding requests", `${queueApi(environment)}?${q.toString()}`));
 }
 
-export async function fetchOnboardingRequest(id: string): Promise<RequestDetail> {
+export async function fetchOnboardingRequest(environment: QueueEnvironment, id: string): Promise<RequestDetail> {
   return parseRequestDetail(
-    await platformRequest("onboarding request", `/v1/onboarding-requests/${encodeURIComponent(id)}?source=${ONBOARDING_SOURCE}`),
+    await platformRequest("onboarding request", `${queueApi(environment)}/${encodeURIComponent(id)}?source=${ONBOARDING_SOURCE}`),
   );
 }
 
-export async function fetchOnboardingDownload(id: string, fileId: string): Promise<DownloadLink> {
+export async function fetchOnboardingDownload(environment: QueueEnvironment, id: string, fileId: string): Promise<DownloadLink> {
   return parseDownloadLink(
     await platformRequest(
       "onboarding download",
-      `/v1/onboarding-requests/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/download?source=${ONBOARDING_SOURCE}`,
+      `${queueApi(environment)}/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/download?source=${ONBOARDING_SOURCE}`,
     ),
   );
 }
 
 export async function postOnboardingStatus(
+  environment: QueueEnvironment,
   id: string,
   input: { status: string; staff_note: string; assignee: string },
 ): Promise<void> {
-  await platformRequest("onboarding status", `/v1/onboarding-requests/${encodeURIComponent(id)}/status?source=${ONBOARDING_SOURCE}`, {
+  await platformRequest("onboarding status", `${queueApi(environment)}/${encodeURIComponent(id)}/status?source=${ONBOARDING_SOURCE}`, {
     method: "POST",
     headers: { "content-type": "application/json", "idempotency-key": idempotencyKey() },
     body: JSON.stringify(input),
