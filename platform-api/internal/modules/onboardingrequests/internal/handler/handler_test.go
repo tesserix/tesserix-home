@@ -198,19 +198,30 @@ func TestStatusNeedsKeyAndValidBody(t *testing.T) {
 	if got := a.post(p, `{"status":"in_progress"}`, ""); got.status != http.StatusBadRequest {
 		t.Errorf("no key = %d, want 400", got.status)
 	}
-	if got := a.post(p, `{"status":"draft"}`, "k"); got.status != http.StatusBadRequest {
-		t.Errorf("draft = %d, want 400", got.status)
+	for _, refused := range []string{"draft", "completed", "changes_requested"} {
+		if got := a.post(p, `{"status":"`+refused+`"}`, "k"); got.status != http.StatusBadRequest {
+			t.Errorf("%s = %d, want 400: only the owner completes or asks for changes", refused, got.status)
+		}
 	}
 	if a.called() {
 		t.Error("invalid writes reached the product")
 	}
-	got := a.post(p, `{"status":"in_progress","staff_note":"on it"}`, "k")
+	got := a.post(p, `{"status":"ready_for_review","staff_note":"done"}`, "k")
 	if got.status != http.StatusOK {
 		t.Fatalf("status = %d: %s", got.status, got.raw)
 	}
 	c := <-a.calls
 	if c.Header.Get("Idempotency-Key") != "k" {
 		t.Errorf("idempotency key not forwarded: %v", c.Header)
+	}
+}
+
+func TestQueueFiltersByReviewStates(t *testing.T) {
+	for _, st := range []string{"ready_for_review", "changes_requested", "completed"} {
+		a := serve(t, "support")
+		if got := a.get("/v1/onboarding-requests?source=mark8ly&status=" + st); got.status != http.StatusOK {
+			t.Errorf("%s: status = %d: %s", st, got.status, got.raw)
+		}
 	}
 }
 
