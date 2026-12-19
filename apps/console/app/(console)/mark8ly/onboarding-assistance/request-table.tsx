@@ -1,0 +1,41 @@
+"use client";
+
+import Link from "next/link";
+import { ConsoleDataTable, type Column } from "@/components/kit/console-data-table";
+import { statusLabel, type RequestRow } from "@/lib/onboarding-requests";
+
+const columns: Column<RequestRow>[] = [
+  {
+    key: "store",
+    header: "Store",
+    cell: (r) => (
+      <>
+        <Link href={`/mark8ly/onboarding-assistance/${r.id}`} className="font-medium underline">{r.storeName}</Link>
+        <span className="ml-2 text-muted-foreground">{r.storeSlug} · {r.countryCode}</span>
+      </>
+    ),
+  },
+  { key: "status", header: "Status", cell: (r) => statusLabel(r.status) },
+  { key: "files", header: "Files", cell: (r) => r.uploadedFiles },
+  { key: "assignee", header: "Assignee", cell: (r) => r.assignee || "—" },
+  { key: "requested", header: "Requested", cell: (r) => (r.requestedAt ? new Date(r.requestedAt).toLocaleString() : "—") },
+  { key: "slack", header: "Slack alert", cell: (r) => (r.slackNotified ? "Sent" : "Not sent") },
+];
+
+export function RequestTable({ rows, total, emptyMessage }: { rows: readonly RequestRow[]; total: number; emptyMessage: string }) {
+  return (
+    <ConsoleDataTable
+      label="Onboarding requests"
+      columns={columns}
+      rows={[...rows]}
+      rowKey={(r) => r.id}
+      total={total}
+      page={1}
+      pageSize={Math.max(1, rows.length)}
+      onPageChange={() => {}}
+      state={{ kind: "ready" }}
+      emptyMessage={emptyMessage}
+      hidePager
+    />
+  );
+}

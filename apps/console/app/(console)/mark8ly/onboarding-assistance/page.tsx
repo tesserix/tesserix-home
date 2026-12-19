@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ConsolePageHeader } from "@/components/kit/page-header";
 import { fetchOnboardingRequests } from "@/lib/platform-api";
+import { RequestTable } from "./request-table";
 import { isRequestStatus, statusLabel, type RequestPage } from "@/lib/onboarding-requests";
 
 export const dynamic = "force-dynamic";
@@ -39,31 +40,8 @@ export default async function OnboardingAssistancePage({ searchParams }: { searc
       </nav>
       {failed ? (
         <p role="alert" className="text-sm text-red-700">The onboarding requests could not be read. This is not an empty list; try again shortly.</p>
-      ) : page && page.rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{EMPTY_MESSAGE}</p>
       ) : (
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">
-              <th className="py-2">Store</th><th>Status</th><th>Files</th><th>Assignee</th><th>Requested</th><th>Slack alert</th>
-            </tr>
-          </thead>
-          <tbody>
-            {page?.rows.map((r) => (
-              <tr key={r.id} className="border-b">
-                <td className="py-2">
-                  <Link href={`/mark8ly/onboarding-assistance/${r.id}`} className="font-medium underline">{r.storeName}</Link>
-                  <span className="ml-2 text-muted-foreground">{r.storeSlug} · {r.countryCode}</span>
-                </td>
-                <td>{statusLabel(r.status)}</td>
-                <td>{r.uploadedFiles}</td>
-                <td>{r.assignee || "—"}</td>
-                <td>{r.requestedAt ? new Date(r.requestedAt).toLocaleString() : "—"}</td>
-                <td>{r.slackNotified ? "Sent" : "Not sent"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <RequestTable rows={page?.rows ?? []} total={page?.total ?? 0} emptyMessage={EMPTY_MESSAGE} />
       )}
     </div>
   );
