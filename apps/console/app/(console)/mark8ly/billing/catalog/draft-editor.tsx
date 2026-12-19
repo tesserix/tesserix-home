@@ -5,7 +5,7 @@
 
 import { useState, useTransition } from "react";
 import { MAGNITUDE_THRESHOLD } from "@/lib/billing/publish-guards";
-import { setAmountAction } from "./actions";
+import { retireCurrencyAction, setAmountAction } from "./actions";
 // Type-only, deliberately: `parity.ts` carries no `server-only` import today,
 // but this file takes no chances with a future one — see `catalog-views.tsx`'s
 // identical comment on why every cross-boundary import here is `import type`.
@@ -331,9 +331,93 @@ function DraftEditorRowView({ revisionId, row }: { revisionId: string; row: Draf
   );
 }
 
+/**
+ * Stop selling in one currency across the draft. Removes the currency's cells
+ * and any single-currency rows; publishing then archives those prices and
+ * replaces multi-currency ones without it. The only control that removes
+ * anything from a draft, so it asks for an explicit second click.
+ */
+function RetireCurrency({ revisionId, rows }: DraftEditorProps) {
+  const currencies = [...new Set(rows.flatMap((row) => row.amounts.map((cell) => cell.currency)))].sort();
+  const [currency, setCurrency] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const affected = rows.filter((row) => row.amounts.some((cell) => cell.currency === currency)).length;
+
+  function retire() {
+    startTransition(async () => {
+      const result = await retireCurrencyAction(revisionId, currency);
+      setConfirming(false);
+      setMessage(result.ok ? null : result.message);
+      if (result.ok) setCurrency("");
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="retire-currency" className="text-sm font-medium">
+          Stop selling in a currency
+        </label>
+        <select
+          id="retire-currency"
+          value={currency}
+          disabled={isPending}
+          onChange={(e) => {
+            setCurrency(e.target.value);
+            setConfirming(false);
+            setMessage(null);
+          }}
+          className="rounded-md border bg-background px-2 py-1 font-mono text-sm uppercase"
+        >
+          <option value="">Choose…</option>
+          {currencies.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+        {currency && !confirming && (
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={() => setConfirming(true)}
+            className="rounded-md border px-3 py-1 text-sm"
+          >
+            Remove from draft
+          </button>
+        )}
+        {currency && confirming && (
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={retire}
+            className="rounded-md border border-destructive px-3 py-1 text-sm text-destructive disabled:opacity-50"
+          >
+            {isPending ? "Removing…" : `Remove ${currency.toUpperCase()} from ${affected} prices`}
+          </button>
+        )}
+      </div>
+      {currency && confirming && (
+        <p className="text-xs text-muted-foreground">
+          When published, prices that only carry {currency.toUpperCase()} are archived in Stripe, and prices that also
+          carry other currencies are replaced by a new Price without it. Discarding the draft undoes this.
+        </p>
+      )}
+      {message && (
+        <span role="alert" className="text-xs text-destructive">
+          {message}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function DraftEditor({ revisionId, rows }: DraftEditorProps) {
   return (
     <div className="flex flex-col gap-3">
+      <RetireCurrency revisionId={revisionId} rows={rows} />
       {/* Once for the whole surface — see {@link SUBSCRIBER_SAFETY_NOTE}'s
        *  doc comment on why this moved out of `AmountCell`. Given its own
        *  bordered block rather than a bare paragraph: it is the one safety

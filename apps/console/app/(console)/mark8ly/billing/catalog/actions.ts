@@ -13,6 +13,7 @@ import {
   createDraftFrom,
   discardDraft,
   promotePublication,
+  retireDraftCurrency,
   setDraftAmount,
   startPublishAttempt,
 } from "@/lib/db/publish-repo";
@@ -113,7 +114,7 @@ const ACTIONABLE_REFUSALS: readonly { readonly test: RegExp; readonly message: s
     message: "This mode has never been published, so there is nothing to base a draft on.",
   },
   {
-    test: /^(discardDraft|setDraftAmount): revision \S+ is published/,
+    test: /^(discardDraft|setDraftAmount|retireDraftCurrency): revision \S+ is published/,
     message: "That revision is published. A published revision cannot be edited or discarded.",
   },
   {
@@ -232,6 +233,30 @@ export async function setAmountAction(
       action: "billing.catalog.draft.amount.set",
       summary: { updated: 1 },
       target: `${lookupKey} (${currency})`,
+    }),
+  );
+  if (!result.ok) return result;
+  revalidatePath(CATALOG_SURFACE_PATH);
+  return { ok: true };
+}
+
+/**
+ * Stop selling in one currency across the whole draft — see
+ * `retireDraftCurrency`. Publishing then archives the prices that only
+ * carried it and replaces the multi-currency ones without it.
+ */
+export async function retireCurrencyAction(revisionId: string, currency: string): Promise<DraftActionResult> {
+  if (!/^[a-z]{3}$/.test(currency)) {
+    return { ok: false, message: "Enter a three-letter currency code." };
+  }
+
+  const result = await withDraftWrite(
+    currency,
+    () => retireDraftCurrency({ revisionId, source: SINGLE_SOURCE, currency }),
+    (removed) => ({
+      action: "billing.catalog.draft.currency.retire",
+      summary: { amounts_removed: removed.amounts, prices_removed: removed.prices },
+      target: currency,
     }),
   );
   if (!result.ok) return result;

@@ -378,6 +378,62 @@ export async function setDraftAmount(input: {
   });
 }
 
+/**
+ * Stop selling in one currency: remove every `currency` amount from a draft,
+ * and every price row left with no amounts (a `ppp` row is single-currency).
+ *
+ * The only way a draft loses a cell. `publish-plan.ts` relies on that: a
+ * currency the ancestor published and the draft lacks is read as retired on
+ * purpose and becomes a `replace_price` without it, while a currency only
+ * Stripe carries stays unactionable for the currency-coverage guard.
+ *
+ * Refuses a published revision, exactly like `setDraftAmount`, and refuses a
+ * currency the draft does not carry so a typo cannot pass as a no-op.
+ */
+export async function retireDraftCurrency(input: {
+  revisionId: string;
+  source: string;
+  currency: string;
+}): Promise<{ amounts: number; prices: number }> {
+  return tesserixTx(async (query) => {
+    const publishedRows = await query<{ mode: string }>(
+      `SELECT pub.mode
+         FROM plan_catalog_publications pub
+        WHERE pub.revision_id = $1 AND pub.superseded_at IS NULL`,
+      [input.revisionId],
+    );
+    const published = publishedRows[0];
+    if (published) {
+      throw new Error(
+        `retireDraftCurrency: revision ${input.revisionId} is published to ${published.mode} and cannot be edited`,
+      );
+    }
+
+    const removed = await query<{ price_id: string }>(
+      `DELETE FROM plan_catalog_amounts a
+        USING plan_catalog_prices p
+        WHERE a.price_id = p.id
+          AND p.revision_id = $1 AND p.source = $2 AND a.currency = $3
+        RETURNING a.price_id`,
+      [input.revisionId, input.source, input.currency],
+    );
+    if (removed.length === 0) {
+      throw new Error(
+        `retireDraftCurrency: "${input.currency}" is not a currency in revision ${input.revisionId}`,
+      );
+    }
+
+    const emptied = await query<{ id: string }>(
+      `DELETE FROM plan_catalog_prices p
+        WHERE p.revision_id = $1 AND p.source = $2
+          AND NOT EXISTS (SELECT 1 FROM plan_catalog_amounts a WHERE a.price_id = p.id)
+        RETURNING p.id`,
+      [input.revisionId, input.source],
+    );
+    return { amounts: removed.length, prices: emptied.length };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Publish attempts and the operation log (Task 5, `0038_publish_operations.sql`)
 //
