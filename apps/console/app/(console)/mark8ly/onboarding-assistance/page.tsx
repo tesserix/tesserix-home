@@ -61,7 +61,7 @@ export default async function OnboardingAssistancePage({ searchParams }: { searc
       {failure ? (
         <p role="alert" className="text-sm text-red-700">{failure}</p>
       ) : (
-        <RequestTable environment={environment} rows={page?.rows ?? []} total={page?.total ?? 0} emptyMessage={EMPTY_MESSAGE} />
+        <RequestTable environment={environment} rows={page?.rows ?? []} total={page?.total ?? 0} emptyMessage={status ? "No requests match this status." : EMPTY_MESSAGE} />
       )}
     </div>
   );

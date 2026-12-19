@@ -33,7 +33,7 @@ export function RequestTable({ environment, rows, total, emptyMessage }: { envir
       page={1}
       pageSize={Math.max(1, rows.length)}
       onPageChange={() => {}}
-      state={{ kind: "ready" }}
+      state={{ kind: rows.length ? "ready" : "empty" }}
       emptyMessage={emptyMessage}
       hidePager
     />
