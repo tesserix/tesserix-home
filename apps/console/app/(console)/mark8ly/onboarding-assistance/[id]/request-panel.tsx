@@ -87,7 +87,7 @@ export function RequestPanel({ detail, canRespond }: { detail: RequestDetail; ca
           <div className="flex gap-2">
             {nextStatuses(detail.status).map((s) => (
               <Button key={s} disabled={!canRespond || pending} variant={s === "completed" ? "default" : "outline"} onClick={() => move(s)}>
-                {s === "completed" ? "Mark complete and end file access" : `Move to ${statusLabel(s).toLowerCase()}`}
+                {s === "completed" ? "Mark complete and end file access" : s === "in_progress" && detail.status === "requested" ? "Accept request" : `Move to ${statusLabel(s).toLowerCase()}`}
               </Button>
             ))}
           </div>
