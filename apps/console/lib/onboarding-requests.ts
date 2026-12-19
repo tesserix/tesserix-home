@@ -167,3 +167,11 @@ export function queuePath(environment: QueueEnvironment, id?: string, status?: R
   if (status) query.set("status", status);
   return `/mark8ly/onboarding-assistance${id ? "/" + encodeURIComponent(id) : ""}${query.size ? "?" + query : ""}`;
 }
+
+/** Fixed locale and zone so server and browser render the same text (avoids hydration mismatch). */
+export function formatWhen(value: string | null): string {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(d) + " UTC";
+}

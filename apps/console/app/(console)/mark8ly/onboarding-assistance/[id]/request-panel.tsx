@@ -3,11 +3,11 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Callout, CalloutDescription, Textarea } from "@tesserix/web";
-import { nextStatuses, statusLabel, type QueueEnvironment, type RequestDetail } from "@/lib/onboarding-requests";
+import { formatWhen, nextStatuses, queuePath, statusLabel, type QueueEnvironment, type RequestDetail } from "@/lib/onboarding-requests";
 import { changeRequestStatus, getDownloadLink } from "../actions";
 
 const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
-const when = (d: string | null) => (d ? new Date(d).toLocaleString() : "—");
+const when = formatWhen;
 
 export function RequestPanel({ environment, detail, canRespond }: { environment: QueueEnvironment; detail: RequestDetail; canRespond: boolean }) {
   const router = useRouter();
@@ -30,7 +30,11 @@ export function RequestPanel({ environment, detail, canRespond }: { environment:
     setError(null);
     start(async () => {
       const r = await changeRequestStatus(environment, detail.id, status, note, assignee);
-      if (!r.ok) setError(r.message);
+      if (!r.ok) {
+        setError(r.message);
+        return router.refresh();
+      }
+      if (status === "completed") return router.push(queuePath(environment));
       router.refresh();
     });
   };
