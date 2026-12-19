@@ -678,7 +678,7 @@ export default $config({
       FEDERATION_MARK8LY_DEFAULT_SERVICE: "marketplace-api",
       FEDERATION_MARK8LY_MARKETPLACE_API_BASE_URL: `${u}/api/v1/platform`,
       FEDERATION_MARK8LY_MARKETPLACE_API_ENTITIES: "tenants,users",
-      FEDERATION_MARK8LY_MARKETPLACE_API_ENDPOINTS: "outbox,onboarding,billing,inbox,conversions,email-templates,email-sends,usage",
+      FEDERATION_MARK8LY_MARKETPLACE_API_ENDPOINTS: "outbox,onboarding,onboarding-requests,billing,inbox,conversions,email-templates,email-sends,usage",
       FEDERATION_MARK8LY_PLATFORM_API_BASE_URL: `${u}/platform/api/v1/platform`,
       FEDERATION_MARK8LY_PLATFORM_API_ENDPOINTS: "email-templates",
     });
