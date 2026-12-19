@@ -143,6 +143,8 @@ export const mark8lyNav: readonly NavEntry[] = [
   // After Email templates because it is the same family — what mark8ly sends
   // and whether it arrived — and before the pending entry, which stays last.
   { name: "Delivery", route: "mark8ly.delivery", icon: "activity" },
+  // Merchants asking the team to set their store up; sits with the other operator queues.
+  { name: "Onboarding assistance", route: "mark8ly.onboardingAssistance", icon: "inbox" },
   // Last. It was first when it was the only entry; it moves to the end
   // because it is the one entry still `pending`, and a rail whose first row
   // is an unclickable SOON badge reads as a rail that does not work. No

@@ -386,6 +386,16 @@ export const ROUTES = {
     product: "mark8ly",
   },
 
+  // Assisted onboarding: stores that asked the Mark8ly team to set them up. Staff open each
+  // request, download the merchant's files while it is open, and mark it complete, which ends
+  // their access. `/mark8ly/onboarding-assistance/<id>` is claimed by prefix. Console-only.
+  // `support`, like the ticket queue; downloads and status changes need `respond`.
+  "mark8ly.onboardingAssistance": {
+    console: "/mark8ly/onboarding-assistance",
+    capability: "support",
+    product: "mark8ly",
+  },
+
   // Platform rail. The console owns their identity so the rail can be built
   // from one source; none of the surfaces is built here yet.
   // Served at the console root: the estate map already lives there, and it is the only way back to the
