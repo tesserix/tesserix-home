@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  formatWhen,
   nextStatuses,
   parseDownloadLink,
   parseRequestDetail,
@@ -64,5 +65,13 @@ describe("environment isolation", () => {
     expect(queuePath("development", undefined, "requested")).toBe("/mark8ly/onboarding-assistance?environment=development&status=requested");
     expect(queueApi("development")).toBe("/v1/development/onboarding-requests");
     expect(queueApi("production")).toBe("/v1/onboarding-requests");
+  });
+});
+
+describe("formatWhen", () => {
+  it("is locale and zone independent", () => {
+    expect(formatWhen("2026-12-19T12:26:03Z")).toBe("19 Dec 2026, 12:26 UTC");
+    expect(formatWhen(null)).toBe("—");
+    expect(formatWhen("nope")).toBe("—");
   });
 });
