@@ -69,6 +69,12 @@ export const MARK8LY_ADMIN = {
   url: "https://zpwmb7ozmanovvfaugdfo4xgfu0nlbnj.lambda-url.ap-south-1.on.aws",
 };
 
+/** Dedicated to the four development assistance routes. */
+export const DEVELOPMENT_ASSISTANCE = {
+  functionArn: "arn:aws:lambda:ap-south-1:737498657979:function:mark8ly-development-MarketplaceAdminFunction-erxrznhf",
+  url: "https://udfkpmdcgby3ja24z6lynarvyy0zfdhh.lambda-url.ap-south-1.on.aws",
+};
+
 /** platform-api's own role, pinned (transform.role in sst.config.ts) so mark8ly's account can grant it by ARN. */
 export const PLATFORM_API_ROLE_ARN = "arn:aws:iam::916521377677:role/tesserix-platform-api";
 

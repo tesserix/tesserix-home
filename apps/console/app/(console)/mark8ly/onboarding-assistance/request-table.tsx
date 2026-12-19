@@ -2,15 +2,15 @@
 
 import Link from "next/link";
 import { ConsoleDataTable, type Column } from "@/components/kit/console-data-table";
-import { statusLabel, type RequestRow } from "@/lib/onboarding-requests";
+import { queuePath, statusLabel, type QueueEnvironment, type RequestRow } from "@/lib/onboarding-requests";
 
-const columns: Column<RequestRow>[] = [
+const columns = (environment: QueueEnvironment): Column<RequestRow>[] => [
   {
     key: "store",
     header: "Store",
     cell: (r) => (
       <>
-        <Link href={`/mark8ly/onboarding-assistance/${r.id}`} className="font-medium underline">{r.storeName}</Link>
+        <Link href={queuePath(environment, r.id)} className="font-medium underline">{r.storeName}</Link>
         <span className="ml-2 text-muted-foreground">{r.storeSlug} · {r.countryCode}</span>
       </>
     ),
@@ -22,11 +22,11 @@ const columns: Column<RequestRow>[] = [
   { key: "slack", header: "Slack alert", cell: (r) => (r.slackNotified ? "Sent" : "Not sent") },
 ];
 
-export function RequestTable({ rows, total, emptyMessage }: { rows: readonly RequestRow[]; total: number; emptyMessage: string }) {
+export function RequestTable({ environment, rows, total, emptyMessage }: { environment: QueueEnvironment; rows: readonly RequestRow[]; total: number; emptyMessage: string }) {
   return (
     <ConsoleDataTable
       label="Onboarding requests"
-      columns={columns}
+      columns={columns(environment)}
       rows={[...rows]}
       rowKey={(r) => r.id}
       total={total}

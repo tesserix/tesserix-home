@@ -3,13 +3,13 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Callout, CalloutDescription, Textarea } from "@tesserix/web";
-import { nextStatuses, statusLabel, type RequestDetail } from "@/lib/onboarding-requests";
+import { nextStatuses, statusLabel, type QueueEnvironment, type RequestDetail } from "@/lib/onboarding-requests";
 import { changeRequestStatus, getDownloadLink } from "../actions";
 
 const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const when = (d: string | null) => (d ? new Date(d).toLocaleString() : "—");
 
-export function RequestPanel({ detail, canRespond }: { detail: RequestDetail; canRespond: boolean }) {
+export function RequestPanel({ environment, detail, canRespond }: { environment: QueueEnvironment; detail: RequestDetail; canRespond: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +20,7 @@ export function RequestPanel({ detail, canRespond }: { detail: RequestDetail; ca
   const download = (fileId: string) => {
     setError(null);
     start(async () => {
-      const r = await getDownloadLink(detail.id, fileId);
+      const r = await getDownloadLink(environment, detail.id, fileId);
       if (!r.ok) return setError(r.message);
       window.open(r.value.url, "_blank", "noopener,noreferrer");
     });
@@ -29,7 +29,7 @@ export function RequestPanel({ detail, canRespond }: { detail: RequestDetail; ca
   const move = (status: string) => {
     setError(null);
     start(async () => {
-      const r = await changeRequestStatus(detail.id, status, note, assignee);
+      const r = await changeRequestStatus(environment, detail.id, status, note, assignee);
       if (!r.ok) setError(r.message);
       router.refresh();
     });
@@ -42,6 +42,7 @@ export function RequestPanel({ detail, canRespond }: { detail: RequestDetail; ca
       <section className="rounded border p-4 text-sm">
         <h2 className="font-medium">Merchant</h2>
         <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1">
+          <dt className="text-muted-foreground">Request ID</dt><dd className="break-all font-mono text-xs">{detail.id}</dd>
           <dt className="text-muted-foreground">Tenant</dt><dd className="font-mono text-xs">{detail.tenantId}</dd>
           <dt className="text-muted-foreground">Requested</dt><dd>{when(detail.requestedAt)}</dd>
           <dt className="text-muted-foreground">Consent to access files</dt><dd>{detail.consentAt ? `Given ${when(detail.consentAt)}` : "Not recorded"}</dd>

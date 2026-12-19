@@ -43,10 +43,15 @@ var RouteTable = []Route{
 	{http.MethodPost, "/v1/onboarding-requests/{id}/status", auth.CapRespond, func(h *Handler) http.HandlerFunc { return h.status }},
 }
 
-func (h *Handler) Routes(mux *http.ServeMux, verifier *auth.Verifier) {
+func (h *Handler) Routes(mux *http.ServeMux, verifier *auth.Verifier, development bool) {
 	for _, r := range RouteTable {
-		mux.Handle(r.Method+" "+r.Pattern, auth.Authenticate(verifier, h.log,
-			auth.RequireCapability(r.Capability, h.log, r.handler(h))))
+		pattern := r.Pattern
+		next := auth.RequireCapability(r.Capability, h.log, r.handler(h))
+		if development {
+			pattern = "/v1/development" + strings.TrimPrefix(pattern, "/v1")
+			next = auth.RequireCapability(auth.CapPlatform, h.log, next)
+		}
+		mux.Handle(r.Method+" "+pattern, auth.Authenticate(verifier, h.log, next))
 	}
 }
 
@@ -75,6 +80,11 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := h.svc.List(r.Context(), op, strings.TrimSpace(q.Get("source")), q.Get("status"), q.Get("page"))
 	if err != nil {
+		// A collection has no request ID. A 404 here means the product lacks the route.
+		if status, ok := service.ProductStatus(err); ok && status == http.StatusNotFound {
+			httpx.WriteError(w, r, httpx.NotImplemented("the product has no onboarding queue endpoint"), h.log)
+			return
+		}
 		h.fail(w, r, err)
 		return
 	}

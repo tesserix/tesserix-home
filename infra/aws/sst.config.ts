@@ -258,7 +258,7 @@ export default $config({
       { dependsOn: [cimdPolicy] },
     );
     // ─── Platform: shared inputs ────────────────────────────────────────
-    const { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, MARK8LY_ADMIN, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } = await import("./iam");
+    const { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } = await import("./iam");
     // One switch for console → mark8ly federation: on once MARK8LY_ADMIN.url is filled in (iam.ts).
     const federation = MARK8LY_ADMIN.url !== "";
     type IamPrincipal = import("./iam").IamPrincipal;
@@ -702,6 +702,7 @@ export default $config({
         PLATFORM_API_AUTH_ENABLED: "true",
         ...dbEnv,
         ...(federation ? mark8lyFederationEnv(MARK8LY_ADMIN.url) : {}),
+        MARK8LY_DEVELOPMENT_ASSISTANCE_URL: `${DEVELOPMENT_ASSISTANCE.url}/api/v1/platform`,
         COGNITO_ISSUER: issuer,
         COGNITO_CONSOLE_CLIENT_ID: client.id,
         // mark8ly's subjects are its roles in IAM_PRINCIPALS, so it needs no _SUBJECTS list.
@@ -733,6 +734,10 @@ export default $config({
     new aws.iam.RolePolicy("PlatformApiInvokesMark8lyAdmin", {
       role: platformApi.nodes.role.name,
       policy: invokeUrlPolicy(MARK8LY_ADMIN.functionArn),
+    });
+    new aws.iam.RolePolicy("PlatformApiInvokesDevelopmentAssistance", {
+      role: platformApi.nodes.role.name,
+      policy: invokeUrlPolicy(DEVELOPMENT_ASSISTANCE.functionArn),
     });
     const roleKey = (arn: string) => arn.split("/").pop()!.replace(/(^|-)(\w)/g, (_, _d, c: string) => c.toUpperCase());
     for (const [arn] of mark8lyCallers) {

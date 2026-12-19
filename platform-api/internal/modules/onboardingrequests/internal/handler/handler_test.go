@@ -79,13 +79,17 @@ func serveWith(t *testing.T, upstream http.Handler, slugs []string, roles ...str
 	t.Cleanup(srv.Close)
 	fed := federation.NewClient(federation.NewRegistry([]federation.Product{
 		{Slug: slug, Services: []federation.Service{{Name: slug, BaseURL: srv.URL, Endpoints: []string{"onboarding-requests"}}}}}), srv.Client())
+	dev := httptest.NewServer(http.HandlerFunc(product))
+	t.Cleanup(dev.Close)
+	devFed := federation.NewClient(federation.NewRegistry([]federation.Product{
+		{Slug: slug, Services: []federation.Service{{Name: slug, BaseURL: dev.URL, Endpoints: []string{"onboarding-requests"}}}}}), dev.Client())
 	mux := http.NewServeMux()
 	verifier := auth.NewVerifier(stubParser{claims: &auth.Claims{
 		Subject: "operator-1", Audience: []string{projectID}, Issuer: "https://auth.tesserix.app",
 		ExpiresAt: time.Now().Add(time.Hour), Roles: roles,
 	}}, projectID)
 	httpx.RegisterModule(mux, verifier, "onboardingrequests", func(m *http.ServeMux) {
-		onboardingrequests.Register(m, onboardingrequests.Config{Fed: fed, Slugs: slugs, Verifier: verifier, Log: log})
+		onboardingrequests.Register(m, onboardingrequests.Config{Fed: fed, Development: devFed, Slugs: slugs, Verifier: verifier, Log: log})
 	})
 	return &api{handler: httpx.WithMiddleware(mux), t: t, calls: calls}
 }
@@ -250,5 +254,52 @@ func TestNoProductDeclaringTheEndpointIs501(t *testing.T) {
 	a := serveWith(t, http.HandlerFunc(product), nil, "support")
 	if got := a.get("/v1/onboarding-requests?source=mark8ly"); got.status != http.StatusNotImplemented {
 		t.Errorf("status = %d, want 501", got.status)
+	}
+}
+
+func TestDevelopmentRequiresPlatformAndNeverUsesProduction(t *testing.T) {
+	const path = "/v1/development/onboarding-requests?source=mark8ly"
+	for _, tc := range []struct {
+		roles []string
+		want  int
+	}{
+		{[]string{"support"}, 403}, {[]string{"platform"}, 403}, {[]string{"platform", "support"}, 200},
+	} {
+		a := serve(t, tc.roles...)
+		if got := a.get(path); got.status != tc.want {
+			t.Errorf("development %v got %d want %d", tc.roles, got.status, tc.want)
+		}
+		if len(a.calls) != 0 {
+			t.Fatal("development reached production")
+		}
+	}
+}
+
+func TestDevelopmentDetailDownloadAndStatusAreIsolated(t *testing.T) {
+	const base = "/v1/development/onboarding-requests/" + reqID
+	a := serve(t, "support", "platform", "respond")
+	for _, got := range []response{
+		a.get(base + "?source=mark8ly"),
+		a.get(base + "/files/" + fileID + "/download?source=mark8ly"),
+		a.post(base+"/status?source=mark8ly", `{"status":"in_progress"}`, "k1"),
+	} {
+		if got.status != 200 {
+			t.Errorf("development operation returned %d", got.status)
+		}
+	}
+	if a.called() {
+		t.Fatal("development operation reached production")
+	}
+	restricted := serve(t, "support", "platform")
+	if restricted.get(base+"/files/"+fileID+"/download?source=mark8ly").status != 403 ||
+		restricted.post(base+"/status?source=mark8ly", `{"status":"in_progress"}`, "k1").status != 403 {
+		t.Fatal("development writes and downloads must require respond")
+	}
+}
+
+func TestMissingProductListRouteIsUnavailable(t *testing.T) {
+	a := serveWith(t, refusing(http.StatusNotFound, "404 page not found"), []string{slug}, "support")
+	if got := a.get("/v1/onboarding-requests?source=mark8ly"); got.status != http.StatusNotImplemented {
+		t.Fatalf("missing queue route: got %d, want 501", got.status)
 	}
 }

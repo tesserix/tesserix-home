@@ -52,3 +52,17 @@ describe("nextStatuses", () => {
     expect(nextStatuses("requested")).toContain("completed");
   });
 });
+
+describe("environment isolation", () => {
+  it("keeps queue filters and request detail in the selected environment", async () => {
+    const { queuePath, queueEnvironment, queueApi } = await import("./onboarding-requests");
+    expect(queueEnvironment(undefined)).toBe("production");
+    expect(queueEnvironment("development")).toBe("development");
+    expect(() => queueEnvironment("dev")).toThrow();
+    expect(() => queueEnvironment(["development", "production"])).toThrow();
+    expect(queuePath("development", "r1")).toBe("/mark8ly/onboarding-assistance/r1?environment=development");
+    expect(queuePath("development", undefined, "requested")).toBe("/mark8ly/onboarding-assistance?environment=development&status=requested");
+    expect(queueApi("development")).toBe("/v1/development/onboarding-requests");
+    expect(queueApi("production")).toBe("/v1/onboarding-requests");
+  });
+});

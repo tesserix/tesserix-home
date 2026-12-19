@@ -1,8 +1,9 @@
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ConsolePageHeader } from "@/components/kit/page-header";
-import { fetchOnboardingRequests } from "@/lib/platform-api";
+import { fetchOnboardingRequests, PlatformApiError } from "@/lib/platform-api";
 import { RequestTable } from "./request-table";
-import { isRequestStatus, statusLabel, type RequestPage } from "@/lib/onboarding-requests";
+import { queueEnvironment, queuePath, isRequestStatus, statusLabel, type RequestPage } from "@/lib/onboarding-requests";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Onboarding assistance" };
@@ -13,15 +14,23 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /** `/mark8ly/onboarding-assistance` — stores that asked the team to set them up, newest first. */
 export default async function OnboardingAssistancePage({ searchParams }: { searchParams: SearchParams }) {
-  const raw = (await searchParams).status;
+  const { environment: selected, status: raw } = await searchParams;
+  if (selected !== undefined && selected !== "production" && selected !== "development") notFound();
+  const environment = queueEnvironment(selected);
   const status = typeof raw === "string" && isRequestStatus(raw) ? raw : undefined;
 
   let page: RequestPage | null = null;
-  let failed = false;
+  let failure = "";
   try {
-    page = await fetchOnboardingRequests(status);
-  } catch {
-    failed = true;
+    page = await fetchOnboardingRequests(environment, status);
+  } catch (error) {
+    const statusCode = error instanceof PlatformApiError ? error.status : 0;
+    if (statusCode === 403) failure = environment === "development"
+      ? "Development requests require both platform and support access."
+      : "Support access is required to read these requests.";
+    else if (statusCode === 401) failure = "Sign in again to read requests.";
+    else if (statusCode === 501 || statusCode === 404) failure = `The ${environment} queue is unavailable. Check that the Mark8ly admin API has the onboarding requests endpoint and that the console is connected to it.`;
+    else failure = `The onboarding requests could not be read${statusCode ? " (HTTP " + statusCode + ")" : ""}. This is not an empty list. Try again shortly.`;
   }
 
   return (
@@ -30,18 +39,29 @@ export default async function OnboardingAssistancePage({ searchParams }: { searc
         title="Onboarding assistance"
         description="Merchants who shared their catalogue and images for the team to set up. Files are available only while a request is open."
       />
+      <nav aria-label="Environment" className="flex gap-2">
+        {(["production", "development"] as const).map((stage) => (
+          <Link key={stage} href={queuePath(stage)} aria-current={stage === environment ? "page" : undefined}
+            className={stage === environment ? "rounded bg-foreground px-3 py-2 text-sm font-medium text-background" : "rounded border px-3 py-2 text-sm"}>
+            {stage === "development" ? "Development" : "Production"}
+          </Link>
+        ))}
+      </nav>
+      {environment === "development" && (
+        <p className="text-sm font-medium">Development queue · Actions here affect development stores only.</p>
+      )}
       <nav aria-label="Filter by status" className="flex gap-4 text-sm">
-        <Link href="/mark8ly/onboarding-assistance" className={status ? "underline" : "font-semibold"}>All</Link>
+        <Link href={queuePath(environment)} className={status ? "underline" : "font-semibold"}>All</Link>
         {(["requested", "in_progress", "completed"] as const).map((s) => (
-          <Link key={s} href={`/mark8ly/onboarding-assistance?status=${s}`} className={status === s ? "font-semibold" : "underline"}>
+          <Link key={s} href={queuePath(environment, undefined, s)} className={status === s ? "font-semibold" : "underline"}>
             {statusLabel(s)}
           </Link>
         ))}
       </nav>
-      {failed ? (
-        <p role="alert" className="text-sm text-red-700">The onboarding requests could not be read. This is not an empty list; try again shortly.</p>
+      {failure ? (
+        <p role="alert" className="text-sm text-red-700">{failure}</p>
       ) : (
-        <RequestTable rows={page?.rows ?? []} total={page?.total ?? 0} emptyMessage={EMPTY_MESSAGE} />
+        <RequestTable environment={environment} rows={page?.rows ?? []} total={page?.total ?? 0} emptyMessage={EMPTY_MESSAGE} />
       )}
     </div>
   );
