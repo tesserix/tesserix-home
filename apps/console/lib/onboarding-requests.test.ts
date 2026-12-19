@@ -37,6 +37,17 @@ describe("parseRequestDetail", () => {
   it("tolerates a purged request with no files", () => {
     expect(parseRequestDetail({ ...detail, files: undefined, files_deleted: true }).files).toEqual([]);
   });
+  it("carries the owner's review: change notes, rounds and the auto-approve date", () => {
+    const d = parseRequestDetail({
+      ...detail, status: "ready_for_review", review_requested_at: "2026-12-01T09:00:00Z", auto_approve_at: "2026-12-08T09:00:00Z",
+      change_requests: [{ note: "Fix the logo", at: "2026-11-30T09:00:00Z" }], change_rounds_used: 1, change_rounds_allowed: 2,
+    });
+    expect(d.status).toBe("ready_for_review");
+    expect(d.changeRequests).toEqual([{ note: "Fix the logo", at: "2026-11-30T09:00:00Z" }]);
+    expect(d).toMatchObject({ changeRoundsUsed: 1, changeRoundsAllowed: 2, reviewRequestedAt: "2026-12-01T09:00:00Z", autoApproveAt: "2026-12-08T09:00:00Z" });
+    expect(parseRequestDetail({ ...detail, status: "changes_requested" }).changeRequests).toEqual([]);
+    expect(() => parseRequestDetail({ ...detail, change_requests: [{ note: 5 }] })).toThrow();
+  });
 });
 
 describe("parseDownloadLink", () => {
@@ -50,7 +61,21 @@ describe("parseDownloadLink", () => {
 describe("nextStatuses", () => {
   it("never offers a way out of completed", () => {
     expect(nextStatuses("completed")).toEqual([]);
-    expect(nextStatuses("requested")).toContain("completed");
+  });
+  it("sends open requests for the owner's review instead of completing them", () => {
+    for (const s of ["requested", "in_progress", "changes_requested"] as const) {
+      expect(nextStatuses(s)).toContain("ready_for_review");
+      expect(nextStatuses(s)).not.toContain("completed");
+    }
+    expect(nextStatuses("ready_for_review")).toEqual([]);
+  });
+});
+
+describe("statusLabel", () => {
+  it("names the review states", async () => {
+    const { statusLabel } = await import("./onboarding-requests");
+    expect(statusLabel("ready_for_review")).toBe("Ready for review");
+    expect(statusLabel("changes_requested")).toBe("Changes requested");
   });
 });
 

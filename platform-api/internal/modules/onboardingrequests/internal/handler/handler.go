@@ -18,7 +18,12 @@ import (
 
 var idPattern = regexp.MustCompile(`^[0-9a-fA-F-]{36}$`)
 
-var statuses = map[string]bool{"requested": true, "in_progress": true, "completed": true}
+// statuses filter the queue; staffStatuses are the moves staff may make. Only the store owner
+// (or the product's 7-day auto-approve) completes a request or asks for changes.
+var (
+	statuses      = map[string]bool{"requested": true, "in_progress": true, "ready_for_review": true, "changes_requested": true, "completed": true}
+	staffStatuses = map[string]bool{"requested": true, "in_progress": true, "ready_for_review": true}
+)
 
 type Handler struct {
 	svc *service.Service
@@ -75,7 +80,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if st := q.Get("status"); st != "" && !statuses[st] {
-		httpx.WriteError(w, r, httpx.BadRequest("status must be requested, in_progress or completed"), h.log)
+		httpx.WriteError(w, r, httpx.BadRequest("status must be requested, in_progress, ready_for_review, changes_requested or completed"), h.log)
 		return
 	}
 	out, err := h.svc.List(r.Context(), op, strings.TrimSpace(q.Get("source")), q.Get("status"), q.Get("page"))
@@ -166,8 +171,8 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 16<<10))
 	var b statusBody
-	if err != nil || json.Unmarshal(raw, &b) != nil || !statuses[b.Status] {
-		httpx.WriteError(w, r, httpx.BadRequest("body must carry status requested, in_progress or completed"), h.log)
+	if err != nil || json.Unmarshal(raw, &b) != nil || !staffStatuses[b.Status] {
+		httpx.WriteError(w, r, httpx.BadRequest("body must carry status requested, in_progress or ready_for_review"), h.log)
 		return
 	}
 	body, _ := json.Marshal(b)

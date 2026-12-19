@@ -34,7 +34,7 @@ export function RequestPanel({ environment, detail, canRespond }: { environment:
         setError(r.message);
         return router.refresh();
       }
-      if (status === "completed") return router.push(queuePath(environment));
+      if (status === "ready_for_review") return router.push(queuePath(environment));
       router.refresh();
     });
   };
@@ -78,7 +78,25 @@ export function RequestPanel({ environment, detail, canRespond }: { environment:
         )}
       </section>
 
-      {detail.status !== "completed" && (
+      {(detail.changeRequests.length > 0 || detail.status === "ready_for_review") && (
+        <section className="rounded border p-4 text-sm">
+          <h2 className="font-medium">Owner review</h2>
+          {detail.status === "ready_for_review" && (
+            <p className="mt-2">Waiting for the owner to approve or ask for changes. Sent {when(detail.reviewRequestedAt)}; approves automatically on {when(detail.autoApproveAt)}.</p>
+          )}
+          <p className="mt-2 text-muted-foreground">{detail.changeRoundsUsed} of {detail.changeRoundsAllowed} change requests used</p>
+          <ol className="mt-2 space-y-2">
+            {detail.changeRequests.map((c, i) => (
+              <li key={i}>
+                <span className="text-xs text-muted-foreground">Round {i + 1} · {when(c.at)}</span>
+                <p className="whitespace-pre-wrap">{c.note}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {nextStatuses(detail.status).length > 0 && (
         <section className="space-y-3 rounded border p-4 text-sm">
           <h2 className="font-medium">Workflow</h2>
           <label className="block">
@@ -91,12 +109,12 @@ export function RequestPanel({ environment, detail, canRespond }: { environment:
           </label>
           <div className="flex gap-2">
             {nextStatuses(detail.status).map((s) => (
-              <Button key={s} disabled={!canRespond || pending} variant={s === "completed" ? "default" : "outline"} onClick={() => move(s)}>
-                {s === "completed" ? "Mark complete and end file access" : s === "in_progress" && detail.status === "requested" ? "Accept request" : `Move to ${statusLabel(s).toLowerCase()}`}
+              <Button key={s} disabled={!canRespond || pending} variant={s === "ready_for_review" ? "default" : "outline"} onClick={() => move(s)}>
+                {s === "ready_for_review" ? "Send for review" : s === "in_progress" && detail.status === "requested" ? "Accept request" : `Move to ${statusLabel(s).toLowerCase()}`}
               </Button>
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">Completing a request cannot be undone: staff access to the files ends immediately.</p>
+          <p className="text-xs text-muted-foreground">The owner is emailed to approve or request changes. File access ends when they approve, or automatically 7 days after you send it.</p>
         </section>
       )}
     </div>
