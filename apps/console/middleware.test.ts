@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tesserix/platform-auth", async (importOriginal) => ({
@@ -19,7 +20,7 @@ vi.mock("./lib/auth/operator", async (importOriginal) => ({
 
 import { CapabilityError, verifySession } from "@tesserix/platform-auth";
 import { SessionEndedError } from "./lib/auth/operator";
-import { middleware } from "./middleware";
+import { config, middleware } from "./middleware";
 import { CONSOLE_PATHNAME_HEADER } from "./lib/auth/console-pathname";
 
 /**
@@ -375,5 +376,21 @@ describe("the OAuth discovery documents", () => {
     const res = await middleware(req(`${BASE}${pathname}`));
     expect(verifySession).not.toHaveBeenCalled();
     expect(res.status).toBe(200);
+  });
+});
+
+describe("the matcher lets the brand icons load without a session", () => {
+  const matches = (path: string) =>
+    unstable_doesMiddlewareMatch({ config, url: `${BASE}${path}` });
+
+  it("skips the favicon and the app-dir icons, so the login tab shows them", () => {
+    for (const path of ["/favicon.ico", "/icon.svg", "/apple-icon.png"]) {
+      expect(matches(path), path).toBe(false);
+    }
+  });
+
+  it("still guards pages whose names merely start like an icon", () => {
+    expect(matches("/icons")).toBe(true);
+    expect(matches("/platform/costs")).toBe(true);
   });
 });

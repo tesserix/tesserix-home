@@ -36,7 +36,12 @@
     },
     "android": {
       "package": "app.tesserix.admin",
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon-monochrome.png",
+        "backgroundColor": "#0B0E14"
+      }
     },
     "plugins": [
       "expo-router",
@@ -44,7 +49,8 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0F172A",
+          "image": "./assets/splash-icon.png",
+          "backgroundColor": "#0B0E14",
           "resizeMode": "contain",
           "imageWidth": 160
         }
