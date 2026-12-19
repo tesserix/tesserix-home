@@ -48,7 +48,8 @@ vi.mock("./tesserix", async (importOriginal) => {
   };
 });
 
-const { createDraftFrom, discardDraft, currentDraft, promotePublication, setDraftAmount } = await import("./publish-repo");
+const { createDraftFrom, discardDraft, currentDraft, promotePublication, retireDraftCurrency, setDraftAmount } =
+  await import("./publish-repo");
 // `readLivePublication` lives in `plan-catalog-repo.ts`, not this module —
 // but it imports the SAME "./tesserix", which this file's `vi.mock` above
 // intercepts by resolved path, not by importer. Importing it here proves
@@ -327,6 +328,61 @@ describe("discardDraft", () => {
 
     // Refused, not partially applied — the revision and its rows survive.
     expect(await countPricesFor(published.revisionId)).toBe(42);
+  });
+});
+
+describe("retireDraftCurrency", () => {
+  it("removes a single-currency (ppp) currency's prices along with its amounts", async () => {
+    const draft = await createDraftFrom("test", "operator@tesserix");
+
+    await expect(retireDraftCurrency({ revisionId: draft, source: SINGLE_SOURCE, currency: "idr" })).resolves.toEqual({
+      amounts: 6,
+      prices: 6,
+    });
+
+    expect(await countPricesFor(draft)).toBe(36);
+    expect(await countAmountsFor(draft)).toBe(72);
+    expect(await countOrphanAmounts()).toBe(0);
+  });
+
+  it("removes a currency from multi-currency (developed) prices but keeps the prices", async () => {
+    const draft = await createDraftFrom("test", "operator@tesserix");
+
+    await expect(retireDraftCurrency({ revisionId: draft, source: SINGLE_SOURCE, currency: "sgd" })).resolves.toEqual({
+      amounts: 6,
+      prices: 0,
+    });
+
+    expect(await countPricesFor(draft)).toBe(42);
+    expect(await countAmountsFor(draft)).toBe(72);
+  });
+
+  it("leaves the published revision it was copied from untouched", async () => {
+    const published = await publicationFor("test");
+    const draft = await createDraftFrom("test", "operator@tesserix");
+
+    await retireDraftCurrency({ revisionId: draft, source: SINGLE_SOURCE, currency: "idr" });
+
+    expect(await countPricesFor(published.revisionId)).toBe(42);
+    expect(await countAmountsFor(published.revisionId)).toBe(78);
+  });
+
+  it("refuses a published revision", async () => {
+    const published = await publicationFor("test");
+
+    await expect(
+      retireDraftCurrency({ revisionId: published.revisionId, source: SINGLE_SOURCE, currency: "idr" }),
+    ).rejects.toThrow(/is published to (test|live) and cannot be edited/);
+    expect(await countAmountsFor(published.revisionId)).toBe(78);
+  });
+
+  it("refuses a currency the draft does not carry", async () => {
+    const draft = await createDraftFrom("test", "operator@tesserix");
+
+    await expect(retireDraftCurrency({ revisionId: draft, source: SINGLE_SOURCE, currency: "chf" })).rejects.toThrow(
+      /not a currency in revision/,
+    );
+    expect(await countAmountsFor(draft)).toBe(78);
   });
 });
 

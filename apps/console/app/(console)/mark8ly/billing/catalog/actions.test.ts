@@ -9,6 +9,7 @@ vi.mock("@/lib/db/publish-repo", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/db/publish-repo")>()),
   createDraftFrom: vi.fn(),
   discardDraft: vi.fn(),
+  retireDraftCurrency: vi.fn(),
   setDraftAmount: vi.fn(),
   startPublishAttempt: vi.fn(),
   promotePublication: vi.fn(),
@@ -63,6 +64,7 @@ import {
   createDraftFrom,
   discardDraft,
   promotePublication,
+  retireDraftCurrency,
   setDraftAmount,
   startPublishAttempt,
 } from "@/lib/db/publish-repo";
@@ -79,6 +81,7 @@ import {
   planPublishAction,
   publishAction,
   rerunParityCheckAction,
+  retireCurrencyAction,
   setAmountAction,
   startDraftAction,
 } from "./actions";
@@ -208,6 +211,55 @@ describe("startDraftAction", () => {
 
     expect(createDraftFrom).not.toHaveBeenCalled();
     expect(result).toEqual({ ok: false, message: "That change was not saved." });
+  });
+});
+
+describe("retireCurrencyAction", () => {
+  it("rejects anything but a lowercase three-letter code before any session or database work", async () => {
+    const result = await retireCurrencyAction("draft-1", "SGD'");
+
+    expect(result).toEqual({ ok: false, message: "Enter a three-letter currency code." });
+    expect(getCurrentSession).not.toHaveBeenCalled();
+    expect(retireDraftCurrency).not.toHaveBeenCalled();
+  });
+
+  it("retires the currency, audits what was removed, and revalidates", async () => {
+    signIn(["billing"]);
+    vi.mocked(retireDraftCurrency).mockResolvedValue({ amounts: 18, prices: 6 });
+
+    const result = await retireCurrencyAction("draft-1", "sgd");
+
+    expect(result).toEqual({ ok: true });
+    expect(retireDraftCurrency).toHaveBeenCalledWith({ revisionId: "draft-1", source: "mark8ly", currency: "sgd" });
+    expect(lastAuditInsert()).toEqual({
+      action: "billing.catalog.draft.currency.retire",
+      target: "sgd",
+      summary: { amounts_removed: 18, prices_removed: 6 },
+    });
+    expect(revalidatePath).toHaveBeenCalledWith("/mark8ly/billing/catalog");
+  });
+
+  it("refuses without billing, before the repo is touched", async () => {
+    signIn(undefined);
+
+    const result = await retireCurrencyAction("draft-1", "sgd");
+
+    expect(result).toEqual({ ok: false, message: NO_PERMISSION });
+    expect(retireDraftCurrency).not.toHaveBeenCalled();
+  });
+
+  it("answers a published revision with the operator sentence, not the repo's wording", async () => {
+    signIn(["billing"]);
+    vi.mocked(retireDraftCurrency).mockRejectedValue(
+      new Error("retireDraftCurrency: revision rev-9 is published to live and cannot be edited"),
+    );
+
+    const result = await retireCurrencyAction("rev-9", "sgd");
+
+    expect(result).toEqual({
+      ok: false,
+      message: "That revision is published. A published revision cannot be edited or discarded.",
+    });
   });
 });
 

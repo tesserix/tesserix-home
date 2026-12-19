@@ -521,6 +521,9 @@ export function buildPublishPlan(input: PublishPlanInput): PublishPlan {
 
   const productOperations: CreateProductOperation[] = [];
   const productPlansSeen = new Set<string>();
+  // `lookupKey currency` pairs a replace below takes out of Stripe, so they
+  // are not also reported as unactionable.
+  const retiredHandled = new Set<string>();
   const restOperations: PublishOperation[] = [];
 
   // `byLookupKey` iterates in insertion order, which followed `diffs`, which
@@ -589,6 +592,20 @@ export function buildPublishPlan(input: PublishPlanInput): PublishPlan {
     const amountDiffs = keyDiffs.filter((d) => d.kind === "amount_mismatch");
     const taxDiffs = keyDiffs.filter((d) => d.kind === "tax_behavior_mismatch");
     const newCurrencyDiffs = keyDiffs.filter((d) => d.kind === "currency_missing_in_stripe");
+    // A currency the ancestor published and the draft dropped was retired on
+    // purpose (`retireDraftCurrency` is the only way a draft loses a cell), so
+    // a replace without it is the operator's intent. A currency the ancestor
+    // never had is Dashboard drift and stays unactionable, so the
+    // currency-coverage guard still refuses it. The baseline currency cannot
+    // be dropped this way: the replacement keeps the old Price's baseline.
+    const retiredDiffs = existing
+      ? keyDiffs.filter(
+          (d) =>
+            d.kind === "currency_missing_in_catalog" &&
+            d.currency !== existing.currency &&
+            ancestorMap.get(lookupKey)?.has(d.currency) === true,
+        )
+      : [];
 
     const taxDiffsRequiringReplace = existing
       ? taxDiffs.filter((d) => "currency" in d && taxBehaviorRequiresReplace(d.currency, existing))
@@ -611,7 +628,10 @@ export function buildPublishPlan(input: PublishPlanInput): PublishPlan {
     );
 
     const needsReplace =
-      amountDiffs.length > 0 || taxDiffsRequiringReplace.length > 0 || newCurrenciesNeedingTaxBehavior;
+      amountDiffs.length > 0 ||
+      taxDiffsRequiringReplace.length > 0 ||
+      newCurrenciesNeedingTaxBehavior ||
+      retiredDiffs.length > 0;
 
     if (needsReplace && existing) {
       // ONE new Price replaces the old one entirely (create + archive), so
@@ -638,7 +658,11 @@ export function buildPublishPlan(input: PublishPlanInput): PublishPlan {
         ...newCurrencyDiffs.map((d) =>
           cellOrigin(ancestorMap, draftMap, lookupKey, (d as { currency: string }).currency),
         ),
+        ...retiredDiffs.map((d) =>
+          cellOrigin(ancestorMap, draftMap, lookupKey, (d as { currency: string }).currency),
+        ),
       ]);
+      for (const d of retiredDiffs) retiredHandled.add(`${lookupKey} ${(d as { currency: string }).currency}`);
       restOperations.push({
         kind: "replace_price",
         origin,
@@ -690,7 +714,9 @@ export function buildPublishPlan(input: PublishPlanInput): PublishPlan {
   }
 
   const operations: PublishOperation[] = [...productOperations, ...restOperations];
-  const unactionable = collectUnactionable(diffs);
+  const unactionable = collectUnactionable(diffs).filter(
+    (d) => !(d.kind === "currency_missing_in_catalog" && retiredHandled.has(`${d.lookupKey} ${d.currency}`)),
+  );
 
   return {
     operations,

@@ -350,3 +350,67 @@ describe("buildPublishPlan", () => {
     );
   });
 });
+
+describe("buildPublishPlan — a currency retired from the draft", () => {
+  const key = `${MARK8LY_LOOKUP_KEY_PREFIX}pro_annual_developed_v1`;
+  const observed = [
+    price({
+      lookup_key: key,
+      currency: "usd",
+      unit_amount: 118800,
+      currency_options: {
+        aud: { unit_amount: 178800, tax_behavior: "exclusive" },
+        sgd: { unit_amount: 154800, tax_behavior: "unspecified" },
+      },
+    }),
+  ];
+  const ancestor = [
+    amount(key, "usd", 118800),
+    amount(key, "aud", 178800, "exclusive"),
+    amount(key, "sgd", 154800),
+  ];
+
+  it("replaces the Price without that currency when the ancestor published it", () => {
+    const plan = buildPublishPlan({
+      ancestor,
+      draft: [amount(key, "usd", 118800), amount(key, "aud", 178800, "exclusive")],
+      observed,
+    });
+
+    expect(plan.unactionable).toEqual([]);
+    expect(plan.operations).toEqual([
+      {
+        kind: "replace_price",
+        origin: "intended",
+        lookupKey: key,
+        oldPriceId: `price_${key}`,
+        currency: "usd",
+        unitAmount: 118800,
+        taxBehavior: "unspecified",
+        currencyOptions: { aud: { unitAmount: 178800, taxBehavior: "exclusive" } },
+      },
+    ]);
+  });
+
+  it("leaves a currency only Stripe has unactionable, so the coverage guard still refuses it", () => {
+    const plan = buildPublishPlan({
+      ancestor: [amount(key, "usd", 118800), amount(key, "aud", 178800, "exclusive")],
+      draft: [amount(key, "usd", 118800), amount(key, "aud", 178800, "exclusive")],
+      observed,
+    });
+
+    expect(plan.operations).toEqual([]);
+    expect(plan.unactionable).toEqual([{ kind: "currency_missing_in_catalog", lookupKey: key, currency: "sgd" }]);
+  });
+
+  it("never drops the Price's own baseline currency", () => {
+    const plan = buildPublishPlan({
+      ancestor,
+      draft: [amount(key, "aud", 178800, "exclusive"), amount(key, "sgd", 154800)],
+      observed,
+    });
+
+    expect(plan.operations).toEqual([]);
+    expect(plan.unactionable).toEqual([{ kind: "currency_missing_in_catalog", lookupKey: key, currency: "usd" }]);
+  });
+});
