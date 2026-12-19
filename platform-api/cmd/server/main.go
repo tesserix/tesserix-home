@@ -33,6 +33,7 @@ import (
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/entities"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/kpis"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/onboardingfunnel"
+	"github.com/tesserix/tesserix-home/platform-api/internal/modules/onboardingrequests"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/site"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/sources"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/tenants"
@@ -287,6 +288,16 @@ func run(log *slog.Logger) error {
 			EmailSendsSlugs: cfg.Federation.SlugsImplementing("email-sends"),
 			Verifier:        verifier,
 			Log:             log,
+		})
+	})
+
+	httpx.RegisterModule(mux, verifier, "onboardingrequests", func(m *http.ServeMux) {
+		onboardingrequests.Register(m, onboardingrequests.Config{
+			Fed: fed,
+			// SlugsImplementing: only a product declaring `onboarding-requests` is asked; none answers 501.
+			Slugs:    cfg.Federation.SlugsImplementing("onboarding-requests"),
+			Verifier: verifier,
+			Log:      log,
 		})
 	})
 
