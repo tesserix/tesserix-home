@@ -31,6 +31,14 @@ export interface Chat {
   created_at: string;
 }
 
+export interface Attachment {
+  id: string;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+  status: "pending" | "scanning" | "clean" | "blocked" | "rejected";
+}
+
 export interface Message {
   id: number;
   chat_id: string;
@@ -39,6 +47,7 @@ export interface Message {
   body: string;
   client_id?: string;
   created_at: string;
+  attachments?: Attachment[];
 }
 
 export interface Batch {
@@ -75,8 +84,19 @@ export const acceptNext = (environment: ChatEnvironment, agentName: string) =>
   platformRequest("accept next chat", "/v1/chats/accept-next", post("", { environment, agent_name: agentName })) as Promise<{ chat: Chat }>;
 export const releaseChat = (id: string, agentName: string) => platformRequest("release chat", `/v1/chats/${id}/release`, post("", { agent_name: agentName }));
 export const closeChat = (id: string, agentName: string) => platformRequest("close chat", `/v1/chats/${id}/close`, post("", { agent_name: agentName }));
-export const sendReply = (id: string, agentName: string, body: string, clientId: string) =>
-  platformRequest("send reply", `/v1/chats/${id}/messages`, post("", { agent_name: agentName, body, client_id: clientId })) as Promise<{ message: Message }>;
+export const sendReply = (id: string, agentName: string, body: string, clientId: string, attachmentIds: string[] = []) =>
+  platformRequest("send reply", `/v1/chats/${id}/messages`, post("", { agent_name: agentName, body, client_id: clientId, attachment_ids: attachmentIds })) as Promise<{ message: Message }>;
+
+export const requestUpload = (id: string, agentName: string, filename: string, contentType: string, sizeBytes: number) =>
+  platformRequest("request upload", `/v1/chats/${id}/attachments`, post("", { agent_name: agentName, filename, content_type: contentType, size_bytes: sizeBytes })) as Promise<{
+    attachment: Attachment; upload_url: string; upload_headers: Record<string, string>;
+  }>;
+export const completeUpload = (id: string, agentName: string, attachmentId: string) =>
+  platformRequest("complete upload", `/v1/chats/${id}/attachments/${attachmentId}/complete`, post("", { agent_name: agentName })) as Promise<{ attachment: Attachment }>;
+export const attachmentStatus = (id: string, attachmentId: string) =>
+  platformRequest("attachment status", `/v1/chats/${id}/attachments/${attachmentId}`) as Promise<{ attachment: Attachment }>;
+export const attachmentUrl = (id: string, attachmentId: string) =>
+  platformRequest("attachment download", `/v1/chats/${id}/attachments/${attachmentId}/download`) as Promise<{ url: string }>;
 export const sendTyping = (id: string, agentName: string, typing: boolean) =>
   platformRequest("typing", `/v1/chats/${id}/typing`, post("", { agent_name: agentName, typing }));
 

@@ -4,7 +4,7 @@ import { CapabilityError, getCurrentSession } from "@tesserix/platform-auth";
 
 import { checkOperatorCapabilityLive } from "@/lib/auth/operator";
 import {
-  acceptChat, acceptNext, chatErrorMessage, closeChat, fetchThread, isChatId, isEnvironment, releaseChat, sendReply, sendTyping,
+  acceptChat, acceptNext, attachmentStatus, attachmentUrl, chatErrorMessage, closeChat, completeUpload, requestUpload, fetchThread, isChatId, isEnvironment, releaseChat, sendReply, sendTyping,
   type Chat, type ChatEnvironment, type Message,
 } from "@/lib/support-chat";
 
@@ -54,11 +54,31 @@ export const release = (environment: ChatEnvironment, id: string): Promise<ChatA
 export const endChat = (environment: ChatEnvironment, id: string): Promise<ChatActionResult<void>> =>
   isChatId(id) ? guarded(environment, true, async (n) => void (await closeChat(id, n)), "The chat could not be closed.") : Promise.resolve(bad("That chat could not be found."));
 
-export async function reply(environment: ChatEnvironment, id: string, body: string, clientId: string): Promise<ChatActionResult<Message>> {
+export async function reply(environment: ChatEnvironment, id: string, body: string, clientId: string, attachmentIds: string[] = []): Promise<ChatActionResult<Message>> {
   const text = typeof body === "string" ? body.trim() : "";
-  if (!isChatId(id) || !text || text.length > MAX_BODY) return bad(`Write a message of up to ${MAX_BODY} characters.`);
-  return guarded(environment, true, async (n) => (await sendReply(id, n, text, String(clientId).slice(0, 100))).message, "The reply was not sent.");
+  const ids = Array.isArray(attachmentIds) ? attachmentIds.filter((x): x is string => typeof x === "string").slice(0, 5) : [];
+  if (!isChatId(id) || (!text && ids.length === 0) || text.length > MAX_BODY) return bad(`Write a message of up to ${MAX_BODY} characters.`);
+  return guarded(environment, true, async (n) => (await sendReply(id, n, text, String(clientId).slice(0, 100), ids)).message, "The reply was not sent.");
 }
+
+const missing = <T>() => Promise.resolve(bad<T>("That chat could not be found."));
+
+export const prepareUpload = (environment: ChatEnvironment, id: string, filename: string, contentType: string, size: number): Promise<ChatActionResult<{ id: string; url: string; headers: Record<string, string> }>> =>
+  isChatId(id)
+    ? guarded(environment, true, async (n) => {
+        const r = await requestUpload(id, n, String(filename), String(contentType), Number(size));
+        return { id: r.attachment.id, url: r.upload_url, headers: r.upload_headers };
+      }, "The file could not be uploaded.")
+    : missing();
+
+export const finishUpload = (environment: ChatEnvironment, id: string, attachmentId: string): Promise<ChatActionResult<void>> =>
+  isChatId(id) ? guarded(environment, true, async (n) => void (await completeUpload(id, n, String(attachmentId))), "The file could not be checked.") : missing();
+
+export const fileStatus = (environment: ChatEnvironment, id: string, attachmentId: string): Promise<ChatActionResult<string>> =>
+  isChatId(id) ? guarded(environment, false, async () => (await attachmentStatus(id, String(attachmentId))).attachment.status, "The file could not be checked.") : missing();
+
+export const fileLink = (environment: ChatEnvironment, id: string, attachmentId: string): Promise<ChatActionResult<string>> =>
+  isChatId(id) ? guarded(environment, false, async () => (await attachmentUrl(id, String(attachmentId))).url, "The file could not be opened.") : missing();
 
 export async function typing(environment: ChatEnvironment, id: string): Promise<void> {
   if (isChatId(id)) await guarded(environment, true, (n) => sendTyping(id, n, true), "").catch(() => undefined);
