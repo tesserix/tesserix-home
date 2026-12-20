@@ -708,6 +708,10 @@ export default $config({
     new aws.s3.BucketPublicAccessBlock("ChatFilesPublicBlock", {
       bucket: chatFiles.id, blockPublicAcls: true, blockPublicPolicy: true, ignorePublicAcls: true, restrictPublicBuckets: true,
     });
+    // Versioned so a verdict is tied to the exact bytes scanned: an overwrite through a live presigned PUT is a new, unserved version.
+    const chatFilesVersioning = new aws.s3.BucketVersioningV2("ChatFilesVersioning", {
+      bucket: chatFiles.id, versioningConfiguration: { status: "Enabled" },
+    });
     new aws.s3.BucketServerSideEncryptionConfigurationV2("ChatFilesEncryption", {
       bucket: chatFiles.id, rules: [{ applyServerSideEncryptionByDefault: { sseAlgorithm: "AES256" } }],
     });
@@ -715,9 +719,10 @@ export default $config({
       bucket: chatFiles.id,
       rules: [{
         id: "expire-chat-files", status: "Enabled", filter: { prefix: "chat/" }, expiration: { days: 31 },
+        noncurrentVersionExpiration: { noncurrentDays: 1 },
         abortIncompleteMultipartUpload: { daysAfterInitiation: 1 },
       }],
-    });
+    }, { dependsOn: [chatFilesVersioning] });
     new aws.s3.BucketCorsConfigurationV2("ChatFilesCors", {
       bucket: chatFiles.id,
       corsRules: [{
@@ -801,7 +806,7 @@ export default $config({
       },
       permissions: [
         ...ssmRead(apiSecrets),
-        { actions: ["s3:PutObject", "s3:GetObject", "s3:GetObjectTagging", "s3:DeleteObject"], resources: [$util.interpolate`${chatFiles.arn}/chat/*`] },
+        { actions: ["s3:PutObject", "s3:GetObject", "s3:GetObjectVersion", "s3:GetObjectTagging", "s3:GetObjectVersionTagging", "s3:DeleteObject"], resources: [$util.interpolate`${chatFiles.arn}/chat/*`] },
         { actions: ["s3:ListBucket"], resources: [chatFiles.arn] },
       ],
       // Role name pinned: mark8ly's account grants it by ARN. Changing it replaces the role.

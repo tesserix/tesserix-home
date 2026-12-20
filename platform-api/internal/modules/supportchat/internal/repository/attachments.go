@@ -16,13 +16,13 @@ var (
 )
 
 const attachmentColumns = `id::text, chat_id::text, message_id, filename, content_type, size_bytes, status, created_at,
-	product_id, environment, tenant_id, uploader_type, object_key`
+	product_id, environment, tenant_id, uploader_type, object_key, COALESCE(version_id, '')`
 
 func scanAttachment(row pgx.Row) (domain.Attachment, error) {
 	var a domain.Attachment
 	var status, env, up string
 	err := row.Scan(&a.ID, &a.ChatID, &a.MessageID, &a.Filename, &a.ContentType, &a.SizeBytes, &status, &a.CreatedAt,
-		&a.Product, &env, &a.TenantID, &up, &a.ObjectKey)
+		&a.Product, &env, &a.TenantID, &up, &a.ObjectKey, &a.VersionID)
 	a.Status, a.Environment, a.UploaderType = domain.AttachmentStatus(status), domain.Environment(env), domain.AuthorType(up)
 	return a, err
 }
@@ -70,9 +70,12 @@ func (r *Repository) Attachment(ctx context.Context, chatID, id string) (domain.
 }
 
 // MoveAttachment changes status only from the expected one, so two racing checks cannot both win.
-func (r *Repository) MoveAttachment(ctx context.Context, id string, from, to domain.AttachmentStatus, now time.Time) (bool, error) {
+// Moving to scanning pins the object version that was inspected; later overwrites are never served.
+func (r *Repository) MoveAttachment(ctx context.Context, id string, from, to domain.AttachmentStatus, version string, now time.Time) (bool, error) {
 	tag, err := r.pool.Exec(ctx, `UPDATE support_chat_attachments SET status = $3,
-		uploaded_at = CASE WHEN $3 = 'scanning' THEN $4 ELSE uploaded_at END WHERE id = $1::uuid AND status = $2`, id, string(from), string(to), now)
+		uploaded_at = CASE WHEN $3 = 'scanning' THEN $4 ELSE uploaded_at END,
+		version_id = CASE WHEN $3 = 'scanning' THEN $5 ELSE version_id END
+		WHERE id = $1::uuid AND status = $2`, id, string(from), string(to), now, version)
 	return err == nil && tag.RowsAffected() == 1, err
 }
 

@@ -198,3 +198,40 @@ func TestAttachmentsDisabledWithoutABucket(t *testing.T) {
 		t.Errorf("no bucket = %d %v", st, out)
 	}
 }
+
+func TestAnOverwrittenObjectIsNeverServedInPlaceOfTheScannedVersion(t *testing.T) {
+	e := newEnv(t)
+	id := startActive(t, e)
+	_, out := requestUpload(e, id, "a.png", "image/png", len(pngBytes))
+	aid, k := data(out)["attachment"].(map[string]any)["id"].(string), key(out, id)
+	v1 := e.files.Put(k, "image/png", pngBytes)
+	e.do("POST", "/v1/customer-chats/"+id+"/attachments/"+aid+"/complete"+q, nil)
+
+	// The presigned PUT is still live: the uploader swaps in a different object after verification.
+	v2 := e.files.Put(k, "image/png", append([]byte("MZ"), make([]byte, 80)...))
+	e.files.ScanVersion(k, v1, storage.ScanClean)
+	e.files.ScanVersion(k, v2, storage.ScanInfected)
+
+	st, out := e.do("GET", "/v1/customer-chats/"+id+"/attachments/"+aid+"/download"+q, nil)
+	if st != 200 {
+		t.Fatalf("download = %d %v", st, out)
+	}
+	if url := data(out)["url"].(string); !strings.HasSuffix(url, "versionId="+v1) {
+		t.Fatalf("download must be pinned to the scanned version %s, got %s", v1, url)
+	}
+}
+
+func TestAVerdictOnTheVerifiedVersionDecidesNotTheLatest(t *testing.T) {
+	e := newEnv(t)
+	id := startActive(t, e)
+	_, out := requestUpload(e, id, "a.png", "image/png", len(pngBytes))
+	aid, k := data(out)["attachment"].(map[string]any)["id"].(string), key(out, id)
+	v1 := e.files.Put(k, "image/png", pngBytes)
+	e.do("POST", "/v1/customer-chats/"+id+"/attachments/"+aid+"/complete"+q, nil)
+	v2 := e.files.Put(k, "image/png", pngBytes)
+	e.files.ScanVersion(k, v2, storage.ScanClean) // a clean overwrite must not launder the infected original
+	e.files.ScanVersion(k, v1, storage.ScanInfected)
+	if st, _ := e.do("GET", "/v1/customer-chats/"+id+"/attachments/"+aid+"/download"+q, nil); st == 200 {
+		t.Fatal("an infected verified version must never be served")
+	}
+}
