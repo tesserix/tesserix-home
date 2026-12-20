@@ -92,6 +92,30 @@ func (h *Handler) caller(r *http.Request) (service.Caller, error) {
 	}, nil
 }
 
+// allowEnv gates a development chat or queue behind the platform surface, on the resource and never on what the client claims.
+func (h *Handler) allowEnv(w http.ResponseWriter, r *http.Request, env domain.Environment) bool {
+	p, ok := auth.FromContext(r.Context())
+	if !ok {
+		h.fail(w, r, httpx.Unauthorized("authentication required"))
+		return false
+	}
+	if env == domain.EnvDevelopment && !p.Has(auth.CapPlatform) {
+		h.fail(w, r, httpx.Forbidden("development chats need platform access"))
+		return false
+	}
+	return true
+}
+
+// allowChat resolves the chat's real environment first. An unknown id answers 404 to everyone.
+func (h *Handler) allowChat(w http.ResponseWriter, r *http.Request) bool {
+	env, err := h.svc.EnvironmentOf(r.Context(), r.PathValue("id"))
+	if err != nil {
+		h.fail(w, r, err)
+		return false
+	}
+	return h.allowEnv(w, r, env)
+}
+
 // agentID is the operator's own subject, never a client-supplied value.
 func agentID(r *http.Request, name string) (repository.Agent, error) {
 	p, ok := auth.FromContext(r.Context())
@@ -352,6 +376,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			in.Statuses = append(in.Statuses, st)
 		}
 	}
+	if in.Environment.Valid() && !h.allowEnv(w, r, in.Environment) {
+		return
+	}
 	res, err := h.svc.List(r.Context(), in)
 	if err != nil {
 		h.fail(w, r, err)
@@ -361,6 +388,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) operatorThread(w http.ResponseWriter, r *http.Request) {
+	if !h.allowChat(w, r) {
+		return
+	}
 	t, err := h.svc.OperatorThread(r.Context(), r.PathValue("id"), 0)
 	if err != nil {
 		h.fail(w, r, err)
@@ -370,6 +400,9 @@ func (h *Handler) operatorThread(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) operatorEvents(w http.ResponseWriter, r *http.Request) {
+	if env := envParam(r); env.Valid() && !h.allowEnv(w, r, env) {
+		return
+	}
 	after, err := intParam(r, "after", -1)
 	if err != nil {
 		h.fail(w, r, err)
@@ -414,6 +447,9 @@ func (h *Handler) withAgent(w http.ResponseWriter, r *http.Request, into any, na
 }
 
 func (h *Handler) accept(w http.ResponseWriter, r *http.Request) {
+	if !h.allowChat(w, r) {
+		return
+	}
 	var req agentRequest
 	a, ok := h.withAgent(w, r, &req, func() string { return req.AgentName })
 	if !ok {
@@ -429,11 +465,17 @@ func (h *Handler) acceptNext(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if env := domain.Environment(req.Environment); env.Valid() && !h.allowEnv(w, r, env) {
+		return
+	}
 	chat, err := h.svc.AcceptNext(r.Context(), domain.Environment(req.Environment), req.Product, a)
 	h.respondChat(w, r, chat, err)
 }
 
 func (h *Handler) release(w http.ResponseWriter, r *http.Request) {
+	if !h.allowChat(w, r) {
+		return
+	}
 	var req agentRequest
 	a, ok := h.withAgent(w, r, &req, func() string { return req.AgentName })
 	if !ok {
@@ -444,6 +486,9 @@ func (h *Handler) release(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) agentClose(w http.ResponseWriter, r *http.Request) {
+	if !h.allowChat(w, r) {
+		return
+	}
 	var req agentRequest
 	a, ok := h.withAgent(w, r, &req, func() string { return req.AgentName })
 	if !ok {
@@ -462,6 +507,9 @@ func (h *Handler) respondChat(w http.ResponseWriter, r *http.Request, chat domai
 }
 
 func (h *Handler) agentSend(w http.ResponseWriter, r *http.Request) {
+	if !h.allowChat(w, r) {
+		return
+	}
 	var req sendRequest
 	a, ok := h.withAgent(w, r, &req, func() string { return req.AgentName })
 	if !ok {
@@ -476,6 +524,9 @@ func (h *Handler) agentSend(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) agentTyping(w http.ResponseWriter, r *http.Request) {
+	if !h.allowChat(w, r) {
+		return
+	}
 	var req typingRequest
 	a, ok := h.withAgent(w, r, &req, func() string { return req.AgentName })
 	if !ok {

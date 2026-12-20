@@ -95,7 +95,7 @@ func TestFullConversationThroughTheHTTPSurface(t *testing.T) {
 		t.Fatalf("chat = %v", chat)
 	}
 
-	e.as(agentA, "support", "respond")
+	e.as(agentA, "support", "respond", "platform")
 	st, out = e.do("GET", "/v1/chats?environment=development&status=queued", nil)
 	list := data(out)["chats"].([]any)
 	if st != 200 || len(list) != 1 || list[0].(map[string]any)["store_name"] != "Acme Online" {
@@ -115,12 +115,12 @@ func TestFullConversationThroughTheHTTPSurface(t *testing.T) {
 		t.Fatalf("assignee_id = %v, want the caller's own subject", got)
 	}
 
-	e.as(agentB, "support", "respond")
+	e.as(agentB, "support", "respond", "platform")
 	if st, out = e.do("POST", "/v1/chats/"+id+"/accept", map[string]any{"agent_name": "Bob"}); st != 409 || errCode(out) != "CHAT_NOT_QUEUED" {
 		t.Fatalf("second accept = %d %v", st, out)
 	}
 
-	e.as(agentA, "support", "respond")
+	e.as(agentA, "support", "respond", "platform")
 	if st, _ = e.do("POST", "/v1/chats/"+id+"/messages", map[string]any{"body": "Hi Pat, looking now", "agent_name": "Alice", "client_id": "a1"}); st != 201 {
 		t.Fatalf("agent send = %d", st)
 	}
@@ -144,7 +144,7 @@ func TestFullConversationThroughTheHTTPSurface(t *testing.T) {
 		t.Fatalf("customer send = %d", st)
 	}
 
-	e.as(agentA, "support", "respond")
+	e.as(agentA, "support", "respond", "platform")
 	if st, out = e.do("POST", "/v1/chats/"+id+"/close", map[string]any{"agent_name": "Alice"}); st != 200 || data(out)["chat"].(map[string]any)["close_reason"] != "resolved" {
 		t.Fatalf("close = %d %v", st, out)
 	}
@@ -166,7 +166,7 @@ func TestCapabilityGates(t *testing.T) {
 		t.Errorf("a product machine accepted a chat: %d", st)
 	}
 
-	e.as(agentA, "support")
+	e.as(agentA, "support", "platform")
 	if st, _ := e.do("GET", "/v1/chats?environment=development", nil); st != 200 {
 		t.Errorf("support cannot read the queue: %d", st)
 	}
@@ -201,7 +201,7 @@ func TestAcceptNextTakesTheOldestWaitingChat(t *testing.T) {
 	e.as(devBot, "product-chat")
 	e.do("POST", "/v1/customer-chats?tenant_id=t1&requester_id=u1", map[string]any{"tenant_name": "First", "requester_name": "P", "body": "1"})
 	e.do("POST", "/v1/customer-chats?tenant_id=t2&requester_id=u2", map[string]any{"tenant_name": "Second", "requester_name": "P", "body": "2"})
-	e.as(agentA, "support", "respond")
+	e.as(agentA, "support", "respond", "platform")
 	st, out := e.do("POST", "/v1/chats/accept-next", map[string]any{"environment": "development", "agent_name": "Alice"})
 	if st != 200 || data(out)["chat"].(map[string]any)["tenant_name"] != "First" {
 		t.Fatalf("accept-next = %d %v", st, out)
@@ -209,5 +209,47 @@ func TestAcceptNextTakesTheOldestWaitingChat(t *testing.T) {
 	e.do("POST", "/v1/chats/accept-next", map[string]any{"environment": "development", "agent_name": "Alice"})
 	if st, out = e.do("POST", "/v1/chats/accept-next", map[string]any{"environment": "development", "agent_name": "Alice"}); st != 409 || errCode(out) != "QUEUE_EMPTY" {
 		t.Fatalf("empty queue = %d %v", st, out)
+	}
+}
+
+func TestDevelopmentChatsNeedPlatformAccessOnEveryRoute(t *testing.T) {
+	e := newEnv(t)
+	e.as(devBot, "product-chat")
+	_, out := e.do("POST", "/v1/customer-chats"+q, map[string]any{"tenant_name": "Dev", "requester_name": "P", "body": "hi"})
+	id := data(out)["chat"].(map[string]any)["id"].(string)
+	e.as(prodBot, "product-chat")
+	_, out = e.do("POST", "/v1/customer-chats"+q, map[string]any{"tenant_name": "Live", "requester_name": "P", "body": "hi"})
+	liveID := data(out)["chat"].(map[string]any)["id"].(string)
+
+	e.as(agentA, "support", "respond") // no platform surface
+	for name, call := range map[string]func() int{
+		"list": func() int { st, _ := e.do("GET", "/v1/chats?environment=development", nil); return st },
+		"events": func() int {
+			st, _ := e.do("GET", "/v1/chats/events?environment=development&after=0&wait=0", nil)
+			return st
+		},
+		"thread": func() int { st, _ := e.do("GET", "/v1/chats/"+id, nil); return st },
+		"accept": func() int {
+			st, _ := e.do("POST", "/v1/chats/"+id+"/accept", map[string]any{"agent_name": "A"})
+			return st
+		},
+		"accept-next": func() int {
+			st, _ := e.do("POST", "/v1/chats/accept-next", map[string]any{"environment": "development", "agent_name": "A"})
+			return st
+		},
+		"message": func() int {
+			st, _ := e.do("POST", "/v1/chats/"+id+"/messages", map[string]any{"body": "x", "agent_name": "A"})
+			return st
+		},
+	} {
+		if st := call(); st != 403 {
+			t.Errorf("%s on a development chat without platform = %d, want 403", name, st)
+		}
+	}
+	if st, _ := e.do("GET", "/v1/chats/"+liveID, nil); st != 200 {
+		t.Errorf("a production chat must stay readable with support alone, got %d", st)
+	}
+	if st, _ := e.do("POST", "/v1/chats/"+liveID+"/accept", map[string]any{"agent_name": "A"}); st != 200 {
+		t.Errorf("a production chat must be acceptable with support+respond, got %d", st)
 	}
 }

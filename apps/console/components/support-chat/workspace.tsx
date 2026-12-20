@@ -8,7 +8,7 @@ import { accept, acceptNextInQueue, endChat, openThread, release, reply, typing 
 import { ChatFrame, Composer, MessageList, Notice, PresenceDot, StatusBadge, initials, type ChatBubble } from "@/components/chat/chat-kit";
 import type { Batch, Chat, ChatEnvironment, Message } from "@/lib/support-chat";
 import {
-  CLOSE_LABEL, STATUS_LABEL, applyBatch, bucketOf, customerOnline, inBucket, initialState, waitLabel, withPositions, type Alert, type Bucket, type WorkspaceState,
+  CLOSE_LABEL, STATUS_LABEL, applyBatch, bucketOf, customerOnline, inBucket, initialState, waitLabel, type Alert, type Bucket, type WorkspaceState,
 } from "@/lib/support-chat-state";
 
 const TABS: { id: Bucket; label: string }[] = [
@@ -48,7 +48,9 @@ export function SupportChatWorkspace({ environment, initialChats, cursor, myId, 
   const [notify, setNotify] = useState(() => (typeof Notification !== "undefined" ? Notification.permission : "denied"));
   const selectedRef = useRef<string | null>(null);
   const lastTyping = useRef(0);
-  selectedRef.current = selectedId;
+  useEffect(() => {
+    selectedRef.current = selectedId;
+  }, [selectedId]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 10_000);
