@@ -49,6 +49,7 @@ const (
 	CapReadPromoCatalog   = authcore.CapReadPromoCatalog
 	CapProductSupport     = authcore.CapProductSupport
 	CapReadAnnouncements  = authcore.CapReadAnnouncements
+	CapProductChat        = authcore.CapProductChat
 	CapReadEntitlements   = authcore.CapReadEntitlements
 	CapSiteIntake         = authcore.CapSiteIntake
 

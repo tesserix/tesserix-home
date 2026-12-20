@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -154,5 +155,29 @@ func TestTheOperatorListCarriesACursorToStreamFrom(t *testing.T) {
 	}
 	if _, err := s.List(ctx, service.ListInput{}); !errors.Is(err, service.ErrRefused) {
 		t.Fatalf("list without environment: %v", err)
+	}
+}
+
+func TestMerchantsNeverReceiveAnOperatorsSubject(t *testing.T) {
+	s := newSvc(t)
+	ctx := context.Background()
+	c := caller("t1", "u1")
+	chat := start(t, s, c, "help")
+	agent := repository.Agent{ID: "operator-subject-123", Name: "Alice"}
+	_, _ = s.Accept(ctx, chat.ID, agent)
+	_, _ = s.AgentSend(ctx, chat.ID, "hello", "m1", agent)
+
+	th, _ := s.CustomerThread(ctx, c, chat.ID, 0)
+	b, _ := s.CustomerWatch(ctx, c, chat.ID, 0, 0)
+	raw, _ := json.Marshal(map[string]any{"thread": th, "batch": b})
+	if strings.Contains(string(raw), "operator-subject-123") {
+		t.Fatalf("an operator subject reached the customer surface: %s", raw)
+	}
+	if th.Chat.AssigneeName != "Alice" {
+		t.Fatal("the agent's display name must still be shown to the merchant")
+	}
+	op, _ := s.OperatorThread(ctx, chat.ID, 0)
+	if op.Chat.AssigneeID != "operator-subject-123" {
+		t.Fatal("operators still need the assignee id")
 	}
 }

@@ -152,6 +152,7 @@ describe("the capability set is a contract with Zitadel", () => {
       "product-support",
       // #152. A machine capability, so adding it locks no operator out.
       "read-announcements",
+      "product-chat",
       // #618. A machine capability, so adding it locks no operator out
       // either — and the operator path to `/v1/billing/entitlements` keeps
       // gating on `billing`, unchanged. What it buys is an identity that can

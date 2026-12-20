@@ -82,7 +82,7 @@ const q = "?tenant_id=t1&requester_id=u1"
 func TestFullConversationThroughTheHTTPSurface(t *testing.T) {
 	e := newEnv(t)
 
-	e.as(devBot, "product-support")
+	e.as(devBot, "product-chat")
 	st, out := e.do("POST", "/v1/customer-chats"+q, map[string]any{
 		"tenant_name": "Acme Foods", "store_name": "Acme Online", "requester_name": "Pat Owner",
 		"requester_email": "pat@acme.test", "body": "My payouts look wrong", "client_id": "c1"})
@@ -126,7 +126,7 @@ func TestFullConversationThroughTheHTTPSurface(t *testing.T) {
 	}
 	e.do("POST", "/v1/chats/"+id+"/typing", map[string]any{"typing": true, "agent_name": "Alice"})
 
-	e.as(devBot, "product-support")
+	e.as(devBot, "product-chat")
 	st, out = e.do("GET", "/v1/customer-chats/"+id+q, nil)
 	msgs := data(out)["messages"].([]any)
 	if st != 200 || len(msgs) != 2 || msgs[1].(map[string]any)["author_name"] != "Alice" {
@@ -155,7 +155,7 @@ func TestFullConversationThroughTheHTTPSurface(t *testing.T) {
 
 func TestCapabilityGates(t *testing.T) {
 	e := newEnv(t)
-	e.as(devBot, "product-support")
+	e.as(devBot, "product-chat")
 	_, out := e.do("POST", "/v1/customer-chats"+q, map[string]any{"tenant_name": "A", "requester_name": "P", "body": "hi"})
 	id := data(out)["chat"].(map[string]any)["id"].(string)
 
@@ -180,12 +180,12 @@ func TestCapabilityGates(t *testing.T) {
 
 func TestAnUnmappedMachineIsRefusedAndEnvironmentIsServerDerived(t *testing.T) {
 	e := newEnv(t)
-	e.as("stranger", "product-support")
+	e.as("stranger", "product-chat")
 	if st, _ := e.do("GET", "/v1/customer-chats/current"+q, nil); st != 403 {
 		t.Fatalf("an unmapped machine = %d, want 403", st)
 	}
 
-	e.as(prodBot, "product-support")
+	e.as(prodBot, "product-chat")
 	_, out := e.do("POST", "/v1/customer-chats"+q, map[string]any{"tenant_name": "A", "requester_name": "P", "body": "hi", "environment": "development"})
 	if out["success"] == true {
 		t.Fatal("an environment field in the body must be rejected, the server derives it")
@@ -198,7 +198,7 @@ func TestAnUnmappedMachineIsRefusedAndEnvironmentIsServerDerived(t *testing.T) {
 
 func TestAcceptNextTakesTheOldestWaitingChat(t *testing.T) {
 	e := newEnv(t)
-	e.as(devBot, "product-support")
+	e.as(devBot, "product-chat")
 	e.do("POST", "/v1/customer-chats?tenant_id=t1&requester_id=u1", map[string]any{"tenant_name": "First", "requester_name": "P", "body": "1"})
 	e.do("POST", "/v1/customer-chats?tenant_id=t2&requester_id=u2", map[string]any{"tenant_name": "Second", "requester_name": "P", "body": "2"})
 	e.as(agentA, "support", "respond")

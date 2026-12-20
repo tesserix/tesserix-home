@@ -40,10 +40,10 @@ func New(svc *service.Service, log *slog.Logger, scope *productscope.Registry, d
 	return &Handler{svc: svc, log: log, scope: scope, devSubjects: dev}
 }
 
-// Routes mounts both surfaces. Customer routes take product-support; operator reads take support, writes add respond.
+// Routes mounts both surfaces. Customer routes take product-chat; operator reads take support, writes add respond.
 func (h *Handler) Routes(mux *http.ServeMux, v *auth.Verifier) {
 	customer := func(f http.HandlerFunc) http.Handler {
-		return auth.Authenticate(v, h.log, auth.RequireCapability(auth.CapProductSupport, h.log, f))
+		return auth.Authenticate(v, h.log, auth.RequireCapability(auth.CapProductChat, h.log, f))
 	}
 	read := func(f http.HandlerFunc) http.Handler {
 		return auth.Authenticate(v, h.log, auth.RequireCapability(auth.CapSupport, h.log, f))

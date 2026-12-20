@@ -685,11 +685,11 @@ export default $config({
     // announcement banner; the API Lambda and the workers task read the plan and promo catalogs.
     const mark8lyDevAdminServer = accountRoleArn(MARK8LY_DEVELOPMENT.account, MARK8LY_DEVELOPMENT.roles.adminServer);
     const mark8lyCallers: [roleArn: string, capabilities: string[]][] = [
-      [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.adminServer), ["product-support", "read-announcements"]],
+      [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.adminServer), ["product-support", "product-chat", "read-announcements"]],
       [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.marketplaceAdmin), ["read-plan-catalog", "read-promo-catalog"]],
       [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.backendTask), ["read-plan-catalog", "read-promo-catalog"]],
       // Development stores chat with the same support team; their chats are tagged development (SUPPORT_CHAT_DEVELOPMENT_SUBJECTS).
-      [mark8lyDevAdminServer, ["product-support"]],
+      [mark8lyDevAdminServer, ["product-chat"]],
     ];
     // Both services sit behind mark8ly's one IAM function URL (no trailing slash). Federation is IAM-only: the registry takes no _AUTH and refuses a _SECRET.
     const mark8lyFederationEnv = (u: string) => ({

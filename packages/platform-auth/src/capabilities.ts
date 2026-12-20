@@ -238,6 +238,9 @@ export const CAPABILITIES = [
    */
   "read-announcements",
 
+  /** Relay a product's merchants' live support chats; held by a product machine, never an operator. */
+  "product-chat",
+
   /**
    * Read the compiled plan-feature entitlement matrix that products declare
    * under §8.2 (tesserix-home#618). Held by a Zitadel service user, never an
@@ -333,6 +336,7 @@ export const MACHINE_CAPABILITIES = [
   "read-promo-catalog",
   "product-support",
   "read-announcements",
+  "product-chat",
   "read-entitlements",
   "site-intake",
 ] as const satisfies readonly Capability[];

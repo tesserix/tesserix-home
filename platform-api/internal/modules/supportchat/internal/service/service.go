@@ -195,7 +195,7 @@ func (s *Service) Start(ctx context.Context, c Caller, in StartInput) (domain.Ch
 		return chat, msg, err
 	}
 	chat, err = s.repo.Get(ctx, chat.ID)
-	return chat, msg, err
+	return customerChat(chat), customerMessage(msg), err
 }
 
 // Current is the requester's open chat, else their most recent closed one, else nil.
@@ -210,7 +210,8 @@ func (s *Service) Current(ctx context.Context, c Caller) (*domain.Chat, error) {
 	}
 	for i := range chats {
 		if chats[i].Status != domain.StatusClosed {
-			return &chats[i], nil
+			c := customerChat(chats[i])
+			return &c, nil
 		}
 	}
 	latest := chats[0]
@@ -219,6 +220,7 @@ func (s *Service) Current(ctx context.Context, c Caller) (*domain.Chat, error) {
 			latest = ch
 		}
 	}
+	latest = customerChat(latest)
 	return &latest, nil
 }
 
@@ -238,7 +240,9 @@ func (s *Service) CustomerThread(ctx context.Context, c Caller, id string, after
 	if err != nil {
 		return Thread{}, err
 	}
-	return s.thread(ctx, chat, after)
+	t, err := s.thread(ctx, chat, after)
+	t.Chat, t.Messages = customerChat(t.Chat), customerMessages(t.Messages)
+	return t, err
 }
 
 func (s *Service) CustomerSend(ctx context.Context, c Caller, id, body, clientID string) (domain.Message, error) {
@@ -256,7 +260,7 @@ func (s *Service) CustomerSend(ctx context.Context, c Caller, id, body, clientID
 	}
 	m, _, _, err := s.repo.Post(ctx, chat.ID, domain.Message{
 		AuthorType: domain.AuthorCustomer, AuthorID: c.Customer.ID, AuthorName: chat.RequesterName, Body: body, ClientID: cid}, s.now())
-	return m, err
+	return customerMessage(m), err
 }
 
 func (s *Service) CustomerTyping(ctx context.Context, c Caller, id string, on bool) error {
@@ -272,7 +276,8 @@ func (s *Service) CustomerClose(ctx context.Context, c Caller, id string) (domai
 	if err != nil {
 		return chat, err
 	}
-	return s.repo.CloseByCustomer(ctx, chat.ID, s.now())
+	closed, err := s.repo.CloseByCustomer(ctx, chat.ID, s.now())
+	return customerChat(closed), err
 }
 
 // ---- operator side ----
@@ -470,9 +475,15 @@ func (s *Service) CustomerWatch(ctx context.Context, c Caller, id string, after 
 		return Batch{}, err
 	}
 	f := repository.Filter{Environment: c.Environment, Product: c.Product, TenantID: c.TenantID, ChatID: chat.ID}
-	return s.Wait(ctx, f, after, wait, func(ctx context.Context) error {
+	b, err := s.Wait(ctx, f, after, wait, func(ctx context.Context) error {
 		return s.repo.Touch(ctx, chat.ID, domain.AuthorCustomer, s.now())
 	})
+	b.Events = customerEvents(b.Events)
+	if b.Chat != nil {
+		c := customerChat(*b.Chat)
+		b.Chat = &c
+	}
+	return b, err
 }
 
 // OperatorWatch streams every chat in an environment. A held chat's agent is marked present.
