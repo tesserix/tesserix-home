@@ -23,6 +23,7 @@ const CACHE_MS = 60_000;
  */
 /** A key or token owner as Cognito knows them right now. */
 export interface OwnerRecord {
+  name?: string;
   email: string | null;
   capabilities: Capability[];
 }
@@ -52,6 +53,7 @@ export function cognitoOwner(
         new AdminListGroupsForUserCommand({ UserPoolId: userPoolId, Username: sub }),
       );
       const record: OwnerRecord = {
+        name: user.UserAttributes?.find((a) => a.Name === "name")?.Value,
         email: user.UserAttributes?.find((a) => a.Name === "email")?.Value ?? null,
         capabilities: capabilitiesForGroups((groups.Groups ?? []).map((g) => g.GroupName ?? "")),
       };

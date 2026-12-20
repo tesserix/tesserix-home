@@ -1,20 +1,30 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Callout, CalloutDescription, Textarea } from "@tesserix/web";
+import { Button, Callout, CalloutDescription, Combobox, Textarea } from "@tesserix/web";
 import { formatWhen, nextStatuses, queuePath, statusLabel, type QueueEnvironment, type RequestDetail } from "@/lib/onboarding-requests";
+import { ChevronDown, LockKeyhole, UserRound } from "lucide-react";
+import type { Assignee } from "@/lib/onboarding-assignees";
 import { changeRequestStatus, getDownloadLink } from "../actions";
 
 const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const when = formatWhen;
 
-export function RequestPanel({ environment, detail, canRespond }: { environment: QueueEnvironment; detail: RequestDetail; canRespond: boolean }) {
+export function RequestPanel({ environment, detail, canRespond, staff = [] }: { environment: QueueEnvironment; detail: RequestDetail; canRespond: boolean; staff?: readonly Assignee[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState(detail.staffNote);
-  const [assignee, setAssignee] = useState(detail.assignee);
+  const noteId = useId();
+  const options = staff.map(({ email, name }, index) => ({
+    value: email,
+    label: (name || email) + (index === 0 ? " (you)" : ""),
+    description: name ? email : undefined,
+    icon: <UserRound aria-hidden className="size-4" />,
+  }));
+  const [assignee, setAssignee] = useState(detail.assignee || staff[0]?.email || "");
+  const selected = options.find((option) => option.value === assignee);
   const open = !detail.accessRevoked && !detail.filesArchived && !detail.filesDeleted;
 
   const download = (fileId: string) => {
@@ -96,25 +106,71 @@ export function RequestPanel({ environment, detail, canRespond }: { environment:
         </section>
       )}
 
-      {nextStatuses(detail.status).length > 0 && (
-        <section className="space-y-3 rounded border p-4 text-sm">
-          <h2 className="font-medium">Workflow</h2>
-          <label className="block">
-            <span className="text-muted-foreground">Assignee</span>
-            <input value={assignee} maxLength={200} onChange={(e) => setAssignee(e.target.value)} className="mt-1 w-full rounded border p-2" />
-          </label>
-          <label className="block">
-            <span className="text-muted-foreground">Internal note</span>
-            <Textarea value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} rows={3} />
-          </label>
-          <div className="flex gap-2">
+      {(!canRespond || nextStatuses(detail.status).length === 0) ? (
+        <section className="space-y-2 rounded-lg border p-5 text-sm">
+          <h2 className="font-medium">Assignee</h2>
+          <p className="break-words">{detail.assignee || "Unassigned"}</p>
+          <h3 className="font-medium">Internal note</h3>
+          <p className="whitespace-pre-wrap break-words">{detail.staffNote || "No note yet"}</p>
+        </section>
+      ) : (
+        <section className="space-y-5 rounded-xl border bg-card p-5 text-sm">
+          <h2 className="font-semibold">Workflow</h2>
+          <div className="grid gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div className="min-w-0 space-y-2">
+              <span className="font-medium">Assignee</span>
+              <div className="relative">
+                <Combobox
+                  aria-label="Assignee"
+                  className="[&_input]:pr-9"
+                  options={options}
+                  value={assignee}
+                  onValueChange={setAssignee}
+                  placeholder="Select a responder"
+                  searchPlaceholder="Search by name or email"
+                  emptyText="No matching responders"
+                  disabled={pending}
+                />
+                <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-3.5 size-4 text-muted-foreground" />
+              </div>
+              <p className="break-words text-xs text-muted-foreground">
+                {selected ? selected.description || "Signed-in responder" : assignee
+                  ? `${assignee} is unavailable. Select a signed-in responder.`
+                  : "Select a signed-in responder."}
+              </p>
+            </div>
+            <div className="min-w-0 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor={noteId} className="font-medium">Internal note</label>
+                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                  <LockKeyhole aria-hidden className="size-3" /> Staff only
+                </span>
+              </div>
+              <Textarea
+                id={noteId}
+                value={note}
+                maxLength={2000}
+                disabled={pending}
+                onChange={(event) => setNote(event.target.value)}
+                rows={4}
+                placeholder="What did you check? What still needs attention?"
+                className="min-h-28 resize-y rounded-lg bg-background p-3 leading-6"
+                aria-describedby={noteId + "-hint"}
+              />
+              <div id={noteId + "-hint"} className="flex justify-between gap-3 text-xs text-muted-foreground">
+                <span>Changes save when you update the status.</span>
+                <span className="shrink-0 tabular-nums">{note.length} / 2,000</span>
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 border-t pt-4">
             {nextStatuses(detail.status).map((s) => (
-              <Button key={s} disabled={!canRespond || pending} variant={s === "ready_for_review" ? "default" : "outline"} onClick={() => move(s)}>
+              <Button key={s} disabled={!selected || pending} variant={s === "ready_for_review" ? "default" : "outline"} onClick={() => move(s)}>
                 {s === "ready_for_review" ? "Send for review" : s === "in_progress" && detail.status === "requested" ? "Accept request" : `Move to ${statusLabel(s).toLowerCase()}`}
               </Button>
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">The owner is emailed to approve or request changes. File access ends when they approve, or automatically 7 days after you send it.</p>
+          <p className="text-xs text-muted-foreground">Sending for review emails the owner. File access ends on approval or after seven days.</p>
         </section>
       )}
     </div>
