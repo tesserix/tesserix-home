@@ -1,7 +1,7 @@
 // Assisted-onboarding requests as platform-api serves them; parsed strictly so a changed
 // contract fails loudly instead of rendering blanks.
 
-export const REQUEST_STATUSES = ["requested", "in_progress", "completed"] as const;
+export const REQUEST_STATUSES = ["requested", "in_progress", "ready_for_review", "changes_requested", "completed"] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
 export interface RequestRow {
@@ -25,6 +25,12 @@ export interface RequestFile {
   readonly uploaded: boolean;
 }
 
+/** One owner note asking for changes after a review. */
+export interface ChangeRequest {
+  readonly note: string;
+  readonly at: string;
+}
+
 export interface RequestDetail {
   readonly id: string;
   readonly tenantId: string;
@@ -44,6 +50,11 @@ export interface RequestDetail {
   readonly filesDeleted: boolean;
   readonly slackNotified: boolean;
   readonly files: readonly RequestFile[];
+  readonly reviewRequestedAt: string | null;
+  readonly autoApproveAt: string | null;
+  readonly changeRequests: readonly ChangeRequest[];
+  readonly changeRoundsUsed: number;
+  readonly changeRoundsAllowed: number;
 }
 
 export interface RequestPage {
@@ -96,6 +107,7 @@ export function parseRequestPage(data: unknown): RequestPage {
 export function parseRequestDetail(data: unknown): RequestDetail {
   if (!isRecord(data)) throw new Error("onboarding request: malformed detail");
   const files = Array.isArray(data.files) ? data.files : [];
+  const changes = Array.isArray(data.change_requests) ? data.change_requests : [];
   return {
     id: str(data, "id"),
     tenantId: str(data, "tenant_id"),
@@ -124,6 +136,14 @@ export function parseRequestDetail(data: unknown): RequestDetail {
         uploaded: bool(f, "uploaded"),
       };
     }),
+    reviewRequestedAt: optStr(data, "review_requested_at"),
+    autoApproveAt: optStr(data, "auto_approve_at"),
+    changeRequests: changes.map((c): ChangeRequest => {
+      if (!isRecord(c)) throw new Error("onboarding request: malformed change request");
+      return { note: str(c, "note"), at: str(c, "at") };
+    }),
+    changeRoundsUsed: typeof data.change_rounds_used === "number" ? data.change_rounds_used : changes.length,
+    changeRoundsAllowed: typeof data.change_rounds_allowed === "number" ? data.change_rounds_allowed : 2,
   };
 }
 
@@ -141,11 +161,24 @@ export function parseDownloadLink(data: unknown): DownloadLink {
 }
 
 export const statusLabel = (s: RequestStatus): string =>
-  ({ requested: "Requested", in_progress: "In progress", completed: "Completed" })[s];
+  ({
+    requested: "Requested",
+    in_progress: "In progress",
+    ready_for_review: "Ready for review",
+    changes_requested: "Changes requested",
+    completed: "Completed",
+  })[s];
 
-/** The status an operator may move a request to next. */
-export const nextStatuses = (s: RequestStatus): readonly RequestStatus[] =>
-  s === "requested" ? ["in_progress", "completed"] : s === "in_progress" ? ["completed", "requested"] : [];
+const NEXT: Record<RequestStatus, readonly RequestStatus[]> = {
+  requested: ["in_progress", "ready_for_review"],
+  in_progress: ["ready_for_review", "requested"],
+  changes_requested: ["ready_for_review", "in_progress"],
+  ready_for_review: [],
+  completed: [],
+};
+
+/** The statuses an operator may move a request to next. Only the owner (or the 7-day auto-approve) completes one. */
+export const nextStatuses = (s: RequestStatus): readonly RequestStatus[] => NEXT[s];
 
 export type QueueEnvironment = "production" | "development";
 
