@@ -44,7 +44,7 @@ type Repo interface {
 	Sweep(ctx context.Context, now time.Time) (repository.SweepResult, error)
 	NewAttachment(ctx context.Context, a domain.Attachment, now time.Time) (domain.Attachment, error)
 	Attachment(ctx context.Context, chatID, id string) (domain.Attachment, error)
-	MoveAttachment(ctx context.Context, id string, from, to domain.AttachmentStatus, now time.Time) (bool, error)
+	MoveAttachment(ctx context.Context, id string, from, to domain.AttachmentStatus, version string, now time.Time) (bool, error)
 }
 
 type Service struct {

@@ -62,6 +62,7 @@ type Attachment struct {
 	TenantID     string      `json:"-"`
 	UploaderType AuthorType  `json:"-"`
 	ObjectKey    string      `json:"-"`
+	VersionID    string      `json:"-"`
 }
 
 // Validate checks a declared upload against the allowlist and returns the kind to store it as.

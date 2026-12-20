@@ -26,15 +26,17 @@ const (
 type Info struct {
 	Size        int64
 	ContentType string
+	// VersionID names the exact bytes inspected; every later read and verdict is pinned to it.
+	VersionID string
 }
 
 // Store is the narrow surface the service needs; tests use an in-memory fake.
 type Store interface {
 	PresignPut(ctx context.Context, key, contentType string, size int64, ttl time.Duration) (url string, headers map[string]string, err error)
 	Stat(ctx context.Context, key string) (Info, error)
-	Head(ctx context.Context, key string, n int64) ([]byte, error)
-	ScanStatus(ctx context.Context, key string) (string, error)
-	PresignGet(ctx context.Context, key, filename, contentType string, ttl time.Duration) (string, error)
+	Head(ctx context.Context, key, version string, n int64) ([]byte, error)
+	ScanStatus(ctx context.Context, key, version string) (string, error)
+	PresignGet(ctx context.Context, key, version, filename, contentType string, ttl time.Duration) (string, error)
 	Delete(ctx context.Context, key string) error
 }
 
@@ -63,11 +65,11 @@ func (s *S3) Stat(ctx context.Context, key string) (Info, error) {
 	if err != nil {
 		return Info{}, missing(err)
 	}
-	return Info{Size: aws.ToInt64(out.ContentLength), ContentType: aws.ToString(out.ContentType)}, nil
+	return Info{Size: aws.ToInt64(out.ContentLength), ContentType: aws.ToString(out.ContentType), VersionID: aws.ToString(out.VersionId)}, nil
 }
 
-func (s *S3) Head(ctx context.Context, key string, n int64) ([]byte, error) {
-	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: &s.bucket, Key: &key, Range: aws.String("bytes=0-" + itoa(n-1))})
+func (s *S3) Head(ctx context.Context, key, version string, n int64) ([]byte, error) {
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: &s.bucket, Key: &key, VersionId: aws.String(version), Range: aws.String("bytes=0-" + itoa(n-1))})
 	if err != nil {
 		return nil, missing(err)
 	}
@@ -75,8 +77,8 @@ func (s *S3) Head(ctx context.Context, key string, n int64) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(out.Body, n))
 }
 
-func (s *S3) ScanStatus(ctx context.Context, key string) (string, error) {
-	out, err := s.client.GetObjectTagging(ctx, &s3.GetObjectTaggingInput{Bucket: &s.bucket, Key: &key})
+func (s *S3) ScanStatus(ctx context.Context, key, version string) (string, error) {
+	out, err := s.client.GetObjectTagging(ctx, &s3.GetObjectTaggingInput{Bucket: &s.bucket, Key: &key, VersionId: aws.String(version)})
 	if err != nil {
 		return "", missing(err)
 	}
@@ -89,9 +91,9 @@ func (s *S3) ScanStatus(ctx context.Context, key string) (string, error) {
 }
 
 // PresignGet forces a download with the stored type so a browser never renders an upload as a page.
-func (s *S3) PresignGet(ctx context.Context, key, filename, contentType string, ttl time.Duration) (string, error) {
+func (s *S3) PresignGet(ctx context.Context, key, version, filename, contentType string, ttl time.Duration) (string, error) {
 	req, err := s.presign.PresignGetObject(ctx, &s3.GetObjectInput{
-		Bucket: &s.bucket, Key: &key,
+		Bucket: &s.bucket, Key: &key, VersionId: aws.String(version),
 		ResponseContentType:        &contentType,
 		ResponseContentDisposition: aws.String(`attachment; filename*=UTF-8''` + escapeName(filename)),
 	}, s3.WithPresignExpires(ttl))

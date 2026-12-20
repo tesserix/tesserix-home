@@ -87,7 +87,7 @@ func (s *Service) complete(ctx context.Context, a domain.Attachment, by domain.A
 		return s.refresh(ctx, a)
 	}
 	reject := func(why string) (domain.Attachment, error) {
-		_, _ = s.repo.MoveAttachment(ctx, a.ID, domain.AttachPending, domain.AttachRejected, s.now())
+		_, _ = s.repo.MoveAttachment(ctx, a.ID, domain.AttachPending, domain.AttachRejected, "", s.now())
 		_ = s.store.Delete(ctx, a.ObjectKey)
 		return a, refuse("%s", why)
 	}
@@ -101,17 +101,17 @@ func (s *Service) complete(ctx context.Context, a domain.Attachment, by domain.A
 	if info.Size != a.SizeBytes {
 		return reject("the uploaded file does not match its declared size")
 	}
-	head, err := s.store.Head(ctx, a.ObjectKey, sniffBytes)
+	head, err := s.store.Head(ctx, a.ObjectKey, info.VersionID, sniffBytes)
 	if err != nil {
 		return a, err
 	}
 	if !domain.SniffMatches(a.ContentType, head) {
 		return reject("the file content does not match its type")
 	}
-	if _, err = s.repo.MoveAttachment(ctx, a.ID, domain.AttachPending, domain.AttachScanning, s.now()); err != nil {
+	if _, err = s.repo.MoveAttachment(ctx, a.ID, domain.AttachPending, domain.AttachScanning, info.VersionID, s.now()); err != nil {
 		return a, err
 	}
-	a.Status = domain.AttachScanning
+	a.Status, a.VersionID = domain.AttachScanning, info.VersionID
 	return s.refresh(ctx, a)
 }
 
@@ -120,7 +120,7 @@ func (s *Service) refresh(ctx context.Context, a domain.Attachment) (domain.Atta
 	if a.Status != domain.AttachScanning || s.store == nil {
 		return a, nil
 	}
-	verdict, err := s.store.ScanStatus(ctx, a.ObjectKey)
+	verdict, err := s.store.ScanStatus(ctx, a.ObjectKey, a.VersionID)
 	if err != nil && !errors.Is(err, storage.ErrMissing) {
 		return a, err
 	}
@@ -138,7 +138,7 @@ func (s *Service) refresh(ctx context.Context, a domain.Attachment) (domain.Atta
 	if to == domain.AttachScanning {
 		return a, nil
 	}
-	if _, err = s.repo.MoveAttachment(ctx, a.ID, domain.AttachScanning, to, s.now()); err != nil {
+	if _, err = s.repo.MoveAttachment(ctx, a.ID, domain.AttachScanning, to, "", s.now()); err != nil {
 		return a, err
 	}
 	if to != domain.AttachClean {
@@ -165,7 +165,7 @@ func (s *Service) download(ctx context.Context, a domain.Attachment) (Download, 
 	default:
 		return Download{}, refuse("this file is still being checked; try again in a moment")
 	}
-	url, err := s.store.PresignGet(ctx, a.ObjectKey, a.Filename, a.ContentType, downloadTTL)
+	url, err := s.store.PresignGet(ctx, a.ObjectKey, a.VersionID, a.Filename, a.ContentType, downloadTTL)
 	return Download{URL: url, ExpiresIn: int(downloadTTL.Seconds())}, err
 }
 

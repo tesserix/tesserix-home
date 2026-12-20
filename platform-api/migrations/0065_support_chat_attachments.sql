@@ -28,3 +28,6 @@ CREATE INDEX IF NOT EXISTS support_chat_attachments_orphans ON support_chat_atta
 -- A message may be only attachments; the service still refuses an empty message with none.
 ALTER TABLE support_chat_messages DROP CONSTRAINT IF EXISTS support_chat_messages_body_check;
 ALTER TABLE support_chat_messages ADD CONSTRAINT support_chat_messages_body_check CHECK (char_length(body) <= 4000);
+
+-- The exact object version that was verified and scanned; downloads are pinned to it, so a later overwrite is never served.
+ALTER TABLE support_chat_attachments ADD COLUMN IF NOT EXISTS version_id text;
