@@ -6,8 +6,7 @@ import { CapabilityError, getCurrentSession } from "@tesserix/platform-auth";
 
 import { checkOperatorCapabilityLive } from "@/lib/auth/operator";
 import { PlatformApiError } from "@/lib/platform-api";
-import { isEnvironment, watch } from "@/lib/support-chat";
-import { agentName } from "@/app/(console)/mark8ly/support-chat/actions";
+import { agentName, isEnvironment, watch } from "@/lib/support-chat";
 
 export const dynamic = "force-dynamic";
 
