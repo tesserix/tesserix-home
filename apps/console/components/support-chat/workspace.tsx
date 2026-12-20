@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bell, BellOff, Inbox, UserCheck } from "lucide-react";
 import { Avatar, AvatarFallback, Badge, Button } from "@tesserix/web";
 
-import { accept, acceptNextInQueue, endChat, openThread, release, reply, typing as sendTyping } from "@/app/(console)/mark8ly/support-chat/actions";
+import { accept, acceptNextInQueue, endChat, fileLink, fileStatus, finishUpload, openThread, prepareUpload, release, reply, typing as sendTyping } from "@/app/(console)/mark8ly/support-chat/actions";
 import { ChatFrame, Composer, MessageList, Notice, PresenceDot, StatusBadge, initials, type ChatBubble } from "@/components/chat/chat-kit";
-import type { Batch, Chat, ChatEnvironment, Message } from "@/lib/support-chat";
+import { toChatFiles, useAttachments, useScanPolling } from "@/components/chat/chat-files";
+import type { Attachment, Batch, Chat, ChatEnvironment, Message } from "@/lib/support-chat";
 import {
   CLOSE_LABEL, STATUS_LABEL, applyBatch, bucketOf, customerOnline, inBucket, initialState, waitLabel, type Alert, type Bucket, type WorkspaceState,
 } from "@/lib/support-chat-state";
@@ -152,13 +153,42 @@ export function SupportChatWorkspace({ environment, initialChats, cursor, myId, 
   });
 
   const mine = selected ? bucketOf(selected, myId) === "mine" : false;
+  const files = useAttachments(
+    {
+      request: async (name, contentType, size) => {
+        const r = await prepareUpload(environment, selectedRef.current ?? "", name, contentType, size);
+        return r.ok ? { ok: true, ...r.value } : { ok: false, message: r.message };
+      },
+      complete: async (attachmentId) => {
+        const r = await finishUpload(environment, selectedRef.current ?? "", attachmentId);
+        return r.ok ? { ok: true } : { ok: false, message: r.message };
+      },
+    },
+    mine,
+  );
+  useScanPolling(
+    messages.flatMap((m) => (m.attachments ?? []).filter((a) => a.status === "scanning" || a.status === "pending").map((a) => a.id)),
+    async (attachmentId) => {
+      const r = selectedId ? await fileStatus(environment, selectedId, attachmentId) : null;
+      return r?.ok ? (r.value as Attachment["status"]) : null;
+    },
+    (attachmentId, status) => setMessages((all) => all.map((m) => ({ ...m, attachments: m.attachments?.map((a) => (a.id === attachmentId ? { ...a, status } : a)) }))),
+  );
+  const openFile = async (attachmentId: string) => {
+    if (!selectedId) return;
+    const r = await fileLink(environment, selectedId, attachmentId);
+    if (r.ok) window.open(r.value, "_blank", "noopener,noreferrer");
+    else setError(r.message);
+  };
+
   const send = async () => {
     const body = draft.trim();
-    if (!selected || !body) return;
+    if (!selected || (!body && files.readyCount === 0)) return;
     const clientId = crypto.randomUUID();
+    const attachmentIds = files.take();
     setDraft("");
     setBusy(true);
-    const r = await reply(environment, selected.id, body, clientId);
+    const r = await reply(environment, selected.id, body, clientId, attachmentIds);
     setBusy(false);
     if (!r.ok) { setError(r.message); setDraft(body); return; }
     setMessages((prev) => (prev.some((x) => x.id === r.value.id) ? prev : [...prev, r.value]));
@@ -177,6 +207,7 @@ export function SupportChatWorkspace({ environment, initialChats, cursor, myId, 
     author: m.author_name,
     body: m.body,
     at: m.created_at,
+    files: toChatFiles(m.attachments),
   }));
   const rows = inBucket(state.chats, tab, myId);
   const counts = Object.fromEntries(TABS.map((t) => [t.id, inBucket(state.chats, t.id, myId).length])) as Record<Bucket, number>;
@@ -272,7 +303,7 @@ export function SupportChatWorkspace({ environment, initialChats, cursor, myId, 
             mine ? (
               <>
                 {error && <p role="alert" className="px-6 pt-2 text-sm text-red-600">{error}</p>}
-                <Composer value={draft} onChange={onDraft} onSend={() => void send()} busy={busy} placeholder={`Reply to ${selected.requester_name}`} />
+                <Composer value={draft} onChange={onDraft} onSend={() => void send()} busy={busy} placeholder={`Reply to ${selected.requester_name}`} pending={files.pending} onPickFiles={files.add} onRemoveFile={files.remove} />
               </>
             ) : (
               <div className="border-t border-border px-6 py-3 text-sm text-foreground/60">
@@ -282,7 +313,7 @@ export function SupportChatWorkspace({ environment, initialChats, cursor, myId, 
             )
           }
         >
-          <MessageList messages={bubbles} typingLabel={customerTyping ? `${selected.requester_name} is typing…` : undefined} />
+          <MessageList messages={bubbles} onOpenFile={(id) => void openFile(id)} typingLabel={customerTyping ? `${selected.requester_name} is typing…` : undefined} />
         </ChatFrame>
       ) : (
         <div className="flex items-center justify-center rounded-2xl border border-dashed border-border text-sm text-foreground/50">

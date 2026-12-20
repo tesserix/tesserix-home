@@ -24,11 +24,14 @@ import (
 	"net/http"
 	"time"
 
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/supportchat/internal/handler"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/supportchat/internal/repository"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/supportchat/internal/service"
+	"github.com/tesserix/tesserix-home/platform-api/internal/modules/supportchat/internal/storage"
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/auth"
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/productscope"
 )
@@ -41,11 +44,22 @@ type Config struct {
 	Scope    *productscope.Registry
 	// DevelopmentSubjects are machine subjects whose chats are tagged development.
 	DevelopmentSubjects []string
+	// AttachmentsBucket is the S3 bucket for chat files; empty disables attachments.
+	AttachmentsBucket string
 }
 
 // Register mounts the routes.
 func Register(mux *http.ServeMux, cfg Config) {
-	svc := service.New(repository.New(cfg.Pool, repository.DefaultLimits()), service.Options{})
+	opts := service.Options{}
+	if cfg.AttachmentsBucket != "" {
+		awsCfg, err := awsconfig.LoadDefaultConfig(context.Background())
+		if err != nil {
+			cfg.Log.Error("support chat attachments disabled: aws config failed", slog.Any("err", err))
+		} else {
+			opts.Store = storage.NewS3(s3.NewFromConfig(awsCfg), cfg.AttachmentsBucket)
+		}
+	}
+	svc := service.New(repository.New(cfg.Pool, repository.DefaultLimits()), opts)
 	handler.New(svc, cfg.Log, cfg.Scope, cfg.DevelopmentSubjects).Routes(mux, cfg.Verifier)
 }
 

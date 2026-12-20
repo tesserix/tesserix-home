@@ -60,6 +60,16 @@ func (h *Handler) Routes(mux *http.ServeMux, v *auth.Verifier) {
 	mux.Handle("POST /v1/customer-chats/{id}/typing", customer(h.customerTyping))
 	mux.Handle("POST /v1/customer-chats/{id}/close", customer(h.customerClose))
 
+	mux.Handle("POST /v1/customer-chats/{id}/attachments", customer(h.customerUpload))
+	mux.Handle("POST /v1/customer-chats/{id}/attachments/{aid}/complete", customer(h.customerAttachment(true)))
+	mux.Handle("GET /v1/customer-chats/{id}/attachments/{aid}", customer(h.customerAttachment(false)))
+	mux.Handle("GET /v1/customer-chats/{id}/attachments/{aid}/download", customer(h.customerDownload))
+
+	mux.Handle("POST /v1/chats/{id}/attachments", write(h.agentUpload))
+	mux.Handle("POST /v1/chats/{id}/attachments/{aid}/complete", write(h.agentAttachment(true)))
+	mux.Handle("GET /v1/chats/{id}/attachments/{aid}", read(h.agentAttachment(false)))
+	mux.Handle("GET /v1/chats/{id}/attachments/{aid}/download", read(h.operatorDownload))
+
 	mux.Handle("GET /v1/chats", read(h.list))
 	mux.Handle("GET /v1/chats/events", read(h.operatorEvents))
 	mux.Handle("GET /v1/chats/{id}", read(h.operatorThread))
@@ -162,6 +172,12 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		env = conflict("NOT_ASSIGNEE", "this chat belongs to another agent")
 	case errors.Is(err, repository.ErrAgentAtLimit):
 		env = conflict("AGENT_AT_LIMIT", "you already have the maximum number of active chats")
+	case errors.Is(err, service.ErrNotConfigured):
+		env = httpx.Error{Code: "ATTACHMENTS_DISABLED", Message: "file attachments are not available here", StatusCode: http.StatusNotImplemented}
+	case errors.Is(err, repository.ErrTooManyAttachments):
+		env = httpx.Validation("a message can carry at most 5 attachments", nil)
+	case errors.Is(err, repository.ErrAttachmentNotReady):
+		env = httpx.Validation("an attachment is not ready to send; wait for the upload to finish", nil)
 	case errors.Is(err, repository.ErrQueueEmpty):
 		env = conflict("QUEUE_EMPTY", "nobody is waiting in the queue")
 	default:
@@ -295,6 +311,8 @@ type sendRequest struct {
 	Body      string `json:"body"`
 	ClientID  string `json:"client_id"`
 	AgentName string `json:"agent_name"`
+	// AttachmentIDs reference uploads already completed through the attachment routes.
+	AttachmentIDs []string `json:"attachment_ids"`
 }
 
 func (h *Handler) customerSend(w http.ResponseWriter, r *http.Request) {
@@ -308,7 +326,7 @@ func (h *Handler) customerSend(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	m, err := h.svc.CustomerSend(r.Context(), c, r.PathValue("id"), req.Body, req.ClientID)
+	m, err := h.svc.CustomerSend(r.Context(), c, r.PathValue("id"), req.Body, req.ClientID, req.AttachmentIDs...)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -515,7 +533,7 @@ func (h *Handler) agentSend(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	m, err := h.svc.AgentSend(r.Context(), r.PathValue("id"), req.Body, req.ClientID, a)
+	m, err := h.svc.AgentSend(r.Context(), r.PathValue("id"), req.Body, req.ClientID, a, req.AttachmentIDs...)
 	if err != nil {
 		h.fail(w, r, err)
 		return

@@ -702,6 +702,71 @@ export default $config({
       FEDERATION_MARK8LY_PLATFORM_API_BASE_URL: `${u}/platform/api/v1/platform`,
       FEDERATION_MARK8LY_PLATFORM_API_ENDPOINTS: "email-templates",
     });
+    // Support chat files. Private and encrypted; objects expire a day after the 30-day chat retention. Browsers PUT with
+    // presigned URLs (CORS below). GuardDuty tags every object clean or infected; platform-api serves only clean ones.
+    const chatFiles = new aws.s3.BucketV2("ChatFiles", { forceDestroy: false });
+    new aws.s3.BucketPublicAccessBlock("ChatFilesPublicBlock", {
+      bucket: chatFiles.id, blockPublicAcls: true, blockPublicPolicy: true, ignorePublicAcls: true, restrictPublicBuckets: true,
+    });
+    // Versioned so a verdict is tied to the exact bytes scanned: an overwrite through a live presigned PUT is a new, unserved version.
+    const chatFilesVersioning = new aws.s3.BucketVersioningV2("ChatFilesVersioning", {
+      bucket: chatFiles.id, versioningConfiguration: { status: "Enabled" },
+    });
+    new aws.s3.BucketServerSideEncryptionConfigurationV2("ChatFilesEncryption", {
+      bucket: chatFiles.id, rules: [{ applyServerSideEncryptionByDefault: { sseAlgorithm: "AES256" } }],
+    });
+    new aws.s3.BucketLifecycleConfigurationV2("ChatFilesLifecycle", {
+      bucket: chatFiles.id,
+      rules: [{
+        id: "expire-chat-files", status: "Enabled", filter: { prefix: "chat/" }, expiration: { days: 31 },
+        noncurrentVersionExpiration: { noncurrentDays: 1 },
+        abortIncompleteMultipartUpload: { daysAfterInitiation: 1 },
+      }],
+    }, { dependsOn: [chatFilesVersioning] });
+    new aws.s3.BucketCorsConfigurationV2("ChatFilesCors", {
+      bucket: chatFiles.id,
+      corsRules: [{
+        allowedMethods: ["PUT"], allowedHeaders: ["content-type", "content-length", "x-amz-*"], maxAgeSeconds: 600,
+        allowedOrigins: ["https://console.tesserix.app", "https://*-admin.mark8ly.com", "https://*-admin.dev.mark8ly.com", "https://admin.mark8ly.com", "https://admin.dev.mark8ly.com"],
+      }],
+    });
+    new aws.s3.BucketPolicy("ChatFilesTls", {
+      bucket: chatFiles.id,
+      policy: chatFiles.arn.apply((arn) => JSON.stringify({
+        Version: "2012-10-17",
+        Statement: [{ Sid: "DenyInsecureTransport", Effect: "Deny", Principal: "*", Action: "s3:*", Resource: [arn, `${arn}/*`], Condition: { Bool: { "aws:SecureTransport": "false" } } }],
+      })),
+    });
+    const scanRole = new aws.iam.Role("ChatFilesScanRole", {
+      assumeRolePolicy: JSON.stringify({
+        Version: "2012-10-17",
+        Statement: [{ Effect: "Allow", Principal: { Service: "malware-protection-plan.guardduty.amazonaws.com" }, Action: "sts:AssumeRole" }],
+      }),
+    });
+    const callerAccount = aws.getCallerIdentityOutput().accountId;
+    new aws.iam.RolePolicy("ChatFilesScanPolicy", {
+      role: scanRole.id,
+      policy: $util.all([chatFiles.arn, callerAccount]).apply(([arn, account]) => JSON.stringify({
+        Version: "2012-10-17",
+        Statement: [
+          { Sid: "ManageScanRule", Effect: "Allow", Action: ["events:PutRule", "events:DeleteRule", "events:PutTargets", "events:RemoveTargets"],
+            Resource: `arn:aws:events:${region}:${account}:rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*`,
+            Condition: { StringLike: { "events:ManagedBy": "malware-protection-plan.guardduty.amazonaws.com" } } },
+          { Sid: "ReadScanRule", Effect: "Allow", Action: ["events:DescribeRule", "events:ListTargetsByRule"],
+            Resource: `arn:aws:events:${region}:${account}:rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*` },
+          { Sid: "TagAfterScan", Effect: "Allow", Action: ["s3:PutObjectTagging", "s3:GetObjectTagging", "s3:PutObjectVersionTagging", "s3:GetObjectVersionTagging"], Resource: `${arn}/*` },
+          { Sid: "EnableEvents", Effect: "Allow", Action: ["s3:PutBucketNotification", "s3:GetBucketNotification", "s3:ListBucket"], Resource: arn },
+          { Sid: "ValidationObject", Effect: "Allow", Action: "s3:PutObject", Resource: `${arn}/malware-protection-resource-validation-object` },
+          { Sid: "ReadToScan", Effect: "Allow", Action: ["s3:GetObject", "s3:GetObjectVersion"], Resource: `${arn}/*` },
+        ],
+      })),
+    });
+    new aws.guardduty.MalwareProtectionPlan("ChatFilesScan", {
+      role: scanRole.arn,
+      protectedResource: { s3Bucket: { bucketName: chatFiles.bucket } },
+      actions: [{ taggings: [{ status: "ENABLED" }] }],
+    }, { dependsOn: [scanRole] });
+
     const apiSecrets = { TESSERIX_DB_PASSWORD: "db/app-password", CRM_ERASURE_HASH_KEY: "crm/erasure-hash-key" };
     const platformApi = new sst.aws.Function("PlatformApi", {
       ...goFunction,
@@ -728,6 +793,7 @@ export default $config({
         // mark8ly's subjects are its roles in IAM_PRINCIPALS, so it needs no _SUBJECTS list.
         PRODUCT_SCOPE_PRODUCTS: "mark8ly",
         SUPPORT_CHAT_DEVELOPMENT_SUBJECTS: mark8lyDevAdminServer,
+        SUPPORT_CHAT_ATTACHMENTS_BUCKET: chatFiles.bucket,
         IAM_PRINCIPALS: $util.all([consoleRole, siteRole, parityRole]).apply(([c, s, p]) =>
           iamPrincipals([
             [c, { kind: "operator-proxy" }],
@@ -738,7 +804,11 @@ export default $config({
         ),
         ...asLambdaSsm(apiSecrets),
       },
-      permissions: ssmRead(apiSecrets),
+      permissions: [
+        ...ssmRead(apiSecrets),
+        { actions: ["s3:PutObject", "s3:GetObject", "s3:GetObjectVersion", "s3:GetObjectTagging", "s3:GetObjectVersionTagging", "s3:DeleteObject"], resources: [$util.interpolate`${chatFiles.arn}/chat/*`] },
+        { actions: ["s3:ListBucket"], resources: [chatFiles.arn] },
+      ],
       // Role name pinned: mark8ly's account grants it by ARN. Changing it replaces the role.
       transform: { function: afterMigrate, role: (args) => { args.name = PLATFORM_API_ROLE_ARN.split("/").pop()!; } },
     });
