@@ -75,8 +75,9 @@ export async function fetchThread(id: string): Promise<{ chat: Chat; messages: M
 }
 
 export async function watch(environment: ChatEnvironment, after: number, waitSeconds: number, agentName: string): Promise<Batch> {
-  const q = new URLSearchParams({ environment, after: String(after), wait: String(waitSeconds), agent_name: agentName });
-  return (await platformRequest("support chat stream", `/v1/chats/events?${q}`)) as Batch;
+  const q = new URLSearchParams({ environment, after: String(after), wait: String(waitSeconds) });
+  // The name travels in a header so it never lands in URLs or access logs.
+  return (await platformRequest("support chat stream", `/v1/chats/events?${q}`, { headers: { "X-Agent-Name": agentName } })) as Batch;
 }
 
 export const acceptChat = (id: string, agentName: string) => platformRequest("accept chat", `/v1/chats/${id}/accept`, post("", { agent_name: agentName }));

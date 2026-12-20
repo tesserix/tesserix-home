@@ -267,3 +267,16 @@ func store(f *storage.Fake) storage.Store {
 	}
 	return f
 }
+
+func TestOperatorStreamTakesTheAgentNameFromAHeaderNotTheURL(t *testing.T) {
+	e := newEnv(t)
+	e.as(agentA, "support", "respond")
+	req := httptest.NewRequest("GET", "/v1/chats/events?environment=production&after=0&wait=0", nil)
+	req.Header.Set("Authorization", "Bearer a.b.c")
+	req.Header.Set("X-Agent-Name", "Alice")
+	rec := httptest.NewRecorder()
+	e.srv.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("stream with header name = %d %s", rec.Code, rec.Body.String())
+	}
+}
