@@ -258,7 +258,7 @@ export default $config({
       { dependsOn: [cimdPolicy] },
     );
     // ─── Platform: shared inputs ────────────────────────────────────────
-    const { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } = await import("./iam");
+    const { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_DEVELOPMENT, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } = await import("./iam");
     // One switch for console → mark8ly federation: on once MARK8LY_ADMIN.url is filled in (iam.ts).
     const federation = MARK8LY_ADMIN.url !== "";
     type IamPrincipal = import("./iam").IamPrincipal;
@@ -646,6 +646,23 @@ export default $config({
       permissions: ssmRead(paritySecrets),
       transform: { function: afterMigrate },
     });
+    // Support chat timeouts and 30-day retention. Readers also sweep lazily; this guarantees the purge when nobody is
+    // watching. It connects to the database directly (like Migrate), so it needs no platform-api invoke grant.
+    const chatSweepSecrets = { TESSERIX_DB_PASSWORD: "db/app-password" };
+    const chatSweep = new sst.aws.Function("ChatSweep", {
+      ...goFunction,
+      bundle: goBundle("chatsweep", "./cmd/chatsweep"),
+      memory: "256 MB",
+      timeout: "1 minute",
+      retries: 0,
+      vpc,
+      layers: [ssmLayer],
+      environment: { APP_ENV: "production", ...dbEnv, ...asLambdaSsm(chatSweepSecrets) },
+      permissions: ssmRead(chatSweepSecrets),
+      transform: { function: afterMigrate },
+    });
+    new sst.aws.Cron("ChatSweepSchedule", { schedule: "rate(5 minutes)", function: chatSweep.arn });
+
     // The entitlement pass asks mark8ly through platform-api, which reaches mark8ly only when
     // federation is on (MARK8LY_ADMIN.url filled in after mark8ly's production deploy); enabled
     // before that, every night would record a failed day. So it follows the same switch.
@@ -666,10 +683,13 @@ export default $config({
     const parityRole = parity.nodes.role.arn;
     // What each mark8ly role reads: the admin server relays merchants' platform tickets and shows the
     // announcement banner; the API Lambda and the workers task read the plan and promo catalogs.
+    const mark8lyDevAdminServer = accountRoleArn(MARK8LY_DEVELOPMENT.account, MARK8LY_DEVELOPMENT.roles.adminServer);
     const mark8lyCallers: [roleArn: string, capabilities: string[]][] = [
       [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.adminServer), ["product-support", "read-announcements"]],
       [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.marketplaceAdmin), ["read-plan-catalog", "read-promo-catalog"]],
       [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.backendTask), ["read-plan-catalog", "read-promo-catalog"]],
+      // Development stores chat with the same support team; their chats are tagged development (SUPPORT_CHAT_DEVELOPMENT_SUBJECTS).
+      [mark8lyDevAdminServer, ["product-support"]],
     ];
     // Both services sit behind mark8ly's one IAM function URL (no trailing slash). Federation is IAM-only: the registry takes no _AUTH and refuses a _SECRET.
     const mark8lyFederationEnv = (u: string) => ({
@@ -707,6 +727,7 @@ export default $config({
         COGNITO_CONSOLE_CLIENT_ID: client.id,
         // mark8ly's subjects are its roles in IAM_PRINCIPALS, so it needs no _SUBJECTS list.
         PRODUCT_SCOPE_PRODUCTS: "mark8ly",
+        SUPPORT_CHAT_DEVELOPMENT_SUBJECTS: mark8lyDevAdminServer,
         IAM_PRINCIPALS: $util.all([consoleRole, siteRole, parityRole]).apply(([c, s, p]) =>
           iamPrincipals([
             [c, { kind: "operator-proxy" }],

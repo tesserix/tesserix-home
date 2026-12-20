@@ -33,6 +33,8 @@ type Config struct {
 	SiteOrigin string
 	// ErasureHashKey is CRM_ERASURE_HASH_KEY (secret; never logged).
 	ErasureHashKey string
+	// ChatDevelopmentSubjects are machine subjects whose support chats are tagged development.
+	ChatDevelopmentSubjects []string
 }
 
 // Auth is the Zitadel wiring (ADR-003 D8).
@@ -219,6 +221,7 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.ProductScope = scope
+	cfg.ChatDevelopmentSubjects = splitList(os.Getenv("SUPPORT_CHAT_DEVELOPMENT_SUBJECTS"))
 
 	if raw := os.Getenv("IAM_PRINCIPALS"); raw != "" {
 		// Set but blank is a mistake, not "unset": silently falling back to
@@ -288,4 +291,14 @@ func (d Database) String() string {
 		"postgres://%s@%s:%s/%s?sslmode=%s (max_conns=%d)",
 		d.User, d.Host, d.Port, d.Name, d.SSLMode, d.MaxConns,
 	)
+}
+
+func splitList(raw string) []string {
+	var out []string
+	for _, v := range strings.Split(raw, ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
