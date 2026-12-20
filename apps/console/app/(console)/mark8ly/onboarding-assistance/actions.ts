@@ -1,4 +1,5 @@
 "use server";
+import { get } from "node:https";
 
 import { revalidatePath } from "next/cache";
 import { CapabilityError, getCurrentSession } from "@tesserix/platform-auth";
@@ -64,4 +65,37 @@ export async function changeRequestStatus(
   if (!result.value) return { ok: false, message: "That responder is unavailable. Refresh and select someone else." };
   revalidatePath(`/mark8ly/onboarding-assistance/${requestId}`);
   return { ok: true, value: undefined };
+}
+
+// Keep each binary server action below the buffered Lambda response limit.
+// The client supplies IDs only. Never proxy a client-provided URL or follow redirects.
+export async function getArchiveChunk(
+  environment: QueueEnvironment, requestId: string, fileId: string, offset: number, size: number,
+): Promise<OnboardingActionResult<string>> {
+  const failure = { ok: false, message: "Could not read a file. Refresh the request and try again." } as const;
+  if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(size) || offset < 0 || offset >= size || size > 15 * 1024 * 1024) return failure;
+  const link = await getDownloadLink(environment, requestId, fileId);
+  if (!link.ok) return link;
+  const end = Math.min(offset + 3 * 1024 * 1024, size) - 1;
+  try {
+    const url = new URL(link.value.url);
+    if (url.protocol !== "https:" || url.port || !/^[a-z0-9.-]+\.s3(?:\.[a-z0-9-]+)?\.amazonaws\.com$/.test(url.hostname)) return failure;
+    const value = await new Promise<Buffer>((resolve, reject) => {
+      get(url, { headers: { Range: `bytes=${offset}-${end}` }, signal: AbortSignal.timeout(20000) }, (res) => {
+        if (res.statusCode !== 206 || res.headers["content-range"] !== `bytes ${offset}-${end}/${size}` ||
+            Number(res.headers["content-length"]) !== end - offset + 1) {
+          res.destroy();
+          return reject(new Error("Unexpected file range"));
+        }
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("error", reject);
+        res.on("end", () => resolve(Buffer.concat(chunks)));
+      }).on("error", reject);
+    });
+    // OpenNext may treat the Flight response as text. Preserve arbitrary file bytes.
+    return value.length === end - offset + 1 ? { ok: true, value: value.toString("base64") } : failure;
+  } catch {
+    return failure;
+  }
 }

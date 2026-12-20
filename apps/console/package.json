@@ -35,6 +35,7 @@
     "@tesserix/platform-auth": "workspace:*",
     "@tesserix/web": "^2.3.0",
     "clsx": "^2.1.1",
+    "fflate": "0.8.4",
     "jose": "^6.2.4",
     "lucide-react": "^0.561.0",
     "next": "16.4.6",

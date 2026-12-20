@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { RequestDetail } from "@/lib/onboarding-requests";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-vi.mock("../actions", () => ({ changeRequestStatus: vi.fn(), getDownloadLink: vi.fn() }));
+vi.mock("../actions", () => ({ changeRequestStatus: vi.fn(), getArchiveChunk: vi.fn(), getDownloadLink: vi.fn() }));
 
 const { RequestPanel } = await import("./request-panel");
 
@@ -38,4 +38,44 @@ describe("RequestPanel", () => {
     expect(screen.getByText(/Waiting for the owner/)).toHaveTextContent("8 Dec 2026, 09:00 UTC");
     expect(screen.queryByRole("button", { name: "Send for review" })).toBeNull();
   });
+});
+
+const files = [
+  { id: "a", uploaded: true, relativePath: "data/items.csv", sizeBytes: 3, contentType: "text/csv" },
+  { id: "b", uploaded: false, relativePath: "data/draft.csv", sizeBytes: 4, contentType: "text/csv" },
+];
+it("offers one ZIP alongside the uploaded files during review", () => {
+  render(<RequestPanel environment="production" detail={{ ...base, status: "ready_for_review", files }} canRespond />);
+  expect(screen.getByRole("button", { name: "Download all (.zip)" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
+  expect(screen.queryByText(/draft.csv/)).toBeNull();
+});
+it.each([{ accessRevoked: true }, { filesDeleted: true }, { filesArchived: true }, { files: [] }])("hides ZIP when unavailable %o", (flags) => {
+  render(<RequestPanel environment="production" detail={{ ...base, files, ...flags }} canRespond />);
+  expect(screen.queryByText(/Download all/)).toBeNull();
+});
+it("does not offer ZIP to viewers", () => {
+  render(<RequestPanel environment="production" detail={{ ...base, files }} canRespond={false} />);
+  expect(screen.queryByText(/Download all/)).toBeNull();
+});
+
+it.each([true, false])("commits the local download only on success (%s)", async success => {
+  const { getArchiveChunk } = await import("../actions");
+  vi.mocked(getArchiveChunk).mockResolvedValueOnce(success
+    ? { ok: true, value: "AQID" }
+    : { ok: false, message: "Access ended." });
+  const stream = { write: vi.fn(), close: vi.fn(), abort: vi.fn(async () => {}) };
+  const picker = vi.fn(async () => ({ createWritable: async () => stream }));
+  vi.stubGlobal("showSaveFilePicker", picker);
+  try {
+    render(<RequestPanel environment="production" detail={{ ...base, files }} canRespond />);
+    fireEvent.click(screen.getByRole("button", { name: "Download all (.zip)" }));
+    await waitFor(() => expect(success ? stream.close : stream.abort).toHaveBeenCalledOnce());
+    expect(picker).toHaveBeenCalledWith({ suggestedName: "acme-setup.zip" });
+    expect(getArchiveChunk).toHaveBeenCalledWith("production", base.id, "a", 0, 3);
+    expect(success ? stream.abort : stream.close).not.toHaveBeenCalled();
+    if (!success) expect(screen.getByRole("alert")).toHaveTextContent("Access ended.");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
