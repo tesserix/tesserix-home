@@ -3,7 +3,8 @@ import { getCurrentSession, hasCapability } from "@tesserix/platform-auth";
 import { ConsolePageHeader } from "@/components/kit/page-header";
 import { requiresCapability } from "@/lib/internal-access";
 import { fetchOnboardingRequest, PlatformApiError } from "@/lib/platform-api";
-import { queueEnvironment, queuePath, statusLabel, type RequestDetail } from "@/lib/onboarding-requests";
+import { nextStatuses, queueEnvironment, queuePath, statusLabel, type RequestDetail } from "@/lib/onboarding-requests";
+import { onboardingAssignees } from "@/lib/onboarding-assignees";
 import { RequestPanel } from "./request-panel";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,13 @@ export default async function OnboardingRequestPage({ params, searchParams }: { 
     return <p role="alert" className="text-sm text-red-700">This request could not be read. Try again shortly.</p>;
   }
   const session = await getCurrentSession();
-  const canRespond = !requiresCapability() || hasCapability(session?.roles, "respond");
+  const canRespond = !!session && (!requiresCapability() || (
+    hasCapability(session.roles, "respond") &&
+    (environment === "production" || hasCapability(session.roles, "platform"))
+  ));
+  const staff = session && canRespond && nextStatuses(detail.status).length > 0
+    ? await onboardingAssignees(session, environment)
+    : [];
 
   return (
     <div className="space-y-6">
@@ -32,7 +39,7 @@ export default async function OnboardingRequestPage({ params, searchParams }: { 
         description={`${statusLabel(detail.status)} · ${detail.storeSlug} · ${detail.countryCode}`}
         breadcrumbs={[{ label: "Onboarding assistance", href: queuePath(environment) }, { label: detail.storeName }]}
       />
-      <RequestPanel key={environment + id} environment={environment} detail={detail} canRespond={canRespond} />
+      <RequestPanel key={environment + id} environment={environment} detail={detail} canRespond={canRespond} staff={staff} />
     </div>
   );
 }
