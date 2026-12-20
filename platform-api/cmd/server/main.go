@@ -36,6 +36,7 @@ import (
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/onboardingrequests"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/site"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/sources"
+	"github.com/tesserix/tesserix-home/platform-api/internal/modules/supportchat"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/tenants"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/tenantusage"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/tickets"
@@ -141,6 +142,9 @@ func run(log *slog.Logger) error {
 	// skips the guard.
 	httpx.RegisterModule(mux, verifier, "tickets", func(m *http.ServeMux) {
 		tickets.Register(m, tickets.Config{Pool: pool.Pool, Verifier: verifier, Log: log, Scope: cfg.ProductScope})
+	})
+	httpx.RegisterModule(mux, verifier, "supportchat", func(m *http.ServeMux) {
+		supportchat.Register(m, supportchat.Config{Pool: pool.Pool, Verifier: verifier, Log: log, Scope: cfg.ProductScope, DevelopmentSubjects: cfg.ChatDevelopmentSubjects})
 	})
 	httpx.RegisterModule(mux, verifier, "crm", func(m *http.ServeMux) {
 		crm.Register(m, crm.Config{Pool: pool.Pool, Verifier: verifier, Log: log})

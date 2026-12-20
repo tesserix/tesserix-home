@@ -58,6 +58,12 @@ export const MARK8LY_PRODUCTION = {
   },
 } as const;
 
+/** mark8ly development's admin server role, pinned in mark8ly's sst.config.ts. It files development-tagged support chats. */
+export const MARK8LY_DEVELOPMENT = {
+  account: "737498657979",
+  roles: { adminServer: "mark8ly-development-admin-server" },
+} as const;
+
 /**
  * mark8ly production's platform-admin function, which platform-api federates into over IAM. The name
  * and URL are mark8ly's generated ones (no trailing slash): if mark8ly ever replaces the function, both

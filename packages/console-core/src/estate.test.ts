@@ -60,7 +60,7 @@ describe("estate", () => {
     // migration fast-path queue.
     // Still not §2.3's three: see nav.ts for why arbitrage appeals and app
     // credentials are deferred rather than forgotten.
-    expect(mark8lyNav).toHaveLength(9);
+    expect(mark8lyNav).toHaveLength(10);
   });
 
   it("declares the contracts Mark8ly's rail renders from, and nothing for anyone else", () => {

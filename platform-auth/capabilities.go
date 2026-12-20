@@ -110,6 +110,10 @@ const (
 	// different readers. See capabilities.ts, the authority this mirrors.
 	CapReadAnnouncements Capability = "read-announcements"
 
+	// CapProductChat lets a product's machine relay its merchants' live support chats. Separate from
+	// CapProductSupport so the development role can chat without reaching production tickets.
+	CapProductChat Capability = "product-chat"
+
 	// CapReadEntitlements reads the compiled plan-feature entitlement matrix
 	// products declare under §8.2 (#618). Held by a Zitadel service user,
 	// never an operator.
@@ -144,7 +148,7 @@ var Capabilities = []Capability{
 	CapExecuteRefund, CapMassSend, CapHardDelete, CapPublishCatalog, CapRepoAdmin, CapManageFeatureFlags,
 	CapCRMImport,
 	CapReadPlanCatalog, CapReadPromoCatalog, CapProductSupport,
-	CapReadAnnouncements, CapReadEntitlements, CapSiteIntake,
+	CapReadAnnouncements, CapProductChat, CapReadEntitlements, CapSiteIntake,
 }
 
 // Surfaces say where a principal works.
@@ -165,7 +169,7 @@ var Verbs = []Capability{
 // it is rather than clarify it. Mirrors MACHINE_CAPABILITIES in
 // capabilities.ts.
 var Machines = []Capability{
-	CapReadPlanCatalog, CapReadPromoCatalog, CapProductSupport, CapReadAnnouncements,
+	CapReadPlanCatalog, CapReadPromoCatalog, CapProductSupport, CapReadAnnouncements, CapProductChat,
 	CapReadEntitlements, CapSiteIntake,
 }
 

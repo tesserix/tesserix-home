@@ -1,0 +1,100 @@
+// Support chat as platform-api serves it (module supportchat). The console never talks to a store directly:
+// every call is the signed-in operator's, and the environment tab decides which queue it reads.
+
+import { PlatformApiError, platformRequest } from "./platform-api";
+
+export type ChatEnvironment = "production" | "development";
+export type ChatStatus = "queued" | "active" | "closed";
+
+export interface Chat {
+  id: string;
+  environment: ChatEnvironment;
+  tenant_id: string;
+  tenant_name: string;
+  store_name: string;
+  requester_id: string;
+  requester_name: string;
+  requester_email?: string;
+  status: ChatStatus;
+  close_reason?: string;
+  assignee_id?: string;
+  assignee_name?: string;
+  queue_position?: number;
+  queued_at: string;
+  accepted_at?: string;
+  closed_at?: string;
+  customer_seen_at: string;
+  agent_seen_at?: string;
+  last_message_at: string;
+  last_message?: string;
+  reply_deadline?: string;
+  created_at: string;
+}
+
+export interface Message {
+  id: number;
+  chat_id: string;
+  author_type: "customer" | "agent" | "system";
+  author_name: string;
+  body: string;
+  client_id?: string;
+  created_at: string;
+}
+
+export interface Batch {
+  events: { seq: number; chat_id: string; type: string; payload: Record<string, unknown> }[];
+  cursor: number;
+}
+
+export const isEnvironment = (v: unknown): v is ChatEnvironment => v === "production" || v === "development";
+
+const UUID = /^[0-9a-fA-F-]{36}$/;
+export const isChatId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
+
+function post(path: string, body: unknown): RequestInit {
+  return { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
+}
+
+export async function listChats(environment: ChatEnvironment, statuses: ChatStatus[] = []): Promise<{ chats: Chat[]; cursor: number }> {
+  const q = new URLSearchParams({ environment });
+  if (statuses.length) q.set("status", statuses.join(","));
+  return (await platformRequest("support chats", `/v1/chats?${q}`)) as { chats: Chat[]; cursor: number };
+}
+
+export async function fetchThread(id: string): Promise<{ chat: Chat; messages: Message[] }> {
+  return (await platformRequest("support chat", `/v1/chats/${id}`)) as { chat: Chat; messages: Message[] };
+}
+
+export async function watch(environment: ChatEnvironment, after: number, waitSeconds: number, agentName: string): Promise<Batch> {
+  const q = new URLSearchParams({ environment, after: String(after), wait: String(waitSeconds), agent_name: agentName });
+  return (await platformRequest("support chat stream", `/v1/chats/events?${q}`)) as Batch;
+}
+
+export const acceptChat = (id: string, agentName: string) => platformRequest("accept chat", `/v1/chats/${id}/accept`, post("", { agent_name: agentName }));
+export const acceptNext = (environment: ChatEnvironment, agentName: string) =>
+  platformRequest("accept next chat", "/v1/chats/accept-next", post("", { environment, agent_name: agentName })) as Promise<{ chat: Chat }>;
+export const releaseChat = (id: string, agentName: string) => platformRequest("release chat", `/v1/chats/${id}/release`, post("", { agent_name: agentName }));
+export const closeChat = (id: string, agentName: string) => platformRequest("close chat", `/v1/chats/${id}/close`, post("", { agent_name: agentName }));
+export const sendReply = (id: string, agentName: string, body: string, clientId: string) =>
+  platformRequest("send reply", `/v1/chats/${id}/messages`, post("", { agent_name: agentName, body, client_id: clientId })) as Promise<{ message: Message }>;
+export const sendTyping = (id: string, agentName: string, typing: boolean) =>
+  platformRequest("typing", `/v1/chats/${id}/typing`, post("", { agent_name: agentName, typing }));
+
+/** The platform's stable conflict code, e.g. CHAT_NOT_QUEUED, for the UI to branch on. */
+export function chatErrorCode(error: unknown): string | undefined {
+  return error instanceof PlatformApiError ? error.code : undefined;
+}
+
+const MESSAGES: Record<string, string> = {
+  CHAT_NOT_QUEUED: "Another agent already took this chat.",
+  CHAT_CLOSED: "This chat has ended.",
+  CHAT_NOT_ACTIVE: "This chat is not in progress.",
+  NOT_ASSIGNEE: "This chat belongs to another agent.",
+  AGENT_AT_LIMIT: "You already have the maximum number of active chats. Finish one first.",
+  QUEUE_EMPTY: "Nobody is waiting in the queue.",
+};
+
+export function chatErrorMessage(error: unknown, fallback: string): string {
+  const code = chatErrorCode(error);
+  return (code && MESSAGES[code]) || fallback;
+}

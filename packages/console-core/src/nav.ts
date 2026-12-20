@@ -145,6 +145,8 @@ export const mark8lyNav: readonly NavEntry[] = [
   { name: "Delivery", route: "mark8ly.delivery", icon: "activity" },
   // Merchants asking the team to set their store up; sits with the other operator queues.
   { name: "Onboarding assistance", route: "mark8ly.onboardingAssistance", icon: "inbox" },
+  // Store owners asking the team for help live; sits with the other operator queues.
+  { name: "Support chat", route: "mark8ly.supportChat", icon: "message-square" },
   // Last. It was first when it was the only entry; it moves to the end
   // because it is the one entry still `pending`, and a rail whose first row
   // is an unclickable SOON badge reads as a rail that does not work. No

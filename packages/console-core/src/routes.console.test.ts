@@ -67,6 +67,7 @@ describe("consolePath", () => {
         id === "mark8ly.emailTemplates" ||
         id === "mark8ly.delivery" ||
         id === "mark8ly.onboardingAssistance" ||
+        id === "mark8ly.supportChat" ||
         id === "mark8ly.signups" ||
         id === "mark8ly.signupSessions" ||
         id === "mark8ly.announcements" ||
@@ -177,6 +178,7 @@ describe("console-native surfaces record no apps/web path", () => {
       "mark8ly.users",
       "mark8ly.delivery",
       "mark8ly.onboardingAssistance",
+      "mark8ly.supportChat",
       "platform.profile",
       "platform.auditLog",
       "platform.agentKeys",
