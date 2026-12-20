@@ -5,8 +5,34 @@
 // Only tokens both apps define are used (background, foreground, border and opacity modifiers).
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { AlertCircle, Check, Clock, SendHorizontal } from "lucide-react";
+import { AlertCircle, Check, Clock, FileText, Image as ImageIcon, Loader2, Paperclip, SendHorizontal, ShieldAlert, X } from "lucide-react";
 import { Avatar, AvatarFallback, Badge, Button, Textarea } from "@tesserix/web";
+
+export interface ChatFile {
+  id: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+  /** Scan state: only "clean" files can be opened. */
+  status: "pending" | "scanning" | "clean" | "blocked" | "rejected";
+}
+
+/** A file being uploaded in the composer before the message is sent. */
+export interface PendingFile {
+  key: string;
+  filename: string;
+  sizeBytes: number;
+  state: "uploading" | "checking" | "ready" | "failed";
+  error?: string;
+}
+
+export const ACCEPT = ".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv";
+
+export function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
 
 export interface ChatBubble {
   key: string;
@@ -15,6 +41,7 @@ export interface ChatBubble {
   body: string;
   at: string;
   status?: "sending" | "failed" | "sent";
+  files?: ChatFile[];
 }
 
 const cx = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" ");
@@ -68,7 +95,36 @@ function StatusMark({ status }: { status?: ChatBubble["status"] }) {
   return null;
 }
 
-export function MessageList({ messages, typingLabel, empty, className }: { messages: ChatBubble[]; typingLabel?: string; empty?: ReactNode; className?: string }) {
+function FileChip({ file, own, onOpen }: { file: ChatFile; own: boolean; onOpen?: (id: string) => void }) {
+  const Icon = file.contentType.startsWith("image/") ? ImageIcon : FileText;
+  const open = file.status === "clean" && onOpen;
+  const note =
+    file.status === "clean" ? formatSize(file.sizeBytes)
+    : file.status === "blocked" ? "Blocked by security scan"
+    : file.status === "rejected" ? "Rejected"
+    : "Checking for viruses…";
+  return (
+    <button
+      type="button"
+      disabled={!open}
+      onClick={() => onOpen?.(file.id)}
+      aria-label={`${file.filename}, ${note}`}
+      className={cx(
+        "flex w-full max-w-64 items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-xs transition-colors",
+        own ? "border-background/20 bg-background/10 text-background" : "border-border bg-background text-foreground",
+        open ? "hover:opacity-80" : "cursor-default opacity-80",
+      )}
+    >
+      {file.status === "blocked" || file.status === "rejected" ? <ShieldAlert className="size-4 shrink-0 text-red-500" /> : file.status === "clean" ? <Icon className="size-4 shrink-0" /> : <Loader2 className="size-4 shrink-0 animate-spin" />}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{file.filename}</span>
+        <span className="block opacity-70">{note}</span>
+      </span>
+    </button>
+  );
+}
+
+export function MessageList({ messages, typingLabel, empty, className, onOpenFile }: { messages: ChatBubble[]; typingLabel?: string; empty?: ReactNode; className?: string; onOpenFile?: (id: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
 
@@ -123,6 +179,11 @@ export function MessageList({ messages, typingLabel, empty, className }: { messa
                     )}
                   >
                     {m.body}
+                    {m.files && m.files.length > 0 && (
+                      <div className={cx("flex flex-col gap-1.5", m.body && "mt-2")}>
+                        {m.files.map((f) => <FileChip key={f.id} file={f} own={m.kind === "own"} onOpen={onOpenFile} />)}
+                      </div>
+                    )}
                   </div>
                   <span className="mt-1 flex items-center gap-1 px-1 text-[11px] text-foreground/40">
                     {formatTime(m.at)}
@@ -141,10 +202,13 @@ export function MessageList({ messages, typingLabel, empty, className }: { messa
 }
 
 export function Composer({
-  value, onChange, onSend, disabled, busy, placeholder, maxLength = 4000, sendLabel = "Send", leading,
+  value, onChange, onSend, disabled, busy, placeholder, maxLength = 4000, sendLabel = "Send", leading, pending, onPickFiles, onRemoveFile,
 }: {
   value: string; onChange: (v: string) => void; onSend: () => void; disabled?: boolean; busy?: boolean; placeholder?: string; maxLength?: number; sendLabel?: string; leading?: ReactNode;
+  /** Files being attached; passing onPickFiles shows the paperclip. */
+  pending?: PendingFile[]; onPickFiles?: (files: File[]) => void; onRemoveFile?: (key: string) => void;
 }) {
+  const picker = useRef<HTMLInputElement>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -152,10 +216,46 @@ export function Composer({
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [value]);
-  const canSend = !disabled && !busy && value.trim().length > 0;
+  const settling = pending?.some((f) => f.state === "uploading" || f.state === "checking") ?? false;
+  const ready = pending?.filter((f) => f.state === "ready").length ?? 0;
+  const canSend = !disabled && !busy && !settling && (value.trim().length > 0 || ready > 0);
   return (
     <div className="border-t border-border bg-background px-4 py-3 sm:px-6">
+      {pending && pending.length > 0 && (
+        <ul className="mb-2 flex flex-wrap gap-2" aria-label="Attachments">
+          {pending.map((f) => (
+            <li key={f.key} className={cx("flex max-w-56 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs", f.state === "failed" ? "border-red-500/50 text-red-700" : "border-border")}>
+              {f.state === "failed" ? <AlertCircle className="size-3.5 shrink-0" /> : f.state === "ready" ? <Check className="size-3.5 shrink-0 text-emerald-600" /> : <Loader2 className="size-3.5 shrink-0 animate-spin" />}
+              <span className="min-w-0">
+                <span className="block truncate">{f.filename}</span>
+                <span className="block text-[11px] opacity-60">{f.state === "failed" ? f.error : f.state === "uploading" ? "Uploading…" : f.state === "checking" ? "Checking…" : formatSize(f.sizeBytes)}</span>
+              </span>
+              <button type="button" aria-label={`Remove ${f.filename}`} onClick={() => onRemoveFile?.(f.key)} className="shrink-0 rounded p-0.5 hover:bg-foreground/10"><X className="size-3" /></button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="flex items-end gap-2 rounded-2xl border border-border bg-background p-2 shadow-xs focus-within:ring-2 focus-within:ring-foreground/15">
+        {onPickFiles && (
+          <>
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              hidden
+              accept={ACCEPT}
+              aria-label="Attach files"
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                e.target.value = "";
+                if (files.length) onPickFiles(files);
+              }}
+            />
+            <Button type="button" variant="ghost" size="icon" aria-label="Attach a file" disabled={disabled} onClick={() => picker.current?.click()} className="size-9 shrink-0 rounded-xl">
+              <Paperclip className="size-4" />
+            </Button>
+          </>
+        )}
         {leading}
         <Textarea
           ref={ref}
@@ -179,7 +279,7 @@ export function Composer({
         </Button>
       </div>
       <p className="mt-1.5 flex justify-between px-1 text-[11px] text-foreground/40">
-        <span>Enter to send · Shift+Enter for a new line</span>
+        <span>Enter to send · Shift+Enter for a new line{onPickFiles ? " · png, jpg, gif, webp up to 5 MB; pdf 10 MB; txt, csv" : ""}</span>
         {value.length > maxLength * 0.9 && <span>{value.length}/{maxLength}</span>}
       </p>
     </div>
