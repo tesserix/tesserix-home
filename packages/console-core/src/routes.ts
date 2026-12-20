@@ -396,6 +396,13 @@ export const ROUTES = {
     product: "mark8ly",
   },
 
+  // Live chat with store owners: queue, accept, reply. `support`, like the ticket queue; replying needs `respond`.
+  "mark8ly.supportChat": {
+    console: "/mark8ly/support-chat",
+    capability: "support",
+    product: "mark8ly",
+  },
+
   // Platform rail. The console owns their identity so the rail can be built
   // from one source; none of the surfaces is built here yet.
   // Served at the console root: the estate map already lives there, and it is the only way back to the

@@ -47,6 +47,7 @@ describe("mark8lyNav", () => {
       "Email templates",
       "Delivery",
       "Onboarding assistance",
+      "Support chat",
       "Migration fast-path review",
     ]);
     expect(navItems(mark8lyNav).map((item) => item.route)).toEqual([
@@ -58,6 +59,7 @@ describe("mark8lyNav", () => {
       "mark8ly.emailTemplates",
       "mark8ly.delivery",
       "mark8ly.onboardingAssistance",
+      "mark8ly.supportChat",
       "mark8ly.migrationFastPath",
     ]);
   });

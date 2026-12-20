@@ -265,7 +265,7 @@ async function platformCall(
  * has fixture builders for both shapes, named so a test has to choose one on
  * purpose.
  */
-async function platformRequest(
+export async function platformRequest(
   label: string,
   path: string,
   init: RequestInit = {},
