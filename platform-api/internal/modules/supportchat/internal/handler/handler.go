@@ -431,7 +431,7 @@ func (h *Handler) operatorEvents(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	a, err := agentID(r, r.URL.Query().Get("agent_name"))
+	a, err := agentID(r, r.Header.Get("X-Agent-Name"))
 	if err != nil {
 		h.fail(w, r, err)
 		return

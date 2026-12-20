@@ -792,7 +792,8 @@ export default $config({
         COGNITO_CONSOLE_CLIENT_ID: client.id,
         // mark8ly's subjects are its roles in IAM_PRINCIPALS, so it needs no _SUBJECTS list.
         PRODUCT_SCOPE_PRODUCTS: "mark8ly",
-        SUPPORT_CHAT_DEVELOPMENT_SUBJECTS: mark8lyDevAdminServer,
+        // IAM callers are identified as "iam:<role arn>" (platform-auth iam.go).
+        SUPPORT_CHAT_DEVELOPMENT_SUBJECTS: `iam:${mark8lyDevAdminServer}`,
         SUPPORT_CHAT_ATTACHMENTS_BUCKET: chatFiles.bucket,
         IAM_PRINCIPALS: $util.all([consoleRole, siteRole, parityRole]).apply(([c, s, p]) =>
           iamPrincipals([
