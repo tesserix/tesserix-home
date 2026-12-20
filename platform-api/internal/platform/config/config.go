@@ -35,6 +35,8 @@ type Config struct {
 	ErasureHashKey string
 	// ChatDevelopmentSubjects are machine subjects whose support chats are tagged development.
 	ChatDevelopmentSubjects []string
+	// ChatAttachmentsBucket enables support chat file attachments; empty turns them off.
+	ChatAttachmentsBucket string
 }
 
 // Auth is the Zitadel wiring (ADR-003 D8).
@@ -222,6 +224,7 @@ func Load() (Config, error) {
 	}
 	cfg.ProductScope = scope
 	cfg.ChatDevelopmentSubjects = splitList(os.Getenv("SUPPORT_CHAT_DEVELOPMENT_SUBJECTS"))
+	cfg.ChatAttachmentsBucket = os.Getenv("SUPPORT_CHAT_ATTACHMENTS_BUCKET")
 
 	if raw := os.Getenv("IAM_PRINCIPALS"); raw != "" {
 		// Set but blank is a mistake, not "unset": silently falling back to

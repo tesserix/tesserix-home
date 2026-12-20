@@ -14,6 +14,7 @@ import (
 
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/supportchat/internal/repository"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/supportchat/internal/service"
+	"github.com/tesserix/tesserix-home/platform-api/internal/modules/supportchat/internal/storage"
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/auth"
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/productscope"
 	"github.com/tesserix/tesserix-home/platform-api/internal/platform/testdb"
@@ -33,20 +34,25 @@ type parser struct{ claims atomic.Pointer[auth.Claims] }
 func (p *parser) Parse(context.Context, string) (*auth.Claims, error) { return p.claims.Load(), nil }
 
 type env struct {
-	t   *testing.T
-	srv http.Handler
-	p   *parser
+	t     *testing.T
+	srv   http.Handler
+	p     *parser
+	files *storage.Fake
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return build(t, storage.NewFake()) }
+
+func newEnvWithoutStore(t *testing.T) *env { return build(t, nil) }
+
+func build(t *testing.T, files *storage.Fake) *env {
 	t.Helper()
 	p := &parser{}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	svc := service.New(repository.New(testdb.New(t), repository.DefaultLimits()), service.Options{PollEvery: 20 * time.Millisecond})
+	svc := service.New(repository.New(testdb.New(t), repository.DefaultLimits()), service.Options{PollEvery: 20 * time.Millisecond, Store: store(files)})
 	scope := productscope.NewRegistry(map[string]string{devBot: "mark8ly", prodBot: "mark8ly"})
 	mux := http.NewServeMux()
 	New(svc, log, scope, []string{devBot}).Routes(mux, auth.NewVerifier(p, project))
-	return &env{t: t, srv: mux, p: p}
+	return &env{t: t, srv: mux, p: p, files: files}
 }
 
 func (e *env) as(subject string, roles ...string) {
@@ -252,4 +258,12 @@ func TestDevelopmentChatsNeedPlatformAccessOnEveryRoute(t *testing.T) {
 	if st, _ := e.do("POST", "/v1/chats/"+liveID+"/accept", map[string]any{"agent_name": "A"}); st != 200 {
 		t.Errorf("a production chat must be acceptable with support+respond, got %d", st)
 	}
+}
+
+// store avoids the typed-nil interface trap: a nil *Fake must mean "no store".
+func store(f *storage.Fake) storage.Store {
+	if f == nil {
+		return nil
+	}
+	return f
 }

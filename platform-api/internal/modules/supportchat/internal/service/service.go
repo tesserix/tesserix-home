@@ -12,6 +12,7 @@ import (
 
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/supportchat/internal/domain"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/supportchat/internal/repository"
+	"github.com/tesserix/tesserix-home/platform-api/internal/modules/supportchat/internal/storage"
 )
 
 var (
@@ -41,10 +42,14 @@ type Repo interface {
 	Head(ctx context.Context) (int64, error)
 	Events(ctx context.Context, f repository.Filter, after int64, limit int) ([]domain.Event, error)
 	Sweep(ctx context.Context, now time.Time) (repository.SweepResult, error)
+	NewAttachment(ctx context.Context, a domain.Attachment, now time.Time) (domain.Attachment, error)
+	Attachment(ctx context.Context, chatID, id string) (domain.Attachment, error)
+	MoveAttachment(ctx context.Context, id string, from, to domain.AttachmentStatus, now time.Time) (bool, error)
 }
 
 type Service struct {
 	repo       Repo
+	store      storage.Store
 	now        func() time.Time
 	pollEvery  time.Duration
 	sweepEvery time.Duration
@@ -57,6 +62,8 @@ type Options struct {
 	Now        func() time.Time
 	PollEvery  time.Duration
 	SweepEvery time.Duration
+	// Store enables attachments; nil answers every attachment route as not configured.
+	Store storage.Store
 }
 
 func New(repo Repo, o Options) *Service {
@@ -69,7 +76,7 @@ func New(repo Repo, o Options) *Service {
 	if o.SweepEvery <= 0 {
 		o.SweepEvery = 30 * time.Second
 	}
-	return &Service{repo: repo, now: o.Now, pollEvery: o.PollEvery, sweepEvery: o.SweepEvery}
+	return &Service{repo: repo, store: o.Store, now: o.Now, pollEvery: o.PollEvery, sweepEvery: o.SweepEvery}
 }
 
 // Customer is the merchant-side identity a product relays; the product vouches for it.
@@ -115,9 +122,9 @@ func (s *Service) owned(ctx context.Context, c Caller, id string) (domain.Chat, 
 	return chat, nil
 }
 
-func cleanBody(body string) (string, error) {
+func cleanBody(body string, attachments int) (string, error) {
 	body = strings.TrimSpace(body)
-	if body == "" {
+	if body == "" && attachments == 0 {
 		return "", refuse("a message cannot be empty")
 	}
 	if utf8.RuneCountInString(body) > domain.MaxBody {
@@ -158,7 +165,7 @@ func (s *Service) Start(ctx context.Context, c Caller, in StartInput) (domain.Ch
 	if err := c.validate(); err != nil {
 		return domain.Chat{}, domain.Message{}, err
 	}
-	body, err := cleanBody(in.Body)
+	body, err := cleanBody(in.Body, 0)
 	if err != nil {
 		return domain.Chat{}, domain.Message{}, err
 	}
@@ -245,12 +252,12 @@ func (s *Service) CustomerThread(ctx context.Context, c Caller, id string, after
 	return t, err
 }
 
-func (s *Service) CustomerSend(ctx context.Context, c Caller, id, body, clientID string) (domain.Message, error) {
+func (s *Service) CustomerSend(ctx context.Context, c Caller, id, body, clientID string, attachmentIDs ...string) (domain.Message, error) {
 	chat, err := s.owned(ctx, c, id)
 	if err != nil {
 		return domain.Message{}, err
 	}
-	body, err = cleanBody(body)
+	body, err = cleanBody(body, len(attachmentIDs))
 	if err != nil {
 		return domain.Message{}, err
 	}
@@ -259,7 +266,7 @@ func (s *Service) CustomerSend(ctx context.Context, c Caller, id, body, clientID
 		return domain.Message{}, err
 	}
 	m, _, _, err := s.repo.Post(ctx, chat.ID, domain.Message{
-		AuthorType: domain.AuthorCustomer, AuthorID: c.Customer.ID, AuthorName: chat.RequesterName, Body: body, ClientID: cid}, s.now())
+		AuthorType: domain.AuthorCustomer, AuthorID: c.Customer.ID, AuthorName: chat.RequesterName, Body: body, ClientID: cid, AttachmentIDs: attachmentIDs}, s.now())
 	return customerMessage(m), err
 }
 
@@ -376,7 +383,7 @@ func (s *Service) AgentClose(ctx context.Context, id string, a repository.Agent)
 }
 
 // AgentSend posts as the chat's assignee only; an agent cannot speak in a chat they do not hold.
-func (s *Service) AgentSend(ctx context.Context, id, body, clientID string, a repository.Agent) (domain.Message, error) {
+func (s *Service) AgentSend(ctx context.Context, id, body, clientID string, a repository.Agent, attachmentIDs ...string) (domain.Message, error) {
 	a, err := agent(a)
 	if err != nil {
 		return domain.Message{}, err
@@ -391,14 +398,14 @@ func (s *Service) AgentSend(ctx context.Context, id, body, clientID string, a re
 	if chat.Status != domain.StatusActive || chat.AssigneeID != a.ID {
 		return domain.Message{}, refuse("accept this chat before replying")
 	}
-	if body, err = cleanBody(body); err != nil {
+	if body, err = cleanBody(body, len(attachmentIDs)); err != nil {
 		return domain.Message{}, err
 	}
 	cid, err := cleanClientID(clientID)
 	if err != nil {
 		return domain.Message{}, err
 	}
-	m, _, _, err := s.repo.Post(ctx, id, domain.Message{AuthorType: domain.AuthorAgent, AuthorID: a.ID, AuthorName: a.Name, Body: body, ClientID: cid}, s.now())
+	m, _, _, err := s.repo.Post(ctx, id, domain.Message{AuthorType: domain.AuthorAgent, AuthorID: a.ID, AuthorName: a.Name, Body: body, ClientID: cid, AttachmentIDs: attachmentIDs}, s.now())
 	return m, err
 }
 
