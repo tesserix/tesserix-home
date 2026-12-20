@@ -4,16 +4,17 @@ import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Callout, CalloutDescription, Combobox, Textarea } from "@tesserix/web";
 import { formatWhen, nextStatuses, queuePath, statusLabel, type QueueEnvironment, type RequestDetail } from "@/lib/onboarding-requests";
-import { ChevronDown, LockKeyhole, UserRound } from "lucide-react";
+import { FileArchive, ChevronDown, LockKeyhole, UserRound } from "lucide-react";
 import type { Assignee } from "@/lib/onboarding-assignees";
-import { changeRequestStatus, getDownloadLink } from "../actions";
+import { saveArchive } from "./archive";
+import { changeRequestStatus, getArchiveChunk, getDownloadLink } from "../actions";
 
 const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const when = formatWhen;
 
 export function RequestPanel({ environment, detail, canRespond, staff = [] }: { environment: QueueEnvironment; detail: RequestDetail; canRespond: boolean; staff?: readonly Assignee[] }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [busy, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState(detail.staffNote);
   const noteId = useId();
@@ -26,6 +27,36 @@ export function RequestPanel({ environment, detail, canRespond, staff = [] }: { 
   const [assignee, setAssignee] = useState(detail.assignee || staff[0]?.email || "");
   const selected = options.find((option) => option.value === assignee);
   const open = !detail.accessRevoked && !detail.filesArchived && !detail.filesDeleted;
+
+  const files = detail.files.filter(f => f.uploaded);
+  const [controller, setController] = useState<AbortController | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [zipError, setZipError] = useState("");
+  const pending = busy || !!controller;
+
+  async function downloadAll() {
+    const task = new AbortController();
+    setController(task);
+    setProgress(0);
+    setZipError("");
+    setError(null);
+    let failure = "Could not create the ZIP. Try again or download files individually.";
+    try {
+      await saveArchive(`${detail.storeSlug}-setup.zip`, files, async (id, offset, size) => {
+        task.signal.throwIfAborted();
+        const result = await getArchiveChunk(environment, detail.id, id, offset, size);
+        if (!result.ok) {
+          failure = result.message;
+          throw new Error(failure);
+        }
+        return Uint8Array.from(atob(result.value), char => char.charCodeAt(0));
+      }, setProgress, task.signal);
+    } catch (cause) {
+      if (!task.signal.aborted && !(cause instanceof DOMException && cause.name === "AbortError")) setZipError(failure);
+    } finally {
+      setController(null);
+    }
+  }
 
   const download = (fileId: string) => {
     setError(null);
@@ -67,7 +98,25 @@ export function RequestPanel({ environment, detail, canRespond, staff = [] }: { 
       </section>
 
       <section className="rounded border p-4 text-sm">
-        <h2 className="font-medium">Files</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-medium">Files</h2>
+          {open && canRespond && files.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3">
+              <span role="status" className="text-xs text-muted-foreground tabular-nums">
+                {controller ? (progress ? `Preparing file ${progress} of ${files.length}` : "Preparing ZIP…")
+                  : `${files.length} ${files.length === 1 ? "file" : "files"} · ${bytes(files.reduce((sum, f) => sum + f.sizeBytes, 0))}`}
+              </span>
+              {controller ? (
+                <Button size="sm" variant="outline" onClick={() => controller.abort()}>Cancel</Button>
+              ) : (
+                <Button size="sm" disabled={pending} onClick={downloadAll}>
+                  <FileArchive aria-hidden className="size-4" /> Download all (.zip)
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+        {zipError && <p role="alert" className="mt-2 text-destructive">{zipError}</p>}
         {!open ? (
           <p className="mt-2 text-muted-foreground">
             {detail.filesDeleted
@@ -78,7 +127,7 @@ export function RequestPanel({ environment, detail, canRespond, staff = [] }: { 
           </p>
         ) : (
           <ul className="mt-2 divide-y">
-            {detail.files.filter((f) => f.uploaded).map((f) => (
+            {files.map((f) => (
               <li key={f.id} className="flex items-center justify-between gap-3 py-2">
                 <span className="truncate">{f.relativePath} <span className="text-muted-foreground">· {bytes(f.sizeBytes)}</span></span>
                 <Button size="sm" variant="outline" disabled={!canRespond || pending} onClick={() => download(f.id)}>Download</Button>

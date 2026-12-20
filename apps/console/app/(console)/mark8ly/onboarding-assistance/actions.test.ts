@@ -9,7 +9,7 @@ vi.mock("@tesserix/platform-auth", () => ({
   CapabilityError: class extends Error {},
 }));
 vi.mock("@/lib/auth/operator", () => ({ checkOperatorCapabilityLive: gate }));
-vi.mock("@/lib/platform-api", () => ({ postOnboardingStatus: write }));
+vi.mock("@/lib/platform-api", () => ({ postOnboardingStatus: write, fetchOnboardingDownload: vi.fn() }));
 vi.mock("@/lib/onboarding-assignees", () => ({ onboardingAssignees: directory }));
 import { changeRequestStatus } from "./actions";
 
@@ -27,4 +27,27 @@ it("checks live development permissions and sends the selected responder and tri
   expect(write).toHaveBeenCalledWith("development", id, {
     status: "ready_for_review", staff_note: "Verified", assignee: "lee@example.test",
   });
+});
+
+import { fetchOnboardingDownload } from "@/lib/platform-api";
+import { getArchiveChunk } from "./actions";
+import { get } from "node:https";
+import { Readable } from "node:stream";
+vi.mock("node:https", () => ({ get: vi.fn() }));
+
+it("checks permission for each chunk and never fetches after access ends", async () => {
+  gate.mockRejectedValueOnce(new Error("revoked"));
+  expect((await getArchiveChunk("production", id, id, 0, 3)).ok).toBe(false);
+  expect(get).not.toHaveBeenCalled();
+});
+it("returns only the requested range from private storage", async () => {
+  vi.mocked(fetchOnboardingDownload).mockResolvedValue({ url: "https://test.s3.ap-south-1.amazonaws.com/example", expiresAt: "" });
+  vi.mocked(get).mockImplementationOnce(((_url: URL, options: {headers: {Range: string}}, callback: (r: Readable) => void) => {
+    expect(options.headers.Range).toBe("bytes=0-2");
+    callback(Object.assign(Readable.from([Buffer.from("abc")]), {
+      statusCode: 206, headers: { "content-range": "bytes 0-2/3", "content-length": "3" },
+    }));
+    return { on: vi.fn() };
+  }) as unknown as typeof get);
+  expect(await getArchiveChunk("production", id, id, 0, 3)).toEqual({ ok: true, value: "YWJj" });
 });
