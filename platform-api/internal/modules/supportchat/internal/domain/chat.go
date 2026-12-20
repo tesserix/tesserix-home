@@ -90,6 +90,10 @@ type Message struct {
 	Body       string     `json:"body"`
 	ClientID   string     `json:"client_id,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
+	// Attachments are metadata only; bytes are fetched through a presigned download once scanned clean.
+	Attachments []Attachment `json:"attachments,omitempty"`
+	// AttachmentIDs is input to Post and never serialised.
+	AttachmentIDs []string `json:"-"`
 }
 
 type EventType string

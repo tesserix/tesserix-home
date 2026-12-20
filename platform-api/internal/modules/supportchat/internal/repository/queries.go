@@ -186,7 +186,9 @@ func (r *Repository) Sweep(ctx context.Context, now time.Time) (SweepResult, err
 		return res, err
 	}
 	res.EventsPurged = int(tag.RowsAffected())
-	return res, nil
+	// Objects of unsent uploads expire with the bucket lifecycle rule.
+	_, err = r.PurgeOrphans(ctx, now)
+	return res, err
 }
 
 func (r *Repository) sweepClosed(ctx context.Context, tx pgx.Tx, now time.Time, reason domain.CloseReason, cond string, cutoff time.Time, notice string) (int, error) {

@@ -229,6 +229,9 @@ func (r *Repository) Post(ctx context.Context, chatID string, msg domain.Message
 		}
 		out = existing(msg, out)
 		out.ChatID = chatID
+		if e = r.attach(ctx, tx, &out, msg.AttachmentIDs); e != nil {
+			return e
+		}
 		switch msg.AuthorType {
 		case domain.AuthorCustomer:
 			_, e = tx.Exec(ctx, `UPDATE support_chats SET last_message_at = $2, customer_seen_at = $2,
@@ -276,7 +279,10 @@ func (r *Repository) Messages(ctx context.Context, chatID string, afterID int64,
 		m.AuthorType = domain.AuthorType(at)
 		out = append(out, m)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, r.hydrate(ctx, out)
 }
 
 // Agent identifies who is acting on the operator side.

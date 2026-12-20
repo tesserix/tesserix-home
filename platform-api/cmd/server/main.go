@@ -144,7 +144,7 @@ func run(log *slog.Logger) error {
 		tickets.Register(m, tickets.Config{Pool: pool.Pool, Verifier: verifier, Log: log, Scope: cfg.ProductScope})
 	})
 	httpx.RegisterModule(mux, verifier, "supportchat", func(m *http.ServeMux) {
-		supportchat.Register(m, supportchat.Config{Pool: pool.Pool, Verifier: verifier, Log: log, Scope: cfg.ProductScope, DevelopmentSubjects: cfg.ChatDevelopmentSubjects})
+		supportchat.Register(m, supportchat.Config{Pool: pool.Pool, Verifier: verifier, Log: log, Scope: cfg.ProductScope, DevelopmentSubjects: cfg.ChatDevelopmentSubjects, AttachmentsBucket: cfg.ChatAttachmentsBucket})
 	})
 	httpx.RegisterModule(mux, verifier, "crm", func(m *http.ServeMux) {
 		crm.Register(m, crm.Config{Pool: pool.Pool, Verifier: verifier, Log: log})
