@@ -118,3 +118,9 @@ export function chatErrorMessage(error: unknown, fallback: string): string {
   const code = chatErrorCode(error);
   return (code && MESSAGES[code]) || fallback;
 }
+
+/** What merchants see next to a reply: the first name, never an email address. */
+export function agentName(session: { name?: string; email: string }): string {
+  const raw = (session.name?.trim() || session.email.split("@")[0] || "Support").split(/\s+/)[0];
+  return raw.slice(0, 60);
+}
