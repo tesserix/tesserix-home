@@ -315,6 +315,12 @@ func (s *Service) List(ctx context.Context, in ListInput) (ListResult, error) {
 	return ListResult{Chats: chats, Cursor: head}, err
 }
 
+// EnvironmentOf reports which environment a chat belongs to, so a route can gate on the resource itself.
+func (s *Service) EnvironmentOf(ctx context.Context, id string) (domain.Environment, error) {
+	chat, err := s.repo.Get(ctx, id)
+	return chat.Environment, err
+}
+
 func (s *Service) OperatorThread(ctx context.Context, id string, after int64) (Thread, error) {
 	chat, err := s.repo.Get(ctx, id)
 	if err != nil {
