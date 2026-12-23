@@ -229,6 +229,13 @@ actions and platform-api's `GET /v1/tenants/{id}/purge/preview` and
 `POST /v1/tenants/{id}/purge` each require `platform` AND `hard-delete`.
 platform-api also refuses unless mark8ly reports the store as suspended.
 
+`manage-maintenance` is a **verb** on `/mark8ly/maintenance` (mark8ly#1576).
+The page itself needs `platform`, so any platform operator can see whether
+maintenance is on and the change history. Turning it on, changing it or
+turning it off needs `platform` AND `manage-maintenance`, checked by the
+server action and by platform-api's `PUT /v1/maintenance/{product}`. Held by
+super-admin only.
+
 ### Capabilities that guard no surface
 
 `publish-catalog`, `adjust-balance`, `execute-refund` are **verbs**, asserted by
@@ -238,9 +245,10 @@ its own.
 The **machine** capabilities described above guard no console surface either,
 and they do not all guard the same kind of thing:
 
-- `read-plan-catalog`, `read-promo-catalog`, `read-announcements` and
-  `product-support` each guard a versioned API route — a product reading a
-  contract the console publishes.
+- `read-plan-catalog`, `read-promo-catalog`, `read-announcements`,
+  `read-maintenance` and `product-support` each guard a versioned API route —
+  a product reading a contract the console publishes. `read-maintenance`
+  guards `GET /v1/maintenance` (docs/MAINTENANCE-API.md).
 - `read-entitlements` guards **no route of its own**. It is an alternative on
   `GET /v1/billing/entitlements`, which an operator reaches with `billing`;
   the machine capability exists so an unattended caller can reach that one

@@ -682,10 +682,11 @@ export default $config({
     const siteRole = roleArn(site.nodes.server!);
     const parityRole = parity.nodes.role.arn;
     // What each mark8ly role reads: the admin server relays merchants' platform tickets and shows the
-    // announcement banner; the API Lambda and the workers task read the plan and promo catalogs.
+    // announcement banner, and polls maintenance (mark8ly#1576); the API Lambda and the workers task read the
+    // plan and promo catalogs. Storefront and onboarding cannot poll maintenance until mark8ly pins their roles.
     const mark8lyDevAdminServer = accountRoleArn(MARK8LY_DEVELOPMENT.account, MARK8LY_DEVELOPMENT.roles.adminServer);
     const mark8lyCallers: [roleArn: string, capabilities: string[]][] = [
-      [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.adminServer), ["product-support", "product-chat", "read-announcements"]],
+      [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.adminServer), ["product-support", "product-chat", "read-announcements", "read-maintenance"]],
       [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.marketplaceAdmin), ["read-plan-catalog", "read-promo-catalog"]],
       [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.backendTask), ["read-plan-catalog", "read-promo-catalog"]],
       // Development stores chat with the same support team; their chats are tagged development (SUPPORT_CHAT_DEVELOPMENT_SUBJECTS).
