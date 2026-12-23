@@ -167,6 +167,9 @@ describe("the capability set is a contract with Zitadel", () => {
       "manage-maintenance",
       // mark8ly#1576. A machine capability, so it locks no operator out.
       "read-maintenance",
+      // An operator verb that super-admin receives through the pre-token
+      // trigger; nobody else holds it.
+      "manage-development",
     ]);
   });
 
@@ -419,6 +422,8 @@ describe("maintenance capabilities", () => {
     expect(hasCapability(["read", "platform"], "manage-maintenance")).toBe(false);
     expect(hasCapability(["read-announcements"], "read-maintenance")).toBe(false);
     expect(hasCapability(["read-maintenance"], "read-announcements")).toBe(false);
+    expect(RISK_CAPABILITIES).toContain("manage-development");
+    expect(hasCapability(["read", "platform", "manage-maintenance"], "manage-development")).toBe(false);
   });
 });
 

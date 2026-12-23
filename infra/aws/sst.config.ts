@@ -258,7 +258,7 @@ export default $config({
       { dependsOn: [cimdPolicy] },
     );
     // ─── Platform: shared inputs ────────────────────────────────────────
-    const { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_CALLERS, MARK8LY_DEVELOPMENT, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } = await import("./iam");
+    const { crossAccountUrlGrants, developmentSubjects, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_CALLERS, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } = await import("./iam");
     // One switch for console → mark8ly federation: on once MARK8LY_ADMIN.url is filled in (iam.ts).
     const federation = MARK8LY_ADMIN.url !== "";
     type IamPrincipal = import("./iam").IamPrincipal;
@@ -393,6 +393,8 @@ export default $config({
       STRIPE_RESTRICTED_READ_KEY_TEST: "stripe/restricted-read-key-test",
       STRIPE_RESTRICTED_READ_KEY_LIVE: "stripe/restricted-read-key-live",
       STRIPE_WRITE_KEY_TEST: "stripe/write-key-test",
+      // Dispatches mark8ly's "Development start / stop" workflow (Maintenance page, Development tab).
+      GITHUB_DEV_RUNTIME_TOKEN: "github/dev-runtime-token",
       // STRIPE_WRITE_KEY_LIVE is added at cutover (Plan 6): until then this console's database is
       // not the real one, and a live write from it would contradict GKE's record. Without it the
       // live write paths refuse with StripeWriteUnavailableError.
@@ -682,7 +684,6 @@ export default $config({
     const siteRole = roleArn(site.nodes.server!);
     const parityRole = parity.nodes.role.arn;
     // What each mark8ly role reads lives in iam.ts (MARK8LY_CALLERS), where iam.test.ts pins it.
-    const mark8lyDevAdminServer = accountRoleArn(MARK8LY_DEVELOPMENT.account, MARK8LY_DEVELOPMENT.roles.adminServer);
     const mark8lyCallers = MARK8LY_CALLERS;
     // Both services sit behind mark8ly's one IAM function URL (no trailing slash). Federation is IAM-only: the registry takes no _AUTH and refuses a _SECRET.
     const mark8lyFederationEnv = (u: string) => ({
@@ -785,8 +786,8 @@ export default $config({
         COGNITO_CONSOLE_CLIENT_ID: client.id,
         // mark8ly's subjects are its roles in IAM_PRINCIPALS, so it needs no _SUBJECTS list.
         PRODUCT_SCOPE_PRODUCTS: "mark8ly",
-        // IAM callers are identified as "iam:<role arn>" (platform-auth iam.go).
-        SUPPORT_CHAT_DEVELOPMENT_SUBJECTS: `iam:${mark8lyDevAdminServer}`,
+        // mark8ly's development-account roles: development chats and development maintenance.
+        DEVELOPMENT_SUBJECTS: developmentSubjects(),
         SUPPORT_CHAT_ATTACHMENTS_BUCKET: chatFiles.bucket,
         IAM_PRINCIPALS: $util.all([consoleRole, siteRole, parityRole]).apply(([c, s, p]) =>
           iamPrincipals([

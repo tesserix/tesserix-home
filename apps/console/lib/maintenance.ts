@@ -5,6 +5,10 @@
 export const MAINTENANCE_SURFACES = ["storefront", "admin", "onboarding"] as const;
 export type MaintenanceSurface = (typeof MAINTENANCE_SURFACES)[number];
 
+/** Each environment has its own switch; a product's development callers read development. */
+export const MAINTENANCE_ENVIRONMENTS = ["production", "development"] as const;
+export type MaintenanceEnvironment = (typeof MAINTENANCE_ENVIRONMENTS)[number];
+
 /** Matches the API's bound and the column's CHECK. */
 export const MAX_MAINTENANCE_MESSAGE = 280;
 

@@ -1064,13 +1064,16 @@ export async function patchAnnouncement(
 // ---- maintenance (mark8ly#1576) ---------------------------------------------
 
 /** A product's current maintenance state and its change history. */
-export async function fetchMaintenance(product: string): Promise<{
+export async function fetchMaintenance(
+  product: string,
+  environment: import("./maintenance").MaintenanceEnvironment,
+): Promise<{
   maintenance: import("./maintenance").MaintenanceState;
   history: import("./maintenance").MaintenanceChange[];
 }> {
   const data = (await platformRequest(
     "maintenance",
-    `/v1/maintenance/${encodeURIComponent(product)}`,
+    `/v1/maintenance/${encodeURIComponent(product)}?environment=${environment}`,
   )) as {
     maintenance: import("./maintenance").MaintenanceState;
     history?: import("./maintenance").MaintenanceChange[];
@@ -1081,11 +1084,12 @@ export async function fetchMaintenance(product: string): Promise<{
 /** Switch a product's maintenance. platform-api audits the change. */
 export async function putMaintenance(
   product: string,
+  environment: import("./maintenance").MaintenanceEnvironment,
   change: import("./maintenance").MaintenanceChangeRequest,
 ): Promise<import("./maintenance").MaintenanceState> {
   const data = (await platformRequest(
     "maintenance update",
-    `/v1/maintenance/${encodeURIComponent(product)}`,
+    `/v1/maintenance/${encodeURIComponent(product)}?environment=${environment}`,
     {
       method: "PUT",
       headers: { "content-type": "application/json", "idempotency-key": idempotencyKey() },

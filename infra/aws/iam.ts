@@ -99,6 +99,19 @@ export const MARK8LY_CALLERS: readonly [roleArn: string, capabilities: string[]]
   [accountRoleArn(MARK8LY_DEVELOPMENT.account, MARK8LY_DEVELOPMENT.roles.adminServer), ["product-chat"]],
 ];
 
+/**
+ * The platform-api subjects (`iam:<role arn>`, platform-auth iam.go) that speak for a development
+ * environment: every caller in mark8ly's development account. Their support chats are tagged
+ * development and they read development's maintenance state, never production's.
+ */
+export function developmentSubjects(callers: readonly (readonly [string, unknown])[] = MARK8LY_CALLERS): string {
+  return callers
+    .map(([arn]) => arn)
+    .filter((arn) => arn.startsWith(`arn:aws:iam::${MARK8LY_DEVELOPMENT.account}:`))
+    .map((arn) => `iam:${arn}`)
+    .join(",");
+}
+
 /** platform-api's own role, pinned (transform.role in sst.config.ts) so mark8ly's account can grant it by ARN. */
 export const PLATFORM_API_ROLE_ARN = "arn:aws:iam::916521377677:role/tesserix-platform-api";
 

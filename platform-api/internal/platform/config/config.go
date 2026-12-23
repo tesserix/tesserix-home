@@ -33,8 +33,10 @@ type Config struct {
 	SiteOrigin string
 	// ErasureHashKey is CRM_ERASURE_HASH_KEY (secret; never logged).
 	ErasureHashKey string
-	// ChatDevelopmentSubjects are machine subjects whose support chats are tagged development.
-	ChatDevelopmentSubjects []string
+	// DevelopmentSubjects are machine subjects that speak for their product's
+	// development environment: their support chats are tagged development and
+	// they read development's maintenance state.
+	DevelopmentSubjects []string
 	// ChatAttachmentsBucket enables support chat file attachments; empty turns them off.
 	ChatAttachmentsBucket string
 }
@@ -223,7 +225,7 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.ProductScope = scope
-	cfg.ChatDevelopmentSubjects = splitList(os.Getenv("SUPPORT_CHAT_DEVELOPMENT_SUBJECTS"))
+	cfg.DevelopmentSubjects = splitList(os.Getenv("DEVELOPMENT_SUBJECTS"))
 	cfg.ChatAttachmentsBucket = os.Getenv("SUPPORT_CHAT_ATTACHMENTS_BUCKET")
 
 	if raw := os.Getenv("IAM_PRINCIPALS"); raw != "" {

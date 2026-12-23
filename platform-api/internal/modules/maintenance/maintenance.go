@@ -26,9 +26,12 @@ type Config struct {
 	// Scope maps a product's role to its product, and lists the products an
 	// operator may switch. Nil refuses everyone.
 	Scope *productscope.Registry
+	// DevelopmentSubjects are machine subjects that read their product's
+	// development state.
+	DevelopmentSubjects []string
 }
 
 // Register mounts the module's routes.
 func Register(mux *http.ServeMux, cfg Config) {
-	handler.New(service.New(cfg.Pool), cfg.Log, cfg.Scope).Routes(mux, cfg.Verifier)
+	handler.New(service.New(cfg.Pool), cfg.Log, cfg.Scope, cfg.DevelopmentSubjects).Routes(mux, cfg.Verifier)
 }

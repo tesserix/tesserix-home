@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_CALLERS, MARK8LY_DEVELOPMENT, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } from "./iam";
+import { accountRoleArn, crossAccountUrlGrants, developmentSubjects, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_CALLERS, MARK8LY_DEVELOPMENT, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } from "./iam";
 
 const role = (name: string) => `arn:aws:iam::916521377677:role/${name}`;
 
@@ -95,9 +95,19 @@ describe("mark8ly callers", () => {
     expect(Object.keys(JSON.parse(iamPrincipals(entries)))).toHaveLength(MARK8LY_CALLERS.length);
   });
 
-  it("grants maintenance to no development role", () => {
-    const dev = MARK8LY_CALLERS.filter(([arn]) => arn.includes(`:${MARK8LY_DEVELOPMENT.account}:`));
-    expect(dev.flatMap(([, c]) => c)).not.toContain("read-maintenance");
+  it("marks exactly the development account's roles as development", () => {
+    const devAdmin = accountRoleArn(MARK8LY_DEVELOPMENT.account, MARK8LY_DEVELOPMENT.roles.adminServer);
+    expect(developmentSubjects()).toBe(`iam:${devAdmin}`);
+    // A development role added to MARK8LY_CALLERS reads development without another list to edit.
+    const devTask = accountRoleArn(MARK8LY_DEVELOPMENT.account, "mark8ly-development-backend-task");
+    expect(developmentSubjects([...MARK8LY_CALLERS, [devTask, ["read-maintenance"]]]).split(",")).toEqual([`iam:${devAdmin}`, `iam:${devTask}`]);
+  });
+
+  it("never marks a production role as development", () => {
+    const subjects = developmentSubjects().split(",");
+    for (const [arn] of MARK8LY_CALLERS.filter(([a]) => a.includes(`:${MARK8LY_PRODUCTION.account}:`))) {
+      expect(subjects).not.toContain(`iam:${arn}`);
+    }
   });
 });
 

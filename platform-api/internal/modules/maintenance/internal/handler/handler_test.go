@@ -36,21 +36,22 @@ type fakeStore struct {
 	state   service.State
 	err     error
 	product string
+	env     string
 	input   *service.Input
 	actor   string
 }
 
-func (f *fakeStore) Current(_ context.Context, product string) (service.State, error) {
-	f.product = product
+func (f *fakeStore) Current(_ context.Context, product, env string) (service.State, error) {
+	f.product, f.env = product, env
 	return f.state, f.err
 }
 
-func (f *fakeStore) History(context.Context, string) ([]service.Change, error) {
+func (f *fakeStore) History(context.Context, string, string) ([]service.Change, error) {
 	return []service.Change{}, f.err
 }
 
-func (f *fakeStore) Set(_ context.Context, actor, product string, in service.Input, _ *idempotency.Key) (write.Result, error) {
-	f.actor, f.product, f.input = actor, product, &in
+func (f *fakeStore) Set(_ context.Context, actor, product, env string, in service.Input, _ *idempotency.Key) (write.Result, error) {
+	f.actor, f.product, f.env, f.input = actor, product, env, &in
 	if f.err != nil {
 		return write.Result{}, f.err
 	}
@@ -58,6 +59,10 @@ func (f *fakeStore) Set(_ context.Context, actor, product string, in service.Inp
 }
 
 func muxFor(store Store, reg *productscope.Registry, roles ...string) *http.ServeMux {
+	return muxWithDev(store, reg, nil, roles...)
+}
+
+func muxWithDev(store Store, reg *productscope.Registry, devSubjects []string, roles ...string) *http.ServeMux {
 	verifier := auth.NewVerifier(stubParser{claims: &auth.Claims{
 		Subject:   machineSubj,
 		ClientID:  "some-client",
@@ -67,7 +72,7 @@ func muxFor(store Store, reg *productscope.Registry, roles ...string) *http.Serv
 		Roles:     roles,
 	}}, testProject)
 	mux := http.NewServeMux()
-	New(store, slog.New(slog.NewTextHandler(io.Discard, nil)), reg).Routes(mux, verifier)
+	New(store, slog.New(slog.NewTextHandler(io.Discard, nil)), reg, devSubjects).Routes(mux, verifier)
 	return mux
 }
 
@@ -110,8 +115,8 @@ func TestTheProductReadAnswersOn(t *testing.T) {
 	if got := rec.Header().Get("Cache-Control"); got != "max-age=30" {
 		t.Errorf("cache-control %q, want max-age=30", got)
 	}
-	if store.product != "mark8ly" {
-		t.Errorf("read product %q, want the caller's scoped product", store.product)
+	if store.product != "mark8ly" || store.env != service.Production {
+		t.Errorf("read %q/%q, want the caller's scoped product in production", store.product, store.env)
 	}
 	m := decode(t, rec)["data"].(map[string]any)["maintenance"].(map[string]any)
 	if m["active"] != true || m["message"] != "Back soon" || m["updated_at"] != "2026-12-24T10:00:00Z" {
@@ -256,5 +261,50 @@ func TestMalformedJSONIs400(t *testing.T) {
 	mux := muxFor(&fakeStore{}, mapped(), "read", "platform", "manage-maintenance")
 	if rec := call(mux, http.MethodPut, "/v1/maintenance/mark8ly", `{`); rec.Code != http.StatusBadRequest {
 		t.Errorf("got %d, want 400", rec.Code)
+	}
+}
+
+// ---- environments --------------------------------------------------------
+
+func TestADevelopmentCallerReadsDevelopment(t *testing.T) {
+	store := &fakeStore{state: on()}
+	rec := call(muxWithDev(store, mapped(), []string{machineSubj}, "read-maintenance"), http.MethodGet, "/v1/maintenance", "")
+	if rec.Code != http.StatusOK || store.env != service.Development {
+		t.Fatalf("got %d reading %q, want 200 from development", rec.Code, store.env)
+	}
+}
+
+func TestAProductCannotPickItsEnvironment(t *testing.T) {
+	store := &fakeStore{state: on()}
+	rec := call(muxFor(store, mapped(), "read-maintenance"), http.MethodGet, "/v1/maintenance?environment=development", "")
+	if rec.Code != http.StatusBadRequest || store.env != "" {
+		t.Fatalf("got %d (store read %q), want 400 before any read", rec.Code, store.env)
+	}
+}
+
+func TestOperatorsChooseTheEnvironment(t *testing.T) {
+	for _, tc := range []struct{ query, want string }{{"", service.Production}, {"?environment=development", service.Development}, {"?environment=production", service.Production}} {
+		store := &fakeStore{state: service.Off()}
+		mux := muxFor(store, mapped(), "platform", "manage-maintenance")
+		if rec := call(mux, http.MethodGet, "/v1/maintenance/mark8ly"+tc.query, ""); rec.Code != http.StatusOK || store.env != tc.want {
+			t.Errorf("GET %q: %d reading %q, want %q", tc.query, rec.Code, store.env, tc.want)
+		}
+		store.env = ""
+		if rec := call(mux, http.MethodPut, "/v1/maintenance/mark8ly"+tc.query, `{"active":false}`); rec.Code != http.StatusOK || store.env != tc.want {
+			t.Errorf("PUT %q: %d writing %q, want %q", tc.query, rec.Code, store.env, tc.want)
+		}
+	}
+}
+
+func TestAnUnknownEnvironmentIsRefused(t *testing.T) {
+	store := &fakeStore{state: service.Off()}
+	mux := muxFor(store, mapped(), "platform", "manage-maintenance")
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		if rec := call(mux, method, "/v1/maintenance/mark8ly?environment=staging", `{"active":false}`); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: got %d, want 400", method, rec.Code)
+		}
+	}
+	if store.env != "" || store.input != nil {
+		t.Error("the store was reached for an unknown environment")
 	}
 }
