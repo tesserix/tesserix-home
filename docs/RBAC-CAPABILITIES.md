@@ -236,6 +236,12 @@ turning it off needs `platform` AND `manage-maintenance`, checked by the
 server action and by platform-api's `PUT /v1/maintenance/{product}`. Held by
 super-admin only.
 
+`manage-development` is a **verb** on the same page's Development tab. Seeing
+whether mark8ly development is running needs `platform`; starting or stopping
+it needs `platform` AND `manage-development`, checked by the server action,
+which dispatches mark8ly's "Development start / stop" workflow. Held by
+super-admin only.
+
 ### Capabilities that guard no surface
 
 `publish-catalog`, `adjust-balance`, `execute-refund` are **verbs**, asserted by

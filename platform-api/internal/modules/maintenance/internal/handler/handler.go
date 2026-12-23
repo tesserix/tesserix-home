@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/maintenance/internal/service"
@@ -28,27 +29,32 @@ var (
 // Store is what the handler needs from the service. An interface so the tests
 // can drive the error paths without a database.
 type Store interface {
-	Current(ctx context.Context, product string) (service.State, error)
-	History(ctx context.Context, product string) ([]service.Change, error)
-	Set(ctx context.Context, actor, product string, in service.Input, key *idempotency.Key) (write.Result, error)
+	Current(ctx context.Context, product, env string) (service.State, error)
+	History(ctx context.Context, product, env string) ([]service.Change, error)
+	Set(ctx context.Context, actor, product, env string, in service.Input, key *idempotency.Key) (write.Result, error)
 }
 
 type Handler struct {
 	store Store
 	log   *slog.Logger
 	scope *productscope.Registry
+	// devSubjects are machine subjects that read their product's development
+	// state; every other machine reads production.
+	devSubjects []string
 }
 
-func New(store Store, log *slog.Logger, scope *productscope.Registry) *Handler {
-	return &Handler{store: store, log: log, scope: scope}
+func New(store Store, log *slog.Logger, scope *productscope.Registry, devSubjects []string) *Handler {
+	return &Handler{store: store, log: log, scope: scope, devSubjects: devSubjects}
 }
 
 // Routes registers the module's paths.
 //
 // The product read follows GET /v1/announcements exactly: a machine
 // capability, the product from the caller's scope, and no parameters at all.
-// The operator routes name the product in the path and gate on `platform`
-// to look, plus `manage-maintenance` to change it.
+// The environment comes from the caller too, never the request. The operator
+// routes name the product in the path and the environment in `?environment=`
+// (production when absent), and gate on `platform` to look, plus
+// `manage-maintenance` to change it.
 func (h *Handler) Routes(mux *http.ServeMux, verifier *auth.Verifier) {
 	mux.Handle("GET /v1/maintenance", auth.Authenticate(verifier, h.log,
 		auth.RequireCapability(auth.CapReadMaintenance, h.log, http.HandlerFunc(h.read))))
@@ -84,7 +90,11 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, errUnscopedMachine)
 		return
 	}
-	state, err := h.store.Current(r.Context(), product)
+	env := service.Production
+	if slices.Contains(h.devSubjects, principal.Subject) {
+		env = service.Development
+	}
+	state, err := h.store.Current(r.Context(), product, env)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -96,20 +106,16 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) operatorRead(w http.ResponseWriter, r *http.Request) {
-	if err := httpx.RejectUnknownParameters(r.URL.Query(), nil); err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	product, ok := h.product(w, r)
+	product, env, ok := h.target(w, r)
 	if !ok {
 		return
 	}
-	state, err := h.store.Current(r.Context(), product)
+	state, err := h.store.Current(r.Context(), product, env)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	history, err := h.store.History(r.Context(), product)
+	history, err := h.store.History(r.Context(), product, env)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -131,7 +137,7 @@ func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, errNoPrincipal)
 		return
 	}
-	product, ok := h.product(w, r)
+	product, env, ok := h.target(w, r)
 	if !ok {
 		return
 	}
@@ -152,7 +158,7 @@ func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
 	} else if asked {
 		key = &k
 	}
-	written, err := h.store.Set(r.Context(), principal.Subject, product, service.Input{
+	written, err := h.store.Set(r.Context(), principal.Subject, product, env, service.Input{
 		Active: req.Active, Surfaces: req.Surfaces, Message: req.Message, EndsAt: req.EndsAt,
 	}, key)
 	if err != nil {
@@ -162,15 +168,29 @@ func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteData(w, r, written.Status, written.Body, h.log)
 }
 
-// product reads the path's product and refuses one this deployment does not
-// declare, so a typo cannot create maintenance state for a product nobody reads.
-func (h *Handler) product(w http.ResponseWriter, r *http.Request) (string, bool) {
+// target reads an operator route's product and environment. A product this
+// deployment does not declare is refused, so a typo cannot create maintenance
+// state for a product nobody reads.
+func (h *Handler) target(w http.ResponseWriter, r *http.Request) (string, string, bool) {
+	query := r.URL.Query()
+	if err := httpx.RejectUnknownParameters(query, []string{"environment"}); err != nil {
+		h.fail(w, r, err)
+		return "", "", false
+	}
+	env := query.Get("environment")
+	if env == "" {
+		env = service.Production
+	}
+	if !service.IsEnvironment(env) {
+		h.fail(w, r, httpx.BadRequest("environment must be production or development"))
+		return "", "", false
+	}
 	product := r.PathValue("product")
 	if !h.scope.HasProduct(product) {
 		h.fail(w, r, httpx.NotFound("no such product"))
-		return "", false
+		return "", "", false
 	}
-	return product, true
+	return product, env, true
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {

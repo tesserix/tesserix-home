@@ -8,6 +8,7 @@ import {
   MAX_MAINTENANCE_MESSAGE,
   listSurfaces,
   type MaintenanceChange,
+  type MaintenanceEnvironment,
   type MaintenanceState,
 } from "@/lib/maintenance";
 import { setMaintenanceAction } from "./actions";
@@ -24,38 +25,32 @@ function toLocalInput(iso: string | null): string {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
+/** One environment's switch: its state, its controls and its history. */
 export function MaintenanceView({
   product,
+  environment,
   state,
   history,
   canManage,
 }: {
   product: string;
+  environment: MaintenanceEnvironment;
   state: MaintenanceState;
   history: MaintenanceChange[];
   canManage: boolean;
 }) {
   return (
-    <main className="space-y-8 p-6">
-      <header>
-        <h1 className="text-xl font-semibold">Maintenance</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          For rare planned work. While on, {product}&apos;s storefronts show a back-soon page and block
-          checkout, admin refuses writes, and onboarding pauses sign-ups. It stays on until someone
-          turns it off; {product} picks up a change within about a minute.
-        </p>
-      </header>
-
+    <div className="space-y-8">
       <Status state={state} />
       {canManage ? (
-        <Controls product={product} state={state} />
+        <Controls product={product} environment={environment} state={state} />
       ) : (
         <p className="text-sm text-muted-foreground">
           You can see maintenance mode but not change it. That needs the manage-maintenance permission.
         </p>
       )}
       <History history={history} />
-    </main>
+    </div>
   );
 }
 
@@ -82,7 +77,17 @@ function Status({ state }: { state: MaintenanceState }) {
   );
 }
 
-function Controls({ product, state }: { product: string; state: MaintenanceState }) {
+function Controls({
+  product,
+  environment,
+  state,
+}: {
+  product: string;
+  environment: MaintenanceEnvironment;
+  state: MaintenanceState;
+}) {
+  // Named in every confirmation, so production is never flipped from the wrong tab.
+  const where = `${product} ${environment}`;
   const [surfaces, setSurfaces] = useState<string[]>(
     state.active ? state.surfaces : [...MAINTENANCE_SURFACES],
   );
@@ -96,6 +101,7 @@ function Controls({ product, state }: { product: string; state: MaintenanceState
     start(async () => {
       setFeedback(null);
       const result = await setMaintenanceAction({
+        environment,
         active,
         surfaces,
         message,
@@ -170,10 +176,10 @@ function Controls({ product, state }: { product: string; state: MaintenanceState
       <DestructiveConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`${state.active ? "Change" : "Turn on"} maintenance for ${product}?`}
-        description={`${product} will close ${listSurfaces(chosen)} within about a minute, until someone turns maintenance off.`}
-        confirmLabel={state.active ? "Save changes" : `Turn on for ${product}`}
-        confirmId="maintenance-confirm"
+        title={`${state.active ? "Change" : "Turn on"} maintenance for ${where}?`}
+        description={`${where} will close ${listSurfaces(chosen)} within about a minute, until someone turns maintenance off.`}
+        confirmLabel={state.active ? "Save changes" : `Turn on for ${where}`}
+        confirmId={`maintenance-confirm-${environment}`}
         loading={pending}
         onConfirm={() => submit(true)}
       >

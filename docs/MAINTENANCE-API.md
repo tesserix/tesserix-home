@@ -132,56 +132,55 @@ cache, plus however long mark8ly's servers take to pick up the shared state.
 Keep the two mark8ly-side intervals short enough to stay within about a
 minute.
 
-No development role holds `read-maintenance`, because there is no
-non-production platform-api (see "Testing from mark8ly development").
+Development roles read their own state (see "Development").
 
 ## Operator side (for reference)
 
 These endpoints are for console operators only. Product roles get `403`.
 
-- `GET /v1/maintenance/{product}` returns the current state and the newest 50
-  changes, including who made each change. Needs `platform`.
-- `PUT /v1/maintenance/{product}` sets the state. The body is
+- `GET /v1/maintenance/{product}?environment=production|development` returns
+  that environment's current state and newest 50 changes, including who made
+  each change. Needs `platform`. Without `environment`, production.
+- `PUT /v1/maintenance/{product}?environment=production|development` sets the
+  state. The body is
   `{ "active", "surfaces", "message", "ends_at" }`. Needs `platform` **and**
   `manage-maintenance` (super-admin only). It accepts an `Idempotency-Key`
   header. The change is stored as a new row in `product_maintenance_changes`,
   together with a `maintenance.on`, `maintenance.off` or `maintenance.edit`
-  row in `console_audit_log`, in one transaction.
+  row in `console_audit_log` (target `mark8ly/production` or
+  `mark8ly/development`), in one transaction.
 
 `{product}` must be a product declared in `PRODUCT_SCOPE_PRODUCTS`. Any other
 value gets `404`.
 
-## Testing from mark8ly development
+## Development
 
-At the moment there is **no non-production platform-api**. The platform SST app
-has a single stage (`production`), and mark8ly development has no
-`TESSERIX_PLATFORM_API` URL. Don't point mark8ly development at production to
-test this: switching maintenance on there would close production mark8ly.
+Production and development each have their own switch, on the console's
+Maintenance page (Production and Development tabs). Switching development
+never affects production, and the reverse.
 
-To give mark8ly development an endpoint of its own, the platform side would
-need:
+There is still only one platform-api, the production one. mark8ly development
+calls it, and the environment comes from the **caller's role**, never from the
+request:
 
-1. **A `development` stage of the platform app.** Add it to `ACCOUNTS`
-   (ideally a separate AWS account, or at least separately named resources),
-   `CONSOLE_ORIGINS` and `GOOGLE_SIGNIN` in `infra/aws/sst.config.ts`, with its
-   own SSM parameters under `/tesserix-platform/development/…`.
-2. **Its own database.** Use a `tesserix_admin`-shaped database that is not
-   production's, and let the Migrate Lambda apply the migrations, including
-   `0066_product_maintenance.sql`. The foundation outputs (`/platform/postgres/…`)
-   currently point at the shared production Postgres, so this needs either a
-   dev Postgres from aws-foundation or a separate database and role on an
-   existing non-production instance.
-3. **A development platform-api function** with an IAM function URL, whose
-   `IAM_PRINCIPALS` and resource policy name mark8ly's development roles
-   (`MARK8LY_DEVELOPMENT`, account 737498657979) with `read-maintenance`, and
-   `PRODUCT_SCOPE_PRODUCTS=mark8ly`.
-4. **A way to flip the switch in development.** The simplest option is a
-   development console stage with its own Cognito pool. Alternatively, call
-   `PUT /v1/maintenance/mark8ly` on the development API with a development
-   operator token.
-5. **On mark8ly's side:** a development value for the platform-api URL, and
-   `tesserixInvoke` on the development roles, pointing at the development
-   function's ARN.
+- A role in mark8ly's development account (737498657979) reads development's
+  state. These roles are the `DEVELOPMENT_SUBJECTS` platform-api is given,
+  built from `MARK8LY_CALLERS` in `infra/aws/iam.ts`.
+- Every other role reads production's.
+- `?environment=` on `GET /v1/maintenance` gets `400`, like `?product=`.
 
-Until that exists, mark8ly can test its handling with a local stub that
-returns the JSON above, including the error and timeout cases.
+**What mark8ly development needs before it can poll.** In development today,
+mark8ly's backend task role is not pinned and has no invoke permission on
+platform-api, and `MAINTENANCE_URL` is unset, so development reads "off".
+To poll as production does:
+
+1. mark8ly pins its development backend task role as
+   `mark8ly-development-backend-task`, gives it `lambda:InvokeFunctionUrl` and
+   `lambda:InvokeFunction` on platform-api's function, sets `MAINTENANCE_URL`
+   in development, and deploys development.
+2. **Then** tesserix-home adds that role to `MARK8LY_CALLERS` with
+   `["read-maintenance"]` and deploys. The order matters: platform-api's
+   resource policy refuses a role that doesn't exist yet.
+
+Until then, mark8ly can test its handling with a local stub that returns the
+JSON above, including the error and timeout cases.

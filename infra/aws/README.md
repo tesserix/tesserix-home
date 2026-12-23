@@ -48,6 +48,7 @@ openssl rand -base64 24 | tr -d '\n' | put console/session-encrypt-key
 | `console/cognito-client-secret` | console | The staff pool's console client secret, from `aws cognito-idp describe-user-pool-client` (see "Outputs" below). |
 | `stripe/restricted-read-key-test`, `stripe/restricted-read-key-live` | console, ParityCheck | Copy from OpenBao `console/app/console-stripe-restricted-read-key-test` / `-live` (read-only restricted keys). |
 | `stripe/write-key-test` | console | Copy from OpenBao `console/app/console-stripe-write-key-test`. `stripe/write-key-live` is added at cutover (Plan 6), not before: until then this console's database is not the real one (see "First deploy"), and its live Stripe write paths refuse with `StripeWriteUnavailableError`. |
+| `github/dev-runtime-token` | console | A fine-grained GitHub token, resource owner `tesserix`, repository `tesserix/mark8ly` only, permission **Actions: read and write** and nothing else. The Maintenance page's Development tab uses it to start, stop and list mark8ly's "Development start / stop" workflow. Create it before the deploy that adds it: the console fails closed without it. |
 | `site/turnstile-secret-key` | site | The Turnstile widget's secret key (see "Turnstile" below). |
 | `site/form-secret` | site | New: `openssl rand -base64 32 \| tr -d '\n'` (signs the forms' fill-time stamp). |
 | `site/cms-webhook-secret` | site | Copy from OpenBao `tesserix-cms/app/tesserix-cms-tesserix-webhook-secret` (the CMS sends it on `POST /api/revalidate`). |

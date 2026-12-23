@@ -54,6 +54,7 @@ const (
 	CapSiteIntake         = authcore.CapSiteIntake
 	CapManageMaintenance  = authcore.CapManageMaintenance
 	CapReadMaintenance    = authcore.CapReadMaintenance
+	CapManageDevelopment  = authcore.CapManageDevelopment
 
 	KindOperator = authcore.KindOperator
 	KindService  = authcore.KindService

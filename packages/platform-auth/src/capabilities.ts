@@ -294,6 +294,14 @@ export const CAPABILITIES = [
    * product does, and the two are granted to different servers.
    */
   "read-maintenance",
+
+  /**
+   * Start and stop a product's development environment (its compute only;
+   * data stays). An OPERATOR verb on the `platform` surface: stopping takes a
+   * shared development environment away from everyone using it, so seeing
+   * its state does not carry the right to change it.
+   */
+  "manage-development",
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -335,6 +343,7 @@ export const RISK_CAPABILITIES = [
   "manage-feature-flags",
   "crm-import",
   "manage-maintenance",
+  "manage-development",
 ] as const satisfies readonly Capability[];
 
 /**

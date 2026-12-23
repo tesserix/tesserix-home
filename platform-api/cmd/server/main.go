@@ -145,7 +145,7 @@ func run(log *slog.Logger) error {
 		tickets.Register(m, tickets.Config{Pool: pool.Pool, Verifier: verifier, Log: log, Scope: cfg.ProductScope})
 	})
 	httpx.RegisterModule(mux, verifier, "supportchat", func(m *http.ServeMux) {
-		supportchat.Register(m, supportchat.Config{Pool: pool.Pool, Verifier: verifier, Log: log, Scope: cfg.ProductScope, DevelopmentSubjects: cfg.ChatDevelopmentSubjects, AttachmentsBucket: cfg.ChatAttachmentsBucket})
+		supportchat.Register(m, supportchat.Config{Pool: pool.Pool, Verifier: verifier, Log: log, Scope: cfg.ProductScope, DevelopmentSubjects: cfg.DevelopmentSubjects, AttachmentsBucket: cfg.ChatAttachmentsBucket})
 	})
 	httpx.RegisterModule(mux, verifier, "crm", func(m *http.ServeMux) {
 		crm.Register(m, crm.Config{Pool: pool.Pool, Verifier: verifier, Log: log})
@@ -347,7 +347,7 @@ func run(log *slog.Logger) error {
 		})
 	})
 	httpx.RegisterModule(mux, verifier, "maintenance", func(m *http.ServeMux) {
-		maintenance.Register(m, maintenance.Config{Pool: pool.Pool, Verifier: verifier, Log: log, Scope: cfg.ProductScope})
+		maintenance.Register(m, maintenance.Config{Pool: pool.Pool, Verifier: verifier, Log: log, Scope: cfg.ProductScope, DevelopmentSubjects: cfg.DevelopmentSubjects})
 	})
 	httpx.RegisterModule(mux, verifier, "tenants", func(m *http.ServeMux) {
 		tenants.Register(m, tenants.Config{

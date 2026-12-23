@@ -148,6 +148,11 @@ const (
 	// CapReadAnnouncements: announcements inform, maintenance changes app
 	// behaviour. Mirrors capabilities.ts.
 	CapReadMaintenance Capability = "read-maintenance"
+
+	// CapManageDevelopment starts and stops a product's development
+	// environment. An operator verb layered on CapPlatform. Mirrors
+	// capabilities.ts.
+	CapManageDevelopment Capability = "manage-development"
 )
 
 // Capabilities is every known role key, in the order capabilities.ts declares
@@ -161,7 +166,7 @@ var Capabilities = []Capability{
 	CapCRMImport,
 	CapReadPlanCatalog, CapReadPromoCatalog, CapProductSupport,
 	CapReadAnnouncements, CapProductChat, CapReadEntitlements, CapSiteIntake,
-	CapManageMaintenance, CapReadMaintenance,
+	CapManageMaintenance, CapReadMaintenance, CapManageDevelopment,
 }
 
 // Surfaces say where a principal works.
@@ -171,7 +176,7 @@ var Surfaces = []Capability{CapCRM, CapSupport, CapBilling, CapPlatform}
 var Verbs = []Capability{
 	CapRespond, CapRotateCredentials, CapAdjustBalance,
 	CapExecuteRefund, CapMassSend, CapHardDelete, CapPublishCatalog, CapRepoAdmin, CapManageFeatureFlags,
-	CapCRMImport, CapManageMaintenance,
+	CapCRMImport, CapManageMaintenance, CapManageDevelopment,
 }
 
 // Machines are capabilities held by a service identity, never an operator.
