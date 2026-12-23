@@ -32,6 +32,7 @@ import (
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/emailtemplates"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/entities"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/kpis"
+	"github.com/tesserix/tesserix-home/platform-api/internal/modules/maintenance"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/onboardingfunnel"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/onboardingrequests"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/site"
@@ -344,6 +345,9 @@ func run(log *slog.Logger) error {
 				limit: 500,
 			},
 		})
+	})
+	httpx.RegisterModule(mux, verifier, "maintenance", func(m *http.ServeMux) {
+		maintenance.Register(m, maintenance.Config{Pool: pool.Pool, Verifier: verifier, Log: log, Scope: cfg.ProductScope})
 	})
 	httpx.RegisterModule(mux, verifier, "tenants", func(m *http.ServeMux) {
 		tenants.Register(m, tenants.Config{
