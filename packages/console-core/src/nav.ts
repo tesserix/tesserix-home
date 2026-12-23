@@ -138,6 +138,9 @@ export const mark8lyNav: readonly NavEntry[] = [
   // themes too.
   // Signups is not here: it is the second tab on the Overview page.
   { name: "Announcements", route: "mark8ly.announcements", icon: "megaphone" },
+  // Next to Announcements: both are what the team tells mark8ly's users, but
+  // this one also closes parts of the product.
+  { name: "Maintenance", route: "mark8ly.maintenance", icon: "shield" },
   { name: "Email templates", route: "mark8ly.emailTemplates", icon: "mail" },
   // Delivery health: failed background jobs and failed or bounced emails.
   // After Email templates because it is the same family — what mark8ly sends

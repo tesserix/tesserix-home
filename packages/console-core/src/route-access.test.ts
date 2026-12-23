@@ -44,6 +44,8 @@ describe("the mark8ly billing surface", () => {
 describe("the mark8ly signups and announcements surfaces", () => {
   it("keeps the capabilities the platform ids carried", () => {
     expect(capabilityForPath("/mark8ly/announcements")).toBe("mass-send");
+    // Viewable on `platform`; the write verb is checked by the action and the API.
+    expect(capabilityForPath("/mark8ly/maintenance")).toBe("platform");
     expect(capabilityForPath("/mark8ly/signups")).toBe("platform");
     expect(capabilityForPath("/mark8ly/signups/sessions")).toBe("platform");
     expect(routeForPath("/mark8ly/signups/sessions")).toBe("mark8ly.signupSessions");
