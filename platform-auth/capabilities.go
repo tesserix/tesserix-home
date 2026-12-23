@@ -136,6 +136,18 @@ const (
 	// Lambda (an IAM service principal), never an operator, and separate from
 	// CapCRM so a form handler cannot read the CRM. Mirrors capabilities.ts.
 	CapSiteIntake Capability = "site-intake"
+
+	// CapManageMaintenance turns a product's maintenance mode on or off
+	// (mark8ly#1576). An operator verb layered on CapPlatform: maintenance
+	// blocks checkout and merchant writes, so seeing the switch must not carry
+	// flipping it. Mirrors capabilities.ts.
+	CapManageMaintenance Capability = "manage-maintenance"
+
+	// CapReadMaintenance reads the caller's own product maintenance state.
+	// Held by a product's IAM role, never an operator. Separate from
+	// CapReadAnnouncements: announcements inform, maintenance changes app
+	// behaviour. Mirrors capabilities.ts.
+	CapReadMaintenance Capability = "read-maintenance"
 )
 
 // Capabilities is every known role key, in the order capabilities.ts declares
@@ -149,6 +161,7 @@ var Capabilities = []Capability{
 	CapCRMImport,
 	CapReadPlanCatalog, CapReadPromoCatalog, CapProductSupport,
 	CapReadAnnouncements, CapProductChat, CapReadEntitlements, CapSiteIntake,
+	CapManageMaintenance, CapReadMaintenance,
 }
 
 // Surfaces say where a principal works.
@@ -158,7 +171,7 @@ var Surfaces = []Capability{CapCRM, CapSupport, CapBilling, CapPlatform}
 var Verbs = []Capability{
 	CapRespond, CapRotateCredentials, CapAdjustBalance,
 	CapExecuteRefund, CapMassSend, CapHardDelete, CapPublishCatalog, CapRepoAdmin, CapManageFeatureFlags,
-	CapCRMImport,
+	CapCRMImport, CapManageMaintenance,
 }
 
 // Machines are capabilities held by a service identity, never an operator.
@@ -170,7 +183,7 @@ var Verbs = []Capability{
 // capabilities.ts.
 var Machines = []Capability{
 	CapReadPlanCatalog, CapReadPromoCatalog, CapProductSupport, CapReadAnnouncements, CapProductChat,
-	CapReadEntitlements, CapSiteIntake,
+	CapReadEntitlements, CapSiteIntake, CapReadMaintenance,
 }
 
 func known(c Capability) bool {

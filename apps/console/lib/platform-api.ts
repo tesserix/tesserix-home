@@ -1061,6 +1061,40 @@ export async function patchAnnouncement(
   return data.announcement;
 }
 
+// ---- maintenance (mark8ly#1576) ---------------------------------------------
+
+/** A product's current maintenance state and its change history. */
+export async function fetchMaintenance(product: string): Promise<{
+  maintenance: import("./maintenance").MaintenanceState;
+  history: import("./maintenance").MaintenanceChange[];
+}> {
+  const data = (await platformRequest(
+    "maintenance",
+    `/v1/maintenance/${encodeURIComponent(product)}`,
+  )) as {
+    maintenance: import("./maintenance").MaintenanceState;
+    history?: import("./maintenance").MaintenanceChange[];
+  };
+  return { maintenance: data.maintenance, history: data.history ?? [] };
+}
+
+/** Switch a product's maintenance. platform-api audits the change. */
+export async function putMaintenance(
+  product: string,
+  change: import("./maintenance").MaintenanceChangeRequest,
+): Promise<import("./maintenance").MaintenanceState> {
+  const data = (await platformRequest(
+    "maintenance update",
+    `/v1/maintenance/${encodeURIComponent(product)}`,
+    {
+      method: "PUT",
+      headers: { "content-type": "application/json", "idempotency-key": idempotencyKey() },
+      body: JSON.stringify(change),
+    },
+  )) as { maintenance: import("./maintenance").MaintenanceState };
+  return data.maintenance;
+}
+
 // ---- mark8ly email templates (#588) ---------------------------------------
 //
 // PLATFORM-API ONLY. apps/web serves this too — over a direct connection to

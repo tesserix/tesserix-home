@@ -162,6 +162,11 @@ describe("the capability set is a contract with Zitadel", () => {
       // Plan 4: the marketing site's lead-intake Lambda. A MACHINE capability,
       // so it locks no operator out.
       "site-intake",
+      // mark8ly#1576. An operator verb that super-admin receives through the
+      // pre-token trigger; nobody else holds it.
+      "manage-maintenance",
+      // mark8ly#1576. A machine capability, so it locks no operator out.
+      "read-maintenance",
     ]);
   });
 
@@ -399,6 +404,21 @@ describe("read-announcements capability", () => {
     expect(SURFACE_CAPABILITIES).not.toContain("read-announcements");
     expect(RISK_CAPABILITIES).not.toContain("read-announcements");
     expect(MACHINE_CAPABILITIES).toContain("read-announcements");
+  });
+});
+
+describe("maintenance capabilities", () => {
+  it("splits reading the state (machine) from changing it (operator verb)", () => {
+    expect(MACHINE_CAPABILITIES).toContain("read-maintenance");
+    expect(RISK_CAPABILITIES).toContain("manage-maintenance");
+    expect(RISK_CAPABILITIES).not.toContain("read-maintenance");
+    expect(MACHINE_CAPABILITIES).not.toContain("manage-maintenance");
+  });
+
+  it("is not carried by the platform surface or by the announcements read", () => {
+    expect(hasCapability(["read", "platform"], "manage-maintenance")).toBe(false);
+    expect(hasCapability(["read-announcements"], "read-maintenance")).toBe(false);
+    expect(hasCapability(["read-maintenance"], "read-announcements")).toBe(false);
   });
 });
 

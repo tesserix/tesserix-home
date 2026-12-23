@@ -258,7 +258,7 @@ export default $config({
       { dependsOn: [cimdPolicy] },
     );
     // ─── Platform: shared inputs ────────────────────────────────────────
-    const { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_DEVELOPMENT, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } = await import("./iam");
+    const { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_CALLERS, MARK8LY_DEVELOPMENT, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } = await import("./iam");
     // One switch for console → mark8ly federation: on once MARK8LY_ADMIN.url is filled in (iam.ts).
     const federation = MARK8LY_ADMIN.url !== "";
     type IamPrincipal = import("./iam").IamPrincipal;
@@ -681,16 +681,9 @@ export default $config({
     const consoleRole = roleArn(consoleSite.nodes.server!);
     const siteRole = roleArn(site.nodes.server!);
     const parityRole = parity.nodes.role.arn;
-    // What each mark8ly role reads: the admin server relays merchants' platform tickets and shows the
-    // announcement banner; the API Lambda and the workers task read the plan and promo catalogs.
+    // What each mark8ly role reads lives in iam.ts (MARK8LY_CALLERS), where iam.test.ts pins it.
     const mark8lyDevAdminServer = accountRoleArn(MARK8LY_DEVELOPMENT.account, MARK8LY_DEVELOPMENT.roles.adminServer);
-    const mark8lyCallers: [roleArn: string, capabilities: string[]][] = [
-      [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.adminServer), ["product-support", "product-chat", "read-announcements"]],
-      [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.marketplaceAdmin), ["read-plan-catalog", "read-promo-catalog"]],
-      [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.backendTask), ["read-plan-catalog", "read-promo-catalog"]],
-      // Development stores chat with the same support team; their chats are tagged development (SUPPORT_CHAT_DEVELOPMENT_SUBJECTS).
-      [mark8lyDevAdminServer, ["product-chat"]],
-    ];
+    const mark8lyCallers = MARK8LY_CALLERS;
     // Both services sit behind mark8ly's one IAM function URL (no trailing slash). Federation is IAM-only: the registry takes no _AUTH and refuses a _SECRET.
     const mark8lyFederationEnv = (u: string) => ({
       FEDERATION_PRODUCTS: "mark8ly",

@@ -71,6 +71,7 @@ describe("consolePath", () => {
         id === "mark8ly.signups" ||
         id === "mark8ly.signupSessions" ||
         id === "mark8ly.announcements" ||
+        id === "mark8ly.maintenance" ||
         id === "platform.profile"
       )
         continue;
@@ -187,6 +188,7 @@ describe("console-native surfaces record no apps/web path", () => {
       "mark8ly.billingCatalog",
       "mark8ly.signups",
       "mark8ly.signupSessions",
+      "mark8ly.maintenance",
       "platform.crmImport",
       "platform.crmSuppressions",
       "platform.crmTemplates",

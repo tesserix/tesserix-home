@@ -606,6 +606,16 @@ export const ROUTES = {
     product: "mark8ly",
   },
 
+  // Maintenance mode (mark8ly#1576). `platform` to look; changing it also
+  // needs `manage-maintenance`, checked by the page's action and by
+  // platform-api. Gating the route on the verb would hide the current state
+  // from the operators who most need to see it during an incident.
+  "mark8ly.maintenance": {
+    console: "/mark8ly/maintenance",
+    capability: "platform",
+    product: "mark8ly",
+  },
+
   // Left at `read`: none of CAPABILITIES covers DNS mutation, and inventing a
   // mapping onto one that nearly fits would be worse than the default.
   "platform.customDomains": {
