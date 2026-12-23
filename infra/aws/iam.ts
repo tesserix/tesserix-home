@@ -81,6 +81,24 @@ export const DEVELOPMENT_ASSISTANCE = {
   url: "https://udfkpmdcgby3ja24z6lynarvyy0zfdhh.lambda-url.ap-south-1.on.aws",
 };
 
+/**
+ * The mark8ly roles platform-api admits, and what each may read. Each is a `service` scoped to
+ * product mark8ly; each also gets the cross-account URL grants (crossAccountUrlGrants).
+ * - production admin server: relays platform tickets and chats, shows the announcement banner;
+ *   holds read-maintenance too, unused by mark8ly today.
+ * - production API Lambda: reads the plan and promo catalogs.
+ * - production backend task: reads the catalogs, and is mark8ly's one maintenance poller
+ *   (mark8ly#1576, option a); it shares the state with mark8ly's other servers through mark8ly's
+ *   own database, so storefront and onboarding need no role here.
+ * - development admin server: development stores chat with the same support team.
+ */
+export const MARK8LY_CALLERS: readonly [roleArn: string, capabilities: string[]][] = [
+  [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.adminServer), ["product-support", "product-chat", "read-announcements", "read-maintenance"]],
+  [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.marketplaceAdmin), ["read-plan-catalog", "read-promo-catalog"]],
+  [accountRoleArn(MARK8LY_PRODUCTION.account, MARK8LY_PRODUCTION.roles.backendTask), ["read-plan-catalog", "read-promo-catalog", "read-maintenance"]],
+  [accountRoleArn(MARK8LY_DEVELOPMENT.account, MARK8LY_DEVELOPMENT.roles.adminServer), ["product-chat"]],
+];
+
 /** platform-api's own role, pinned (transform.role in sst.config.ts) so mark8ly's account can grant it by ARN. */
 export const PLATFORM_API_ROLE_ARN = "arn:aws:iam::916521377677:role/tesserix-platform-api";
 

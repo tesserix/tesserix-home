@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } from "./iam";
+import { accountRoleArn, crossAccountUrlGrants, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_CALLERS, MARK8LY_DEVELOPMENT, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } from "./iam";
 
 const role = (name: string) => `arn:aws:iam::916521377677:role/${name}`;
 
@@ -73,6 +73,31 @@ describe("mark8ly production grants", () => {
       ]),
     );
     expect(Object.keys(JSON.parse(json))).toHaveLength(3);
+  });
+});
+
+describe("mark8ly callers", () => {
+  const prod = (name: string) => accountRoleArn(MARK8LY_PRODUCTION.account, name);
+
+  it("pins exactly what each mark8ly role may read", () => {
+    expect(Object.fromEntries(MARK8LY_CALLERS)).toEqual({
+      [prod(MARK8LY_PRODUCTION.roles.adminServer)]: ["product-support", "product-chat", "read-announcements", "read-maintenance"],
+      [prod(MARK8LY_PRODUCTION.roles.marketplaceAdmin)]: ["read-plan-catalog", "read-promo-catalog"],
+      // mark8ly's one maintenance poller (mark8ly#1576, option a).
+      [prod(MARK8LY_PRODUCTION.roles.backendTask)]: ["read-plan-catalog", "read-promo-catalog", "read-maintenance"],
+      [accountRoleArn(MARK8LY_DEVELOPMENT.account, MARK8LY_DEVELOPMENT.roles.adminServer)]: ["product-chat"],
+    });
+  });
+
+  it("lists each role once and builds valid IAM_PRINCIPALS", () => {
+    const entries = MARK8LY_CALLERS.map(([arn, capabilities]): [string, { kind: "service"; capabilities: string[]; product: string }] =>
+      [arn, { kind: "service", capabilities, product: "mark8ly" }]);
+    expect(Object.keys(JSON.parse(iamPrincipals(entries)))).toHaveLength(MARK8LY_CALLERS.length);
+  });
+
+  it("grants maintenance to no development role", () => {
+    const dev = MARK8LY_CALLERS.filter(([arn]) => arn.includes(`:${MARK8LY_DEVELOPMENT.account}:`));
+    expect(dev.flatMap(([, c]) => c)).not.toContain("read-maintenance");
   });
 });
 

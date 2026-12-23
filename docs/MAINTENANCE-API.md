@@ -22,8 +22,8 @@ GET /v1/maintenance
   for `/v1/announcements`. Do not send a bearer token or any shared secret. A
   signed request that also carries `Authorization: Bearer …` is refused by the
   function URL.
-- **Capability:** the calling role needs `read-maintenance`. Today only
-  `mark8ly-production-admin-server` holds it (see "Which roles can call it"
+- **Capability:** the calling role needs `read-maintenance`. mark8ly's
+  poller, `mark8ly-production-backend-task`, holds it (see "Which roles can call it"
   below).
 - **Product:** taken from the calling role's scope. The endpoint accepts **no
   query parameters at all**. Sending `?product=` (or any other parameter) gets
@@ -96,10 +96,15 @@ no error path returns `active: true`, and error responses do not carry
 
 ## Polling and caching
 
-- Poll every 30 to 60 seconds per server, and cache the last good answer for
-  up to 30 seconds, as `Cache-Control` says.
-- To meet "restored within about a minute", poll every 30 seconds and don't
-  cache longer than `max-age`. The worst case is then about 60 seconds.
+- Poll every 30 seconds from the one poller (see "Which roles can call it"),
+  and cache the last good answer for no longer than 30 seconds, as
+  `Cache-Control` says.
+- To keep "restored within about a minute", the poll interval plus the time
+  mark8ly's servers take to read the shared state should stay under about a
+  minute.
+- Fail open at both steps: if the poller can't reach this API, it should
+  record "open" rather than keep a stale "on". If a server can't read the
+  shared state, it should treat mark8ly as open.
 - Use a short client timeout (2 to 3 seconds is plenty) and fall back to open
   on timeout.
 - Each poll is one Lambda invocation and one indexed database read.
@@ -107,22 +112,28 @@ no error path returns `active: true`, and error responses do not carry
 ## Which roles can call it
 
 The platform-api resource policy only admits mark8ly roles that it names, and
-each one gets an explicit capability list (`infra/aws/sst.config.ts`,
-`mark8lyCallers`).
+each one gets an explicit capability list (`MARK8LY_CALLERS` in
+`infra/aws/iam.ts`, pinned by `iam.test.ts`).
 
-- **Admin server** (`mark8ly-production-admin-server`): holds
-  `read-maintenance` from this change. Live once it is deployed.
-- **Storefront and onboarding servers:** these are separate Next.js apps, and
-  their roles do not have pinned names yet, so platform-api cannot name them.
-  To let them poll directly:
-  1. In mark8ly, pin their production role names and give each the existing
-     `tesserixInvoke` permission (deploy this first, because IAM rejects a
-     resource policy that names a role that doesn't exist yet).
-  2. In tesserix-home, add those names to `MARK8LY_PRODUCTION.roles`, then add
-     each one to `mark8lyCallers` with `["read-maintenance"]` only.
+mark8ly chose **one poller** (mark8ly#1576, option a):
 
-  Alternatively, mark8ly can have one server poll and share the state
-  internally. That choice is mark8ly's to make.
+- **Backend task** (`mark8ly-production-backend-task`): holds
+  `read-maintenance` and is mark8ly's poller. It is always running, calls
+  `GET /v1/maintenance`, and shares the state with mark8ly's other servers
+  through mark8ly's own database. Its full capability list is
+  `read-plan-catalog`, `read-promo-catalog`, `read-maintenance`.
+- **Admin server** (`mark8ly-production-admin-server`): also holds
+  `read-maintenance`, which mark8ly doesn't use today.
+- **Storefront and onboarding servers:** not admitted and not needed. They
+  read the state mark8ly's poller stores.
+
+With one poller, the time to reopen is the poll interval, plus the 30-second
+cache, plus however long mark8ly's servers take to pick up the shared state.
+Keep the two mark8ly-side intervals short enough to stay within about a
+minute.
+
+No development role holds `read-maintenance`, because there is no
+non-production platform-api (see "Testing from mark8ly development").
 
 ## Operator side (for reference)
 
