@@ -23,7 +23,8 @@ import { publicOrigin } from "@/lib/public-origin";
 // (Edge runtime restricts node:crypto and forces wasm fallbacks).
 export const config = {
   runtime: "nodejs",
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|public/).*)"],
+  // Icons are excluded so the login page (and any unauthenticated tab) can show them.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|public/).*)"],
 };
 
 // SECURITY: Production runtime assertion.
