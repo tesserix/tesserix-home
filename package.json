@@ -57,7 +57,8 @@
       "semver@7": "^7.8.6",
       "terser": "^5.51.3",
       "postcss-selector-parser@6": "^6.1.5",
-      "@expo/cli>zod": "^4.6.6"
+      "@expo/cli>zod": "^4.6.6",
+      "parse5@8": "^8.1.1"
     },
     "auditConfig": {
       "ignoreGhsas": [
@@ -77,7 +78,10 @@
         "GHSA-x4fp-j954-r2f4",
         "GHSA-86w9-cpqp-85rv",
         "GHSA-vfj7-8cjw-p6xm",
-        "GHSA-mrhx-c7xc-m3w5"
+        "GHSA-mrhx-c7xc-m3w5",
+        "GHSA-42h4-gpjh-8xhf",
+        "GHSA-67qx-9g9r-35qr",
+        "GHSA-rwwr-mcmf-whxp"
       ]
     },
     "patchedDependencies": {
