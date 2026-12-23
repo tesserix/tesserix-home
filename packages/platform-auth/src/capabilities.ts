@@ -278,6 +278,22 @@ export const CAPABILITIES = [
    * and separate from `crm` so a form handler cannot read the CRM.
    */
   "site-intake",
+
+  /**
+   * Turn a product's maintenance mode on or off (mark8ly#1576). An OPERATOR
+   * verb on the `platform` surface: maintenance blocks checkout and merchant
+   * writes, which is a different blast radius from anything `platform` alone
+   * grants, so viewing the switch does not carry the right to flip it.
+   */
+  "manage-maintenance",
+
+  /**
+   * Read the caller's own product maintenance state (`GET /v1/maintenance`).
+   * Held by a product's IAM role, never an operator. Separate from
+   * `read-announcements`: announcements inform, maintenance changes what the
+   * product does, and the two are granted to different servers.
+   */
+  "read-maintenance",
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -318,6 +334,7 @@ export const RISK_CAPABILITIES = [
   "repo-admin",
   "manage-feature-flags",
   "crm-import",
+  "manage-maintenance",
 ] as const satisfies readonly Capability[];
 
 /**
@@ -339,6 +356,7 @@ export const MACHINE_CAPABILITIES = [
   "product-chat",
   "read-entitlements",
   "site-intake",
+  "read-maintenance",
 ] as const satisfies readonly Capability[];
 
 /** The Cognito group every console capability belongs to. */
