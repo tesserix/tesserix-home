@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { getProducts } from "@/lib/cms/products";
 
@@ -14,8 +16,9 @@ import { getProducts } from "@/lib/cms/products";
  * back to this root one automatically via Next's metadata resolution.
  *
  * Brand: "Structured Light" identity — warm-white ground with a subtle
- * blueprint grid, ink typography, a single cobalt accent, and a line-art
- * rendering of the nested-cube (tesseract) mark.
+ * blueprint grid, ink typography, a single cobalt accent, and the logo kit's
+ * app icon (public/icon.png), so a shared link shows the same mark as the
+ * site's favicon and header.
  */
 
 export const alt =
@@ -26,7 +29,10 @@ export const contentType = "image/png";
 const GRID_LINE = "rgba(11,14,20,0.03)";
 
 export default async function OpenGraphImage() {
-  const products = await getProducts();
+  const [products, icon] = await Promise.all([
+    getProducts(),
+    readFile(join(process.cwd(), "public/icon.png")),
+  ]);
   return new ImageResponse(
     (
       <div
@@ -119,7 +125,7 @@ export default async function OpenGraphImage() {
           </div>
         </div>
 
-        {/* Right: line-art tesseract mark */}
+        {/* Right: the logo kit's app icon, white mark on an ink tile */}
         <div
           style={{
             display: "flex",
@@ -128,45 +134,7 @@ export default async function OpenGraphImage() {
             justifyContent: "center",
           }}
         >
-          <svg
-            width="280"
-            height="280"
-            viewBox="0 0 280 280"
-            style={{ transform: "rotate(-8deg)" }}
-          >
-            {/* Back square (outer) */}
-            <rect
-              x="20"
-              y="20"
-              width="180"
-              height="180"
-              fill="none"
-              stroke="#0b0e14"
-              strokeWidth="2"
-            />
-            {/* Front square (offset, accent) */}
-            <rect
-              x="80"
-              y="80"
-              width="180"
-              height="180"
-              fill="none"
-              stroke="#9a3412"
-              strokeWidth="2"
-            />
-            {/* Connecting corner lines */}
-            <line x1="20" y1="20" x2="80" y2="80" stroke="#0b0e14" strokeWidth="1.5" />
-            <line x1="200" y1="20" x2="260" y2="80" stroke="#0b0e14" strokeWidth="1.5" />
-            <line x1="20" y1="200" x2="80" y2="260" stroke="#0b0e14" strokeWidth="1.5" />
-            <line
-              x1="200"
-              y1="200"
-              x2="260"
-              y2="260"
-              stroke="#0b0e14"
-              strokeWidth="1.5"
-            />
-          </svg>
+          <img src={`data:image/png;base64,${icon.toString("base64")}`} width={280} height={280} alt="" />
         </div>
       </div>
     ),
