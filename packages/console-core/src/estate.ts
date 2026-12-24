@@ -272,6 +272,14 @@ export const ESTATE: readonly EstateProduct[] = [
     summary: "Tenants, onboarding, subscriptions and leads.",
   },
   {
+    name: "Roamie",
+    context: "roamie",
+    entries: 3,
+    migrated: false,
+    entriesFrom: "console-core",
+    summary: "Travellers and account deletion requests.",
+  },
+  {
     name: "Fe3dr",
     context: "homechef",
     entries: 9,

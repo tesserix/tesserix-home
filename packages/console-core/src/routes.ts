@@ -254,6 +254,23 @@ export const ROUTES = {
   // federated `/admin/entities/{type}` read, and expo-router has no screen for
   // either. A path in those fields would claim a predecessor that never
   // existed (see RouteEntry.web).
+  "roamie.overview": {
+    console: "/roamie",
+    exact: true,
+    capability: "platform",
+    product: "roamie",
+  },
+  "roamie.users": {
+    console: "/roamie/users",
+    capability: "platform",
+    product: "roamie",
+  },
+  "roamie.deletionRequests": {
+    console: "/roamie/deletion-requests",
+    capability: "platform",
+    product: "roamie",
+  },
+
   "mark8ly.overview": {
     console: "/mark8ly",
     // `exact`, for the reason `kora.overview` carries it: `/mark8ly` is a
@@ -491,6 +508,8 @@ export const ROUTES = {
     mobile: "/platform/costs",
     capability: "billing",
   },
+  // Read-only ledger of AI agents, tokens and estimated cost per product.
+  "platform.aiUsage": { mobile: "/platform/ai-usage", capability: "platform" },
   // §8.2's two reads — recurring plans and expiring trials — from
   // platform-api's billing module (#358).
   //

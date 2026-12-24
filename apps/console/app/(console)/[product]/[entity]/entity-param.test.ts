@@ -14,7 +14,7 @@ const DECLARED = PRODUCT_IDS.flatMap((id) =>
 
 describe("resolveEntitySurface", () => {
   it("accepts every type every registry product declares", () => {
-    expect(DECLARED.length, "no declared pairs — the rows below would be vacuous").toBe(2);
+    expect(DECLARED.length, "no declared pairs — the rows below would be vacuous").toBe(4);
     for (const { id, type } of DECLARED) {
       expect(resolveEntitySurface(id, type), `${id}/${type}`).toEqual({ product: id, type });
     }

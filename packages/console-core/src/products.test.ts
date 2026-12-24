@@ -17,8 +17,8 @@ import { capabilityForPath, routeForPath } from "./route-access";
 import { ESTATE } from "./estate";
 
 describe("the product registry", () => {
-  it("has only the mark8ly product rail", () => {
-    expect(RAIL_IDS).toEqual(["platform", "mark8ly"]);
+  it("has the mark8ly and roamie product rails", () => {
+    expect(RAIL_IDS).toEqual(["platform", "mark8ly", "roamie"]);
   });
 
   it("gives every product at least one entity type, with no duplicates", () => {
@@ -46,6 +46,17 @@ describe("the product registry", () => {
     expect(productEntities("mark8ly")).toEqual(["tenants", "users"]);
   });
 
+  it("gives roamie the entities and kpis its admin API serves", () => {
+    expect(productEntities("roamie")).toEqual(["users", "deletion-requests"]);
+    expect(productDeclaresKpis("roamie")).toBe(true);
+  });
+
+  it("gates every roamie surface on the platform capability", () => {
+    for (const path of ["/roamie", "/roamie/users", "/roamie/deletion-requests"]) {
+      expect(capabilityForPath(path), path).toBe("platform");
+    }
+  });
+
   it("records that mark8ly declares kpis", () => {
     expect(productDeclaresKpis("mark8ly")).toBe(true);
   });
@@ -55,7 +66,7 @@ describe("the product registry", () => {
     // `admin-conformance.json` declaration, so every federated read for them
     // is a 400. Pinned by name so adding one before it declares fails with the
     // reason rather than shipping a rail of broken pages.
-    expect([...PRODUCT_IDS].sort()).toEqual(["mark8ly"]);
+    expect([...PRODUCT_IDS].sort()).toEqual(["mark8ly", "roamie"]);
   });
 });
 
@@ -214,10 +225,12 @@ describe("every declared entity type has a route id that gates its page", () => 
 
   it("covers every product's types, so the rows below are not vacuous", () => {
     // A `flatMap` over an empty list produces an empty `it.each`, which passes
-    // by running nothing. Two pairs: mark8ly's tenants and users.
+    // by running nothing. Two types each for mark8ly and roamie.
     expect(declared.map(([, , path]) => path)).toEqual([
       "/mark8ly/tenants",
       "/mark8ly/users",
+      "/roamie/users",
+      "/roamie/deletion-requests",
     ]);
   });
 

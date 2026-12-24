@@ -220,6 +220,7 @@ describe("platformNav", () => {
       ["Support", [["Tickets", "platform.tickets"]]],
       ["Sales", [["CRM", "platform.crm"]]],
       ["Costs", [["Cloud costs", "platform.costs"]]],
+      ["AI", [["AI usage", "platform.aiUsage"]]],
       [
         "Admin",
         [

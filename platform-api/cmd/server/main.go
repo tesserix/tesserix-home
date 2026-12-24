@@ -22,6 +22,7 @@ import (
 	"time"
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/tesserix/tesserix-home/platform-api/internal/modules/aiusage"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/announcements"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/audit"
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/billing"
@@ -141,6 +142,9 @@ func run(log *slog.Logger) error {
 	// verifier, and the refusal is worth more than the one line it costs. Each
 	// module's own tests register the same way, so no path to being served
 	// skips the guard.
+	httpx.RegisterModule(mux, verifier, "aiusage", func(m *http.ServeMux) {
+		aiusage.Register(m, aiusage.Config{Pool: pool.Pool, Verifier: verifier, Log: log})
+	})
 	httpx.RegisterModule(mux, verifier, "tickets", func(m *http.ServeMux) {
 		tickets.Register(m, tickets.Config{Pool: pool.Pool, Verifier: verifier, Log: log, Scope: cfg.ProductScope})
 	})

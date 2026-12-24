@@ -181,6 +181,13 @@ export const mark8lyNav: readonly NavEntry[] = [
  * are the ones without `pending` in routes.ts. They are listed here so one
  * source describes the rail, not to imply they all moved.
  */
+// Roamie's admin function serves counts, accounts and deletion requests; never trip content.
+export const roamieNav: readonly NavEntry[] = [
+  { name: "Overview", route: "roamie.overview", icon: "layout-dashboard" },
+  { name: "Users", route: "roamie.users", icon: "users" },
+  { name: "Account deletions", route: "roamie.deletionRequests", icon: "list-checks" },
+];
+
 export const platformNav: readonly NavEntry[] = [
   {
     name: "Home",
@@ -211,6 +218,11 @@ export const platformNav: readonly NavEntry[] = [
     name: "Costs",
     icon: "bar-chart",
     items: [{ name: "Cloud costs", route: "platform.costs", icon: "bar-chart" }],
+  },
+  {
+    name: "AI",
+    icon: "bar-chart",
+    items: [{ name: "AI usage", route: "platform.aiUsage", icon: "bar-chart" }],
   },
   {
     name: "Admin",

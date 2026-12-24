@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountRoleArn, crossAccountUrlGrants, developmentSubjects, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_CALLERS, MARK8LY_DEVELOPMENT, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } from "./iam";
+import { accountRoleArn, crossAccountUrlGrants, federationEnv, developmentSubjects, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_CALLERS, MARK8LY_DEVELOPMENT, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN, ROAMIE_ADMIN } from "./iam";
 
 const role = (name: string) => `arn:aws:iam::916521377677:role/${name}`;
 
@@ -137,5 +137,33 @@ describe("development assistance", () => {
     const policy = invokeUrlPolicy(DEVELOPMENT_ASSISTANCE.functionArn);
     expect(policy).toContain(DEVELOPMENT_ASSISTANCE.functionArn);
     expect(policy).not.toContain(MARK8LY_ADMIN.functionArn);
+  });
+});
+
+describe("console federation", () => {
+  const mark8ly = "https://m.lambda-url.ap-south-1.on.aws";
+
+  it("pins roamie's production admin function", () => {
+    expect(ROAMIE_ADMIN.functionArn).toBe("arn:aws:lambda:ap-south-1:838547582458:function:roamie-production-admin");
+  });
+
+  it("leaves roamie out until its URL is known, which platform-api would refuse to start on", () => {
+    const env = federationEnv(mark8ly, "");
+    expect(env.FEDERATION_PRODUCTS).toBe("mark8ly");
+    expect(Object.keys(env).filter((key) => key.startsWith("FEDERATION_ROAMIE_"))).toEqual([]);
+  });
+
+  it("serves roamie from the function root with its two entity types", () => {
+    const env = federationEnv(mark8ly, "https://r.lambda-url.ap-south-1.on.aws/");
+    expect(env).toMatchObject({
+      FEDERATION_PRODUCTS: "mark8ly,roamie",
+      FEDERATION_ROAMIE_BASE_URL: "https://r.lambda-url.ap-south-1.on.aws",
+      FEDERATION_ROAMIE_ENTITIES: "users,deletion-requests",
+      FEDERATION_MARK8LY_MARKETPLACE_API_BASE_URL: `${mark8ly}/api/v1/platform`,
+    });
+  });
+
+  it("is empty when no product has a URL", () => {
+    expect(federationEnv("", "")).toEqual({});
   });
 });

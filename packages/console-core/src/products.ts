@@ -37,7 +37,7 @@
  * job is to show the whole estate including what has not moved; this table's
  * job is the opposite.
  */
-import { mark8lyNav, platformNav, type NavEntry } from "./nav";
+import { mark8lyNav, platformNav, roamieNav, type NavEntry } from "./nav";
 
 interface ProductEntry {
   /**
@@ -119,6 +119,13 @@ export const PRODUCTS = {
     // served by its own static page (the tenant directory), which wins over
     // the generic `[product]/[entity]` read.
     entities: ["tenants", "users"],
+    kpis: true,
+  },
+  roamie: {
+    source: "roamie",
+    label: "Roamie",
+    nav: roamieNav,
+    entities: ["users", "deletion-requests"],
     kpis: true,
   },
 } as const satisfies Record<string, ProductEntry>;
