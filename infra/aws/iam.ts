@@ -75,6 +75,39 @@ export const MARK8LY_ADMIN = {
   url: "https://zpwmb7ozmanovvfaugdfo4xgfu0nlbnj.lambda-url.ap-south-1.on.aws",
 };
 
+/** Roamie's read-only admin function (its repo, infra/aws/production/admin.tf); fill in url after its apply. */
+export const ROAMIE_ADMIN = {
+  functionArn: "arn:aws:lambda:ap-south-1:838547582458:function:roamie-production-admin",
+  url: "",
+};
+
+/** platform-api's federation settings: IAM-only, and a product joins once its URL is known. */
+export function federationEnv(mark8lyUrl: string, roamieUrl: string): Record<string, string> {
+  const products: string[] = [];
+  const env: Record<string, string> = {};
+  if (mark8lyUrl) {
+    products.push("mark8ly");
+    // Both mark8ly services sit behind its one function URL.
+    Object.assign(env, {
+      FEDERATION_MARK8LY_SERVICES: "marketplace-api,platform-api",
+      FEDERATION_MARK8LY_DEFAULT_SERVICE: "marketplace-api",
+      FEDERATION_MARK8LY_MARKETPLACE_API_BASE_URL: `${mark8lyUrl}/api/v1/platform`,
+      FEDERATION_MARK8LY_MARKETPLACE_API_ENTITIES: "tenants,users",
+      FEDERATION_MARK8LY_MARKETPLACE_API_ENDPOINTS: "outbox,onboarding,onboarding-requests,billing,inbox,conversions,email-templates,email-sends,usage",
+      FEDERATION_MARK8LY_PLATFORM_API_BASE_URL: `${mark8lyUrl}/platform/api/v1/platform`,
+      FEDERATION_MARK8LY_PLATFORM_API_ENDPOINTS: "email-templates",
+    });
+  }
+  if (roamieUrl) {
+    products.push("roamie");
+    Object.assign(env, {
+      FEDERATION_ROAMIE_BASE_URL: roamieUrl.replace(/\/+$/, ""),
+      FEDERATION_ROAMIE_ENTITIES: "users,deletion-requests",
+    });
+  }
+  return products.length ? { FEDERATION_PRODUCTS: products.join(","), ...env } : {};
+}
+
 /** Dedicated to the four development assistance routes. */
 export const DEVELOPMENT_ASSISTANCE = {
   functionArn: "arn:aws:lambda:ap-south-1:737498657979:function:mark8ly-development-MarketplaceAdminFunction-erxrznhf",

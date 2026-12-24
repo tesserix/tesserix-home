@@ -65,6 +65,7 @@ const RAIL_PRESENTATION: Readonly<Partial<Record<RailId, RailPresentation>>> = {
   // mark8ly's rocket-and-cart mark (its admin app's icon), squared to 64px.
   // Transparent artwork like Tesserix's, so it gets the same light chip.
   mark8ly: { mark: "M", logo: "/mark8ly-mark.png", onLight: true, section: "Product" },
+  roamie: { mark: "R", section: "Product" },
 };
 
 /** The rail's display name. */

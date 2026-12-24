@@ -258,7 +258,7 @@ export default $config({
       { dependsOn: [cimdPolicy] },
     );
     // ─── Platform: shared inputs ────────────────────────────────────────
-    const { crossAccountUrlGrants, developmentSubjects, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_CALLERS, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN } = await import("./iam");
+    const { crossAccountUrlGrants, developmentSubjects, federationEnv, iamPrincipals, invokeUrlPolicy, DEVELOPMENT_ASSISTANCE, MARK8LY_ADMIN, MARK8LY_CALLERS, MARK8LY_PRODUCTION, PLATFORM_API_ROLE_ARN, ROAMIE_ADMIN } = await import("./iam");
     // One switch for console → mark8ly federation: on once MARK8LY_ADMIN.url is filled in (iam.ts).
     const federation = MARK8LY_ADMIN.url !== "";
     type IamPrincipal = import("./iam").IamPrincipal;
@@ -702,17 +702,6 @@ export default $config({
     const parityRole = parity.nodes.role.arn;
     // What each mark8ly role reads lives in iam.ts (MARK8LY_CALLERS), where iam.test.ts pins it.
     const mark8lyCallers = MARK8LY_CALLERS;
-    // Both services sit behind mark8ly's one IAM function URL (no trailing slash). Federation is IAM-only: the registry takes no _AUTH and refuses a _SECRET.
-    const mark8lyFederationEnv = (u: string) => ({
-      FEDERATION_PRODUCTS: "mark8ly",
-      FEDERATION_MARK8LY_SERVICES: "marketplace-api,platform-api",
-      FEDERATION_MARK8LY_DEFAULT_SERVICE: "marketplace-api",
-      FEDERATION_MARK8LY_MARKETPLACE_API_BASE_URL: `${u}/api/v1/platform`,
-      FEDERATION_MARK8LY_MARKETPLACE_API_ENTITIES: "tenants,users",
-      FEDERATION_MARK8LY_MARKETPLACE_API_ENDPOINTS: "outbox,onboarding,onboarding-requests,billing,inbox,conversions,email-templates,email-sends,usage",
-      FEDERATION_MARK8LY_PLATFORM_API_BASE_URL: `${u}/platform/api/v1/platform`,
-      FEDERATION_MARK8LY_PLATFORM_API_ENDPOINTS: "email-templates",
-    });
     // Support chat files. Private and encrypted; objects expire a day after the 30-day chat retention. Browsers PUT with
     // presigned URLs (CORS below). GuardDuty tags every object clean or infected; platform-api serves only clean ones.
     const chatFiles = new aws.s3.BucketV2("ChatFiles", { forceDestroy: false });
@@ -797,7 +786,7 @@ export default $config({
         APP_ENV: "production",
         PLATFORM_API_AUTH_ENABLED: "true",
         ...dbEnv,
-        ...(federation ? mark8lyFederationEnv(MARK8LY_ADMIN.url) : {}),
+        ...federationEnv(MARK8LY_ADMIN.url, ROAMIE_ADMIN.url),
         MARK8LY_DEVELOPMENT_ASSISTANCE_URL: `${DEVELOPMENT_ASSISTANCE.url}/api/v1/platform`,
         COGNITO_ISSUER: issuer,
         COGNITO_CONSOLE_CLIENT_ID: client.id,
@@ -837,6 +826,10 @@ export default $config({
     new aws.iam.RolePolicy("PlatformApiInvokesMark8lyAdmin", {
       role: platformApi.nodes.role.name,
       policy: invokeUrlPolicy(MARK8LY_ADMIN.functionArn),
+    });
+    new aws.iam.RolePolicy("PlatformApiInvokesRoamieAdmin", {
+      role: platformApi.nodes.role.name,
+      policy: invokeUrlPolicy(ROAMIE_ADMIN.functionArn),
     });
     new aws.iam.RolePolicy("PlatformApiInvokesDevelopmentAssistance", {
       role: platformApi.nodes.role.name,

@@ -72,6 +72,9 @@ describe("consolePath", () => {
         id === "mark8ly.signupSessions" ||
         id === "mark8ly.announcements" ||
         id === "mark8ly.maintenance" ||
+        id === "roamie.overview" ||
+        id === "roamie.users" ||
+        id === "roamie.deletionRequests" ||
         id === "platform.profile"
       )
         continue;
@@ -171,9 +174,13 @@ describe("console-native surfaces record no apps/web path", () => {
     //     apps/web. Recording one of the eight here would name a page that
     //     shows different rows from a different source as this one's
     //     predecessor — the same misstatement mark8ly.tenants avoids.
+    //   - roamie.*: apps/web never had a Roamie rail.
     const missing = ROUTE_IDS.filter((id) => webPath(id) === undefined);
     expect(missing).toEqual([
       "mark8ly.migrationFastPath",
+      "roamie.overview",
+      "roamie.users",
+      "roamie.deletionRequests",
       "mark8ly.overview",
       "mark8ly.tenants",
       "mark8ly.users",

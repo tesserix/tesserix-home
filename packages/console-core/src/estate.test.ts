@@ -6,7 +6,7 @@ import {
   endUserLookupProducts,
   unmigrated,
 } from "./estate";
-import { mark8lyNav } from "./nav";
+import { mark8lyNav, roamieNav } from "./nav";
 
 describe("estate", () => {
   it("covers every rail context apps/web defines", () => {
@@ -61,6 +61,12 @@ describe("estate", () => {
     // Still not §2.3's three: see nav.ts for why arbitrage appeals and app
     // credentials are deferred rather than forgotten.
     expect(mark8lyNav).toHaveLength(11);
+  });
+
+  it("counts Roamie's entries from the nav it ships", () => {
+    const roamie = ESTATE.find((p) => p.context === "roamie");
+    expect(roamie?.entries).toBe(roamieNav.length);
+    expect(roamieNav).toHaveLength(3);
   });
 
   it("declares the contracts Mark8ly's rail renders from, and nothing for anyone else", () => {
