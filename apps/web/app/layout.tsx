@@ -69,11 +69,10 @@ export const metadata: Metadata = {
     },
   },
   icons: {
-    icon: [
-      { url: "/favicon.ico", sizes: "any" },
-      // Follows the browser's light/dark theme; favicon.ico covers browsers without SVG icons.
-      { url: "/icon.svg", type: "image/svg+xml" },
-    ],
+    // app/favicon.ico is linked automatically (sizes 48x48) for browsers without SVG icons.
+    // Not listed again with sizes "any": Chrome then prefers the .ico's ink tile over the SVG,
+    // and the tab no longer matches the console's.
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
     apple: "/apple-touch-icon.png",
   },
   verification: {
