@@ -41,7 +41,7 @@ export function MaintenanceView({
 }) {
   return (
     <div className="space-y-8">
-      <Status state={state} />
+      <Status environment={environment} state={state} />
       {canManage ? (
         <Controls product={product} environment={environment} state={state} />
       ) : (
@@ -54,11 +54,16 @@ export function MaintenanceView({
   );
 }
 
-function Status({ state }: { state: MaintenanceState }) {
+/** "Production" or "Development": every card names its environment, since the two tabs otherwise look alike. */
+function label(environment: MaintenanceEnvironment): string {
+  return environment === "production" ? "Production" : "Development";
+}
+
+function Status({ environment, state }: { environment: MaintenanceEnvironment; state: MaintenanceState }) {
   if (!state.active) {
     return (
       <section role="status" className="rounded border p-4">
-        <p className="font-medium">Maintenance is off.</p>
+        <p className="font-medium">{label(environment)} maintenance is off.</p>
         {state.updated_at && (
           <p className="text-xs text-muted-foreground">Last changed {when(state.updated_at)}</p>
         )}
@@ -67,7 +72,9 @@ function Status({ state }: { state: MaintenanceState }) {
   }
   return (
     <section role="status" className="rounded border border-destructive p-4">
-      <p className="font-medium text-destructive">Maintenance is ON for {listSurfaces(state.surfaces)}.</p>
+      <p className="font-medium text-destructive">
+        {label(environment)} maintenance is ON for {listSurfaces(state.surfaces)}.
+      </p>
       <p className="text-sm">{state.message ?? "Showing the product's default message."}</p>
       <p className="text-xs text-muted-foreground">
         {state.updated_at && <>Since {when(state.updated_at)}. </>}
@@ -109,7 +116,7 @@ function Controls({
         ends_at: active && endsAt ? new Date(endsAt).toISOString() : null,
       });
       setConfirming(false);
-      setFeedback(result.ok ? (active ? "Maintenance is on." : "Maintenance is off.") : result.message);
+      setFeedback(result.ok ? `${label(environment)} maintenance is ${active ? "on" : "off"}.` : result.message);
     });
   }
 
@@ -119,7 +126,9 @@ function Controls({
 
   return (
     <section className="space-y-3 rounded border p-4">
-      <h2 className="font-medium">{state.active ? "Change or end maintenance" : "Turn on maintenance"}</h2>
+      <h2 className="font-medium">
+        {state.active ? `Change or end ${environment} maintenance` : `Turn on ${environment} maintenance`}
+      </h2>
 
       <fieldset className="flex flex-wrap gap-4 text-sm">
         <legend className="mb-1 text-sm">Surfaces</legend>
@@ -160,7 +169,12 @@ function Controls({
           type="button"
           disabled={pending || chosen.length === 0}
           onClick={() => setConfirming(true)}
-          className="rounded bg-destructive px-3 py-1 text-sm text-destructive-foreground disabled:opacity-50"
+          className={
+            // Red only where it closes live mark8ly; development still confirms, but is not an alarm.
+            environment === "production"
+              ? "rounded bg-destructive px-3 py-1 text-sm text-destructive-foreground disabled:opacity-50"
+              : "rounded border px-3 py-1 text-sm disabled:opacity-50"
+          }
         >
           {state.active ? "Save changes…" : "Turn on maintenance…"}
         </button>

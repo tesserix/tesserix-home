@@ -21,7 +21,7 @@ const HISTORY: MaintenanceChange[] = [
 describe("MaintenanceView", () => {
   it("is read-only without manage-maintenance", () => {
     render(<MaintenanceView product="mark8ly" environment="production" state={ON} history={HISTORY} canManage={false} />);
-    expect(screen.getByText(/Maintenance is ON for storefront and admin/)).toBeTruthy();
+    expect(screen.getByText(/Production maintenance is ON for storefront and admin/)).toBeTruthy();
     expect(screen.getByText(/needs the manage-maintenance permission/)).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -56,5 +56,14 @@ describe("MaintenanceView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Turn on maintenance…" }));
     expect(screen.getByText("Turn on maintenance for mark8ly development?")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Turn on for mark8ly development" })).toBeTruthy();
+  });
+
+  it("names its environment on the card, so the two tabs cannot be mistaken", () => {
+    const { unmount } = render(<MaintenanceView product="mark8ly" environment="development" state={OFF} history={[]} canManage />);
+    expect(screen.getByText("Development maintenance is off.")).toBeTruthy();
+    expect(screen.getByText("Turn on development maintenance")).toBeTruthy();
+    unmount();
+    render(<MaintenanceView product="mark8ly" environment="production" state={OFF} history={[]} canManage />);
+    expect(screen.getByText("Production maintenance is off.")).toBeTruthy();
   });
 });

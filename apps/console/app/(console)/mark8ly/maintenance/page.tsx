@@ -75,8 +75,9 @@ export default async function MaintenancePage() {
             badge: development?.maintenance.active ? " (on)" : undefined,
             content: (
               <div className="space-y-8">
-                {panel("development", development)}
+                {/* First: whether development is running matters before its switch does. */}
                 <DevRuntimeCard runs={runs} canManage={may("manage-development")} />
+                {panel("development", development)}
               </div>
             ),
           },
