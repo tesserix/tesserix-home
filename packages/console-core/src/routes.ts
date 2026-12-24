@@ -491,6 +491,8 @@ export const ROUTES = {
     mobile: "/platform/costs",
     capability: "billing",
   },
+  // Read-only ledger of AI agents, tokens and estimated cost per product.
+  "platform.aiUsage": { mobile: "/platform/ai-usage", capability: "platform" },
   // §8.2's two reads — recurring plans and expiring trials — from
   // platform-api's billing module (#358).
   //

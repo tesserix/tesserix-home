@@ -665,6 +665,23 @@ export default $config({
     });
     new sst.aws.Cron("ChatSweepSchedule", { schedule: "rate(5 minutes)", function: chatSweep.arn });
 
+    // Copies the AI gateway's request log and agent registry into the console ledger (35-day retention).
+    // Both databases share this server; read access is a grant owned by aws-foundation.
+    const aiUsageSecrets = { TESSERIX_DB_PASSWORD: "db/app-password" };
+    const aiUsageCollect = new sst.aws.Function("AiUsageCollect", {
+      ...goFunction,
+      bundle: goBundle("aiusagecollect", "./cmd/aiusagecollect"),
+      memory: "256 MB",
+      timeout: "5 minutes",
+      retries: 0,
+      vpc,
+      layers: [ssmLayer],
+      environment: { APP_ENV: "production", ...dbEnv, ...asLambdaSsm(aiUsageSecrets) },
+      permissions: ssmRead(aiUsageSecrets),
+      transform: { function: afterMigrate },
+    });
+    new sst.aws.Cron("AiUsageCollectSchedule", { schedule: "rate(15 minutes)", function: aiUsageCollect.arn });
+
     // The entitlement pass asks mark8ly through platform-api, which reaches mark8ly only when
     // federation is on (MARK8LY_ADMIN.url filled in after mark8ly's production deploy); enabled
     // before that, every night would record a failed day. So it follows the same switch.

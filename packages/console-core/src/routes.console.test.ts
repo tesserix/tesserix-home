@@ -184,6 +184,7 @@ describe("console-native surfaces record no apps/web path", () => {
       "platform.auditLog",
       "platform.agentKeys",
       "platform.costs",
+      "platform.aiUsage",
       "mark8ly.billing",
       "mark8ly.billingCatalog",
       "mark8ly.signups",

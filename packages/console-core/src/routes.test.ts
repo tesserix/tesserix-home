@@ -22,7 +22,6 @@ describe("route identity", () => {
     "platform.databases",
     "platform.provisioning",
     "platform.questionnaires",
-    "platform.aiUsage",
     "platform.inbox",
     "platform.apps",
     "platform.liveChat",
