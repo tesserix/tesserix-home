@@ -18,20 +18,17 @@ import (
 
 func run(ctx context.Context) (aiusage.CollectResult, error) {
 	var none aiusage.CollectResult
-	if err := config.LoadSSMEnv(); err != nil {
-		return none, err
-	}
-	cfg, err := config.Load()
+	db, err := config.LoadJob()
 	if err != nil {
 		return none, err
 	}
-	ledger, err := database.Open(ctx, cfg.Database)
+	ledger, err := database.Open(ctx, db)
 	if err != nil {
 		return none, fmt.Errorf("open the console database: %w", err)
 	}
 	defer ledger.Close()
 
-	source, err := openOn(ctx, cfg.Database, "GATEWAY_DB_NAME", "agentgateway")
+	source, err := openOn(ctx, db, "GATEWAY_DB_NAME", "agentgateway")
 	if err != nil {
 		return none, fmt.Errorf("open the gateway database: %w", err)
 	}
@@ -44,7 +41,7 @@ func run(ctx context.Context) (aiusage.CollectResult, error) {
 	}
 
 	// After the usage copy, so a registry fault never loses usage.
-	registry, err := openOn(ctx, cfg.Database, "REGISTRY_DB_NAME", "agentic_registry_db")
+	registry, err := openOn(ctx, db, "REGISTRY_DB_NAME", "agentic_registry_db")
 	if err != nil {
 		return result, fmt.Errorf("open the registry database: %w", err)
 	}

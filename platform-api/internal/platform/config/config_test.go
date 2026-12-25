@@ -452,3 +452,33 @@ func TestIAMPrincipalsRefusedAtStartup(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadJobNeedsOnlyTheDatabase(t *testing.T) {
+	setEnv(t, map[string]string{
+		"TESSERIX_DB_HOST":     "10.0.0.1",
+		"TESSERIX_DB_USER":     "tesserix_app",
+		"TESSERIX_DB_PASSWORD": "hunter2",
+	})
+
+	db, err := config.LoadJob()
+	if err != nil {
+		t.Fatalf("LoadJob: %v", err)
+	}
+	if db.Host != "10.0.0.1" || db.Name != "tesserix_admin" || db.SSLMode != "require" {
+		t.Fatalf("database = %s", db)
+	}
+}
+
+func TestLoadJobNamesEveryMissingVariable(t *testing.T) {
+	setEnv(t, nil)
+
+	_, err := config.LoadJob()
+	if err == nil {
+		t.Fatal("LoadJob accepted an empty environment")
+	}
+	for _, name := range []string{"TESSERIX_DB_HOST", "TESSERIX_DB_USER", "TESSERIX_DB_PASSWORD"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("error %q does not name %s", err, name)
+		}
+	}
+}
