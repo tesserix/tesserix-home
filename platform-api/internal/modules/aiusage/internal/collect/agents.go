@@ -15,7 +15,7 @@ func Agents(ctx context.Context, registry, ledger *pgxpool.Pool) (int, error) {
 			namespace, name, uid::text, tag,
 			COALESCE(spec->>'title', ''),
 			COALESCE(spec->'model'->>'name', ''),
-			COALESCE((SELECT value FROM jsonb_each_text(annotations) WHERE key LIKE '%/release-state' LIMIT 1), ''),
+			COALESCE((SELECT value FROM jsonb_each_text(CASE WHEN jsonb_typeof(annotations) = 'object' THEN annotations ELSE '{}' END) WHERE key LIKE '%/release-state' LIMIT 1), ''),
 			updated_at
 		FROM registry.artifacts
 		WHERE kind = 'Agent' AND deletion_timestamp IS NULL

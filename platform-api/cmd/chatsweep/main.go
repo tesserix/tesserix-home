@@ -15,14 +15,11 @@ import (
 )
 
 func run(ctx context.Context) (supportchat.SweepResult, error) {
-	if err := config.LoadSSMEnv(); err != nil {
-		return supportchat.SweepResult{}, err
-	}
-	cfg, err := config.Load()
+	db, err := config.LoadJob()
 	if err != nil {
 		return supportchat.SweepResult{}, err
 	}
-	pool, err := database.Open(ctx, cfg.Database)
+	pool, err := database.Open(ctx, db)
 	if err != nil {
 		return supportchat.SweepResult{}, err
 	}

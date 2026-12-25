@@ -250,6 +250,18 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
+// LoadJob reads what a scheduled job needs: the database, and none of the API's auth settings.
+func LoadJob() (Database, error) {
+	if err := LoadSSMEnv(); err != nil {
+		return Database{}, err
+	}
+	db := database()
+	if missing := db.missing(); len(missing) > 0 {
+		return Database{}, fmt.Errorf("missing required environment: %s", strings.Join(missing, ", "))
+	}
+	return db, nil
+}
+
 func database() Database {
 	return Database{
 		Host:     env("TESSERIX_DB_HOST", ""),
