@@ -15,6 +15,11 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
+        source: "/vending-machine-checklist",
+        destination: "https://questionnaire.tesserix.app/auth/vending-machine-checklist",
+        permanent: false,
+      },
+      {
         source: "/products/homechef",
         destination: "/products/fe3dr",
         permanent: true,

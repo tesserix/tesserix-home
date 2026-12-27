@@ -1,0 +1,49 @@
+import { createHash, randomBytes } from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { cookieOptions, sessionName, vendingPath, verifyVendingToken } from "@/lib/vending-auth";
+
+const base = "https://questionnaire.tesserix.app" + vendingPath;
+const redirect = base + "/callback";
+const flow = "__Secure-vending-google";
+
+export async function GET(request: NextRequest) {
+  const domain = process.env.VENDING_GOOGLE_DOMAIN;
+  const id = process.env.VENDING_CLIENT_ID;
+  const secret = process.env.VENDING_CLIENT_SECRET;
+  const failure = NextResponse.redirect(base + "?error=google");
+  failure.cookies.set(flow, "", { ...cookieOptions, maxAge: 0 });
+  if (!domain || !id || !secret) return failure;
+  const params = request.nextUrl.searchParams;
+  if (params.get("start") === "1") {
+    const state = randomBytes(32).toString("base64url");
+    const verifier = randomBytes(32).toString("base64url");
+    const query = new URLSearchParams({
+      response_type: "code", client_id: id, redirect_uri: redirect, state,
+      scope: "openid email profile", identity_provider: "Google",
+      code_challenge_method: "S256", code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    });
+    const response = NextResponse.redirect(domain + "/oauth2/authorize?" + query);
+    response.cookies.set(flow, state + "." + verifier, { ...cookieOptions, sameSite: "lax", maxAge: 600 });
+    return response;
+  }
+  const [state, verifier] = (request.cookies.get(flow)?.value ?? "").split(".");
+  const code = params.get("code");
+  if (!code || !state || !verifier || state !== params.get("state")) return failure;
+  try {
+    const response = await fetch(domain + "/oauth2/token", {
+      method: "POST", cache: "no-store",
+      headers: { Authorization: "Basic " + Buffer.from(id + ":" + secret).toString("base64") },
+      body: new URLSearchParams({ grant_type: "authorization_code", client_id: id,
+        redirect_uri: redirect, code, code_verifier: verifier }),
+    });
+    if (!response.ok) return failure;
+    const token = (await response.json()).id_token;
+    if (typeof token !== "string" || !await verifyVendingToken(token)) return failure;
+    const success = NextResponse.redirect(base);
+    success.cookies.set(flow, "", { ...cookieOptions, maxAge: 0 });
+    success.cookies.set(sessionName, token, { ...cookieOptions, sameSite: "lax", maxAge: 3600 });
+    return success;
+  } catch {
+    return failure;
+  }
+}
