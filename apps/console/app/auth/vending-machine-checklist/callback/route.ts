@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { apps } from "@/lib/vending-surveys";
+import { flowName as flow, rememberName, rememberOperator, rememberOptions, sessionOptions } from "@/lib/vending-session";
 import { cookieOptions, sessionName, vendingPath, verifyVendingToken } from "@/lib/vending-auth";
 
 const base = "https://questionnaire.tesserix.app" + vendingPath;
 const redirect = base + "/callback";
-const flow = "__Secure-vending-google";
 
 export async function GET(request: NextRequest) {
   const domain = process.env.VENDING_GOOGLE_DOMAIN;
@@ -40,13 +40,16 @@ export async function GET(request: NextRequest) {
         redirect_uri: redirect, code, code_verifier: verifier }),
     });
     if (!response.ok) return failure;
-    const token = (await response.json()).id_token;
-    if (typeof token !== "string" || !await verifyVendingToken(token)) return failure;
+    const { id_token: token, refresh_token: refresh } = await response.json();
+    if (typeof token !== "string" || typeof refresh !== "string" || !refresh) return failure;
+    const subject = await verifyVendingToken(token);
+    if (!subject) return failure;
     const target = new URL(base);
     if (app && Object.hasOwn(apps, app)) target.searchParams.set("app", app);
     const success = NextResponse.redirect(target);
     success.cookies.set(flow, "", { ...cookieOptions, maxAge: 0 });
-    success.cookies.set(sessionName, token, { ...cookieOptions, sameSite: "lax", maxAge: 3600 });
+    success.cookies.set(sessionName, token, sessionOptions);
+    success.cookies.set(rememberName, await rememberOperator(subject, refresh), rememberOptions);
     return success;
   } catch {
     return failure;

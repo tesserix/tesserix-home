@@ -21,7 +21,7 @@ it.each(["vending-business", "https://untrusted.example"])("binds the Google flo
   vi.stubEnv("VENDING_CLIENT_ID", "test-client");
   vi.stubEnv("VENDING_CLIENT_SECRET", "test-only");
   vi.mocked(verifyVendingToken).mockResolvedValue("approved");
-  const exchange = vi.fn().mockResolvedValue(Response.json({ id_token: "signed" }));
+  const exchange = vi.fn().mockResolvedValue(Response.json({ id_token: "signed", refresh_token: "remember-this-device" }));
   vi.stubGlobal("fetch", exchange);
   const start = await GET(new NextRequest(base + "/callback?start=1&app=" + encodeURIComponent(app)));
   const query = new URL(start.headers.get("location")!).searchParams;
@@ -38,4 +38,8 @@ it.each(["vending-business", "https://untrusted.example"])("binds the Google flo
   expect(verifyVendingToken).toHaveBeenCalledWith("signed");
   expect(result.headers.get("location")).toBe(app === "vending-business" ? base + "?app=vending-business" : base);
   expect(result.cookies.get("__Secure-vending-id")?.httpOnly).toBe(true);
+  expect(result.cookies.get("__Secure-vending-id")?.maxAge).toBe(86400);
+  const remembered = result.cookies.get("__Secure-vending-remember");
+  expect(remembered).toMatchObject({ httpOnly: true, secure: true, maxAge: 2592000 });
+  expect(remembered?.value).not.toContain("remember-this-device");
 });

@@ -4,7 +4,9 @@ import { vendingUser } from "@/lib/vending-auth";
 import { saveAction } from "./actions";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/vending-auth", () => ({ vendingUser: vi.fn(), vendingPath: "/auth/vending-machine-checklist" }));
+vi.mock("@/lib/vending-auth", async original => ({
+  ...await original<typeof import("@/lib/vending-auth")>(), vendingUser: vi.fn(),
+}));
 vi.mock("@/lib/db/vending", () => ({ saveChecklist: vi.fn() }));
 
 const draft = {
