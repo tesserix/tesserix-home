@@ -25,14 +25,6 @@ export async function saveChecklist(input: Checklist, actor: string) {
   return rows[0] ?? null;
 }
 
-export async function reserveCode(operatorId: number) {
-  const rows = await tesserixQuery(
-    `INSERT INTO vending_code_requests (operator_id, requested_at) VALUES ($1, now())
-     ON CONFLICT (operator_id) DO UPDATE SET requested_at = now()
-     WHERE vending_code_requests.requested_at < now() - interval '1 minute'
-     RETURNING operator_id`, [operatorId]);
-  return rows.length === 1;
-}
 
 export async function recordSurvey(survey: import("../vending-surveys").Survey, actor: string) {
   const { id, form, site, ...answers } = survey;

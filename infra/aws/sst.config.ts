@@ -322,7 +322,7 @@ export default $config({
         userPool: (args) => {
           args.userPoolTier = "ESSENTIALS";
           args.adminCreateUserConfig = { allowAdminCreateUserOnly: true };
-          args.signInPolicy = { allowedFirstAuthFactors: ["PASSWORD", "EMAIL_OTP"] };
+          args.signInPolicy = { allowedFirstAuthFactors: ["PASSWORD"] };
           args.autoVerifiedAttributes = ["email"];
           args.deletionProtection = "ACTIVE";
         },
@@ -338,25 +338,25 @@ export default $config({
     const vendingDomain = new aws.cognito.UserPoolDomain("VendingDomain", {
       domain: vendingPrefix, userPoolId: vendingPool.id,
     });
-    const vendingGoogle = process.env.VENDING_GOOGLE === "true"
-      ? new aws.cognito.IdentityProvider("VendingGoogle", {
-          userPoolId: vendingPool.id, providerName: "Google", providerType: "Google",
-          providerDetails: {
-            client_id: aws.ssm.getParameterOutput({ name: prefix + "/vending/google-client-id", withDecryption: true }).value,
-            client_secret: $util.secret(aws.ssm.getParameterOutput({ name: prefix + "/vending/google-client-secret", withDecryption: true }).value),
-            authorize_scopes: "openid email profile",
-          },
-          attributeMapping: { email: "email", email_verified: "email_verified", username: "sub" },
-        }) : undefined;
+    const vendingGoogle =
+      new aws.cognito.IdentityProvider("VendingGoogle", {
+        userPoolId: vendingPool.id, providerName: "Google", providerType: "Google",
+        providerDetails: {
+          client_id: aws.ssm.getParameterOutput({ name: prefix + "/vending/google-client-id", withDecryption: true }).value,
+          client_secret: $util.secret(aws.ssm.getParameterOutput({ name: prefix + "/vending/google-client-secret", withDecryption: true }).value),
+          authorize_scopes: "openid email profile",
+        },
+        attributeMapping: { email: "email", email_verified: "email_verified", username: "sub" },
+      });
     const vendingClient = new aws.cognito.UserPoolClient("VendingClient", {
       userPoolId: vendingPool.id, generateSecret: true,
-      explicitAuthFlows: ["ALLOW_USER_AUTH"],
+      explicitAuthFlows: ["ALLOW_REFRESH_TOKEN_AUTH"],
       preventUserExistenceErrors: "ENABLED", authSessionValidity: 5,
-      supportedIdentityProviders: vendingGoogle ? ["COGNITO", "Google"] : ["COGNITO"],
+      supportedIdentityProviders: ["Google"],
       allowedOauthFlowsUserPoolClient: true, allowedOauthFlows: ["code"],
       allowedOauthScopes: ["openid", "email", "profile"],
       callbackUrls: ["https://questionnaire.tesserix.app/auth/vending-machine-checklist/callback"],
-    }, { dependsOn: vendingGoogle ? [vendingDomain, vendingGoogle] : [vendingDomain] });
+    }, { dependsOn: [vendingDomain, vendingGoogle] });
     new aws.ssm.Parameter("VendingClientSecret", {
       name: prefix + "/vending/client-secret", type: "SecureString", value: $util.secret(vendingClient.clientSecret),
     });
@@ -481,7 +481,7 @@ export default $config({
         IDENTITY_PROVIDER: "cognito",
         VENDING_CLIENT_ID: vendingClient.id,
         VENDING_ISSUER: $interpolate`https://cognito-idp.${region}.amazonaws.com/${vendingPool.id}`,
-        VENDING_GOOGLE_DOMAIN: vendingGoogle ? `https://${vendingPrefix}.auth.${region}.amazoncognito.com` : "",
+        VENDING_GOOGLE_DOMAIN: `https://${vendingPrefix}.auth.${region}.amazoncognito.com`,
         COGNITO_ISSUER: issuer,
         COGNITO_DOMAIN: managedLoginDomain,
         // Personal CRM keys read their owner's groups live (lib/crm-keys/owner.ts).

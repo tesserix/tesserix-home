@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { apps } from "@/lib/vending-surveys";
 import { cookieOptions, sessionName, vendingPath, verifyVendingToken } from "@/lib/vending-auth";
 
 const base = "https://questionnaire.tesserix.app" + vendingPath;
@@ -22,11 +23,13 @@ export async function GET(request: NextRequest) {
       scope: "openid email profile", identity_provider: "Google",
       code_challenge_method: "S256", code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     });
+    const app = params.get("app") ?? "";
+    const destination = Object.hasOwn(apps, app) ? app : "";
     const response = NextResponse.redirect(domain + "/oauth2/authorize?" + query);
-    response.cookies.set(flow, state + "." + verifier, { ...cookieOptions, sameSite: "lax", maxAge: 600 });
+    response.cookies.set(flow, state + "." + verifier + "." + destination, { ...cookieOptions, sameSite: "lax", maxAge: 600 });
     return response;
   }
-  const [state, verifier] = (request.cookies.get(flow)?.value ?? "").split(".");
+  const [state, verifier, app] = (request.cookies.get(flow)?.value ?? "").split(".");
   const code = params.get("code");
   if (!code || !state || !verifier || state !== params.get("state")) return failure;
   try {
@@ -39,7 +42,9 @@ export async function GET(request: NextRequest) {
     if (!response.ok) return failure;
     const token = (await response.json()).id_token;
     if (typeof token !== "string" || !await verifyVendingToken(token)) return failure;
-    const success = NextResponse.redirect(base);
+    const target = new URL(base);
+    if (app && Object.hasOwn(apps, app)) target.searchParams.set("app", app);
+    const success = NextResponse.redirect(target);
     success.cookies.set(flow, "", { ...cookieOptions, maxAge: 0 });
     success.cookies.set(sessionName, token, { ...cookieOptions, sameSite: "lax", maxAge: 3600 });
     return success;
