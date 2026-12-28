@@ -28,7 +28,7 @@ export function Login({ google, failed }: { google: boolean; failed: boolean }) 
         <ClipboardCheck className="text-emerald-600" size={32} />
         <h1 className="text-2xl font-semibold tracking-tight">Vending machine checklist</h1>
         {failed && <p role="alert">Google sign-in failed. Try your approved account or use an email code.</p>}
-        {google && <a className="block rounded-lg border p-3 text-center font-medium" href="/auth/vending-machine-checklist/callback?start=1">Continue with Google</a>}
+        {google && <a className="block rounded-lg border p-3 text-center font-medium" href="https://questionnaire.tesserix.app/auth/vending-machine-checklist/callback?start=1">Continue with Google</a>}
         <p className="text-sm text-muted-foreground">Use your approved email address to receive a one-time sign-in code.</p>
         <label className="block text-sm">Email address
           <input type="email" name="email" autoComplete="email" required readOnly={sent} className="mt-2 block w-full rounded-lg border bg-background p-3" />
