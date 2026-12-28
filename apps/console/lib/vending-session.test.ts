@@ -55,3 +55,23 @@ it("does not renew after explicit logout even when revocation is unavailable", a
   await restoreOperator(req);
   expect(exchange).toHaveBeenCalledTimes(1);
 });
+
+it("uses the existing daily session without contacting Cognito", async () => {
+  const req = await request();
+  req.cookies.set(sessionName, "active");
+  await restoreOperator(req);
+  expect(exchange).not.toHaveBeenCalled();
+});
+
+it("expires the remembered login after 30 days without a network request", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const req = await request();
+    vi.setSystemTime(Date.now() + 31 * 86400 * 1000);
+    const response = await restoreOperator(req);
+    expect(response.cookies.get(rememberName)?.maxAge).toBe(0);
+    expect(exchange).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});

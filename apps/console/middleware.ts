@@ -18,6 +18,8 @@ import {
   consoleGatePathname,
 } from "@/lib/auth/console-pathname";
 import { publicOrigin } from "@/lib/public-origin";
+import { vendingPath } from "@/lib/vending-auth";
+import { restoreOperator } from "@/lib/vending-session";
 
 // Use the Node runtime so jose's symmetric-key crypto runs natively
 // (Edge runtime restricts node:crypto and forces wasm fallbacks).
@@ -239,6 +241,8 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       { status: 403 },
     );
   }
+
+  if (pathname === vendingPath) return restoreOperator(request);
 
   if (isPublicPath(pathname)) {
     return NextResponse.next();

@@ -351,6 +351,8 @@ export default $config({
     const vendingClient = new aws.cognito.UserPoolClient("VendingClient", {
       userPoolId: vendingPool.id, generateSecret: true,
       explicitAuthFlows: ["ALLOW_REFRESH_TOKEN_AUTH"],
+      tokenValidityUnits: { accessToken: "hours", idToken: "hours", refreshToken: "days" },
+      accessTokenValidity: 1, idTokenValidity: 24, refreshTokenValidity: 30, enableTokenRevocation: true,
       preventUserExistenceErrors: "ENABLED", authSessionValidity: 5,
       supportedIdentityProviders: ["Google"],
       allowedOauthFlowsUserPoolClient: true, allowedOauthFlows: ["code"],

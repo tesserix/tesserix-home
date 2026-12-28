@@ -5,11 +5,14 @@ import { revalidatePath } from "next/cache";
 import { saveChecklist, recordSurvey } from "@/lib/db/vending";
 import { checklistSchema, type Checklist } from "@/lib/vending";
 import { surveySchema } from "@/lib/vending-surveys";
-import { cookieOptions, sessionName, vendingPath, vendingUser } from "@/lib/vending-auth";
+import { forgetOperator, rememberName } from "@/lib/vending-session";
+import { cookieOptions, vendingPath, vendingUser } from "@/lib/vending-auth";
 
 export async function signOut() {
   const jar = await cookies();
-  jar.set(sessionName, "", { ...cookieOptions, maxAge: 0 });
+  await forgetOperator(jar.get(rememberName)?.value, name => {
+    jar.set(name, "", { ...cookieOptions, maxAge: 0 });
+  });
   revalidatePath(vendingPath);
 }
 
