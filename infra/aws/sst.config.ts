@@ -311,6 +311,55 @@ export default $config({
     // the Cognito client's callback URLs need the console's URL; each app's own origin is its
     // distribution's URL. A cold start before they exist fails and the next request reads again.
     const platformApiUrlParam = "platform-api/url";
+    const vendingOperators = ["samyak.rout@gmail.com", "sampurna.rout@gmail.com"];
+    const vendingPool = new sst.aws.CognitoUserPool("VendingPool", {
+      usernames: ["email"],
+      triggers: {
+        preSignUp: { handler: "functions/vending-signup.handler", architecture: "arm64",
+          environment: { VENDING_OPERATORS: vendingOperators.join(",") } },
+      },
+      transform: {
+        userPool: (args) => {
+          args.userPoolTier = "ESSENTIALS";
+          args.adminCreateUserConfig = { allowAdminCreateUserOnly: true };
+          args.signInPolicy = { allowedFirstAuthFactors: ["PASSWORD", "EMAIL_OTP"] };
+          args.autoVerifiedAttributes = ["email"];
+          args.deletionProtection = "ACTIVE";
+        },
+      },
+    });
+    for (const [index, email] of vendingOperators.entries()) {
+      new aws.cognito.User("VendingOperator" + index, {
+        userPoolId: vendingPool.id, username: email, messageAction: "SUPPRESS",
+        attributes: { email, email_verified: "true" },
+      }, { dependsOn: [vendingPool] });
+    }
+    const vendingPrefix = "tesserix-vending-" + stage;
+    const vendingDomain = new aws.cognito.UserPoolDomain("VendingDomain", {
+      domain: vendingPrefix, userPoolId: vendingPool.id,
+    });
+    const vendingGoogle = process.env.VENDING_GOOGLE === "true"
+      ? new aws.cognito.IdentityProvider("VendingGoogle", {
+          userPoolId: vendingPool.id, providerName: "Google", providerType: "Google",
+          providerDetails: {
+            client_id: aws.ssm.getParameterOutput({ name: prefix + "/vending/google-client-id", withDecryption: true }).value,
+            client_secret: $util.secret(aws.ssm.getParameterOutput({ name: prefix + "/vending/google-client-secret", withDecryption: true }).value),
+            authorize_scopes: "openid email profile",
+          },
+          attributeMapping: { email: "email", email_verified: "email_verified", username: "sub" },
+        }) : undefined;
+    const vendingClient = new aws.cognito.UserPoolClient("VendingClient", {
+      userPoolId: vendingPool.id, generateSecret: true,
+      explicitAuthFlows: ["ALLOW_USER_AUTH"],
+      preventUserExistenceErrors: "ENABLED", authSessionValidity: 5,
+      supportedIdentityProviders: vendingGoogle ? ["COGNITO", "Google"] : ["COGNITO"],
+      allowedOauthFlowsUserPoolClient: true, allowedOauthFlows: ["code"],
+      allowedOauthScopes: ["openid", "email", "profile"],
+      callbackUrls: ["https://questionnaire.tesserix.app/auth/vending-machine-checklist/callback"],
+    }, { dependsOn: vendingGoogle ? [vendingDomain, vendingGoogle] : [vendingDomain] });
+    new aws.ssm.Parameter("VendingClientSecret", {
+      name: prefix + "/vending/client-secret", type: "SecureString", value: $util.secret(vendingClient.clientSecret),
+    });
 
     // shortcut: we build the Go binaries ourselves, as mark8ly does. SST 4.17's Go runtime runs
     // `go build <rel>` without a leading ./, so a main package below the module root resolves as a
@@ -384,6 +433,7 @@ export default $config({
     // CONSOLE_CALLBACK_RETRY and FEDERATION_* (the console does not federate: platform-api does, once
     // MARK8LY_ADMIN.url is set).
     const consoleSecrets = {
+      VENDING_CLIENT_SECRET: "vending/client-secret",
       COGNITO_CLIENT_SECRET: "console/cognito-client-secret",
       SESSION_ENCRYPT_KEY: "console/session-encrypt-key",
       OPERATOR_TOKEN_ENCRYPT_KEY: "console/operator-token-encrypt-key",
@@ -406,7 +456,7 @@ export default $config({
     const consoleSite = new sst.aws.Nextjs("Console", {
       path: "../../apps/console",
       openNextVersion,
-      domain: { name: "console.tesserix.app", dns: sst.cloudflare.dns() },
+      domain: { name: "console.tesserix.app", aliases: ["questionnaire.tesserix.app"], dns: sst.cloudflare.dns() },
       // The server's function URL accepts only this distribution (OAC; a Lambda@Edge function in
       // us-east-1 signs each request, bodies up to 1 MB), so the edge ACL cannot be bypassed.
       protection: "oac-with-edge-signing",
@@ -414,13 +464,24 @@ export default $config({
       // Keep the caller's copy for the CRM connector's key (lib/crm-keys/presented.ts).
       edge: {
         viewerRequest: {
-          injection: `if (event.request.headers.authorization) { event.request.headers["x-forwarded-authorization"] = { value: event.request.headers.authorization.value }; }`,
+          injection: `if (event.request.headers.host.value === "questionnaire.tesserix.app") {
+            var path = event.request.uri;
+            if (path === "/") return { statusCode: 302, headers: { location: { value: "/auth/vending-machine-checklist" } } };
+            if (["/vending-customers", "/vending-business", "/vending-machine-checklist"].indexOf(path) >= 0) {
+              return { statusCode: 302, headers: { location: { value: "/auth/vending-machine-checklist?app=" + path.slice(1) } } };
+            }
+            if (path.indexOf("/auth/vending-machine-checklist") !== 0 && path.indexOf("/_next/") !== 0) return { statusCode: 404 };
+          }
+          if (event.request.headers.authorization) { event.request.headers["x-forwarded-authorization"] = { value: event.request.headers.authorization.value }; }`,
         },
       },
       vpc,
       server: { architecture: "arm64", layers: [ssmLayer] },
       environment: {
         IDENTITY_PROVIDER: "cognito",
+        VENDING_CLIENT_ID: vendingClient.id,
+        VENDING_ISSUER: $interpolate`https://cognito-idp.${region}.amazonaws.com/${vendingPool.id}`,
+        VENDING_GOOGLE_DOMAIN: vendingGoogle ? `https://${vendingPrefix}.auth.${region}.amazoncognito.com` : "",
         COGNITO_ISSUER: issuer,
         COGNITO_DOMAIN: managedLoginDomain,
         // Personal CRM keys read their owner's groups live (lib/crm-keys/owner.ts).
