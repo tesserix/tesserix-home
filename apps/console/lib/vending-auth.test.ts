@@ -6,7 +6,9 @@ it("accepts only verified ID tokens for the two vending operators", () => {
   expect(vendingIdentity(claims)).toBe("abc");
   expect(vendingIdentity({ ...claims, identities: undefined })).toBeNull();
   expect(vendingIdentity({ ...claims, identities: [{ providerName: "Other" }] })).toBeNull();
-  expect(vendingIdentity({ ...claims, email: "sampurna.rout@gmail.com" })).toBe("abc");
+  expect(vendingIdentity({ ...claims, email: "sampurnarout@gmail.com" })).toBe("abc");
+  expect(vendingIdentity({ ...claims, email: "Sampurnarout@gmail.com" })).toBe("abc");
+  expect(vendingIdentity({ ...claims, email: "sampurna.rout@gmail.com" })).toBeNull();
   expect(vendingIdentity({ ...claims, email: "other@gmail.com" })).toBeNull();
   expect(vendingIdentity({ ...claims, email_verified: false })).toBeNull();
   expect(vendingIdentity({ ...claims, token_use: "access" })).toBeNull();
