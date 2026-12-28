@@ -16,7 +16,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each(["vending-business", "https://untrusted.example"])("binds the Google flow to an allowed app for %s", async app => {
+it.each(["vending-business", "vending-profit", "https://untrusted.example"])("binds the Google flow to an allowed app for %s", async app => {
   vi.stubEnv("VENDING_GOOGLE_DOMAIN", "https://example.test");
   vi.stubEnv("VENDING_CLIENT_ID", "test-client");
   vi.stubEnv("VENDING_CLIENT_SECRET", "test-only");
@@ -36,7 +36,7 @@ it.each(["vending-business", "https://untrusted.example"])("binds the Google flo
   expect(exchange).not.toHaveBeenCalled();
   const result = await finish(query.get("state")!);
   expect(verifyVendingToken).toHaveBeenCalledWith("signed");
-  expect(result.headers.get("location")).toBe(app === "vending-business" ? base + "?app=vending-business" : base);
+  expect(result.headers.get("location")).toBe(app.startsWith("vending-") ? base + "?app=" + app : base);
   expect(result.cookies.get("__Secure-vending-id")?.httpOnly).toBe(true);
   expect(result.cookies.get("__Secure-vending-id")?.maxAge).toBe(86400);
   const remembered = result.cookies.get("__Secure-vending-remember");

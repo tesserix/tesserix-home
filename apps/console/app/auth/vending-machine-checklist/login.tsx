@@ -9,7 +9,7 @@ export function Login({ google, failed, app }: { google: boolean; failed: boolea
         <ClipboardCheck className="text-emerald-600" size={32} />
         <h1 className="text-2xl font-semibold tracking-tight">Vending operations</h1>
         <p className="text-sm text-muted-foreground">This browser remembers your account for up to 30 days. Sign out before leaving a shared device.</p>
-        <p className="text-sm text-muted-foreground">Sign in with your approved Google account to open questionnaires and site checklists.</p>
+        <p className="text-sm text-muted-foreground">Sign in with your approved Google account to open questionnaires, site checklists and the profit planner.</p>
         {failed && <p role="alert">Google sign-in failed. Check that you selected an approved account and try again.</p>}
         {google ? <a className="block rounded-lg border p-3 text-center font-medium hover:bg-muted" href={start.href}>
           Continue with Google

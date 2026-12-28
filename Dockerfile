@@ -31,6 +31,10 @@ RUN pnpm --filter @tesserix/aws-runtime build && pnpm --filter web build
 # Production stage
 FROM node:22-alpine AS runner
 
+# Standalone Next.js needs Node and the shell, not npm or its bundled dependencies.
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1

@@ -49,6 +49,7 @@
       "@xmldom/xmldom@<0.9.0": ">=0.8.15 <0.9.0",
       "@xmldom/xmldom@>=0.9.0": ">=0.9.12 <0.10.0",
       "node-forge": ">=1.4.4 <2",
+      "react-native-svg>css-select": "7.0.0",
       "css-what@<8": "^8.1.0",
       "glob@13": "^14.0.6",
       "image-size@1": "^2.0.3",
@@ -79,8 +80,6 @@
         "GHSA-86w9-cpqp-85rv",
         "GHSA-vfj7-8cjw-p6xm",
         "GHSA-mrhx-c7xc-m3w5",
-        "GHSA-42h4-gpjh-8xhf",
-        "GHSA-67qx-9g9r-35qr",
         "GHSA-rwwr-mcmf-whxp"
       ]
     },
