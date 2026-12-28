@@ -1,16 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Circle, Plus } from "lucide-react";
-import { Button } from "@tesserix/web";
-import { emptyItem, phases, statuses, tasks, type Checklist, type Item } from "@/lib/vending";
+import { ChevronDown, Plus, Save } from "lucide-react";
+import { Button, Combobox, Input } from "@tesserix/web";
+import { emptyItem, phases, tasks, type Checklist } from "@/lib/vending";
 import { saveAction } from "./actions";
+import { DestructiveConfirmDialog } from "@/components/kit/destructive-confirm-dialog";
+import { Choice } from "./controls";
+import { TaskRow } from "./task-row";
 
-const field = "mt-1 block min-h-10 w-full min-w-0 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground";
 const blank: Checklist = { id: "", revision: 0, customer: "", site: "", items: {} };
 
 export function ChecklistEditor({ initial }: { initial: Checklist[] }) {
   const [rows, setRows] = useState(initial);
+  const [phase, setPhase] = useState(phases[0]);
+  const [pending, setPending] = useState<Checklist | null>(null);
   const [draft, setDraft] = useState(initial[0] ?? blank);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -19,7 +23,16 @@ export function ChecklistEditor({ initial }: { initial: Checklist[] }) {
   const blocked = tasks.filter(task => draft.items[task.id]?.status === "Blocked").length;
 
   function select(next: Checklist) {
-    if (dirty && !window.confirm("Discard unsaved changes to this checklist?")) return;
+    if (dirty) {
+      setPending(next);
+      return;
+    }
+    switchSite(next);
+  }
+
+  function switchSite(next: Checklist) {
+    setPending(null);
+    setPhase(phases[0]);
     setDraft(next);
     setDirty(false);
     setError("");
@@ -52,85 +65,89 @@ export function ChecklistEditor({ initial }: { initial: Checklist[] }) {
     }
   }
 
+  const groups = phases.map(name => {
+    const entries = tasks.filter(task => task.phase === name);
+    return {
+      name, entries,
+      complete: entries.filter(task => draft.items[task.id]?.status === "Done").length,
+      blocked: entries.some(task => draft.items[task.id]?.status === "Blocked"),
+    };
+  });
+  const current = groups[phases.indexOf(phase)];
+  const percent = Math.round(100 * done / tasks.length);
   return (
-    <form onSubmit={event => { event.preventDefault(); void save(); }} className="space-y-4 text-sm">
-      <fieldset disabled={saving} className="min-w-0 space-y-4">
+    <form onSubmit={event => { event.preventDefault(); void save(); }} className="space-y-5 pb-16 text-sm">
+      <fieldset disabled={saving} className="min-w-0 space-y-5">
         <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-0 flex-1">Customer checklists
-            <select className={field} value={draft.revision ? draft.id : ""}
-              onChange={event => select(rows.find(row => row.id === event.target.value) ?? blank)}>
-              <option value="">New checklist</option>
-              {rows.map(row => <option key={row.id} value={row.id}>{row.customer} · {row.site}</option>)}
-            </select>
-          </label>
-          <Button type="button" variant="outline" onClick={() => select(blank)}><Plus size={16} /> New site</Button>
-        </div>
-        <div className="grid gap-4 rounded-xl border bg-card p-5 sm:grid-cols-2">
-          <label>Customer<input required maxLength={100} className={field} value={draft.customer}
-            onChange={event => change({ customer: event.target.value })} /></label>
-          <label>Site or machine location<input required maxLength={140} className={field} value={draft.site}
-            onChange={event => change({ site: event.target.value })} /></label>
-          <div className="sm:col-span-2">
-            <div className="mb-2 flex justify-between font-medium">
-              <span>{done} of {tasks.length} complete</span>
-              {!!blocked && <span className="text-destructive">{blocked} blocked</span>}
-            </div>
-            <progress aria-label="Checklist progress" value={done} max={tasks.length} className="h-2 w-full accent-emerald-600" />
+          <div className="relative min-w-0 flex-1 basis-48">
+            <Combobox aria-label="Customer site" className="[&_input]:min-h-11 [&_input]:pr-9"
+              options={rows.map(row => ({ value: row.id, label: row.customer + " · " + row.site }))}
+              value={draft.revision ? draft.id : ""} placeholder="Find a customer site"
+              searchPlaceholder="Search customer or site" emptyText="No matching sites"
+              disabled={!rows.length || saving}
+              onValueChange={id => {
+                const row = rows.find(entry => entry.id === id);
+                if (row && id !== draft.id) select(row);
+              }} />
+            <ChevronDown className="pointer-events-none absolute right-3 top-3.5 size-4 text-muted-foreground" />
           </div>
+          <Button className="min-h-11" type="button" variant="outline" onClick={() => select(blank)}><Plus size={16} /> New site</Button>
         </div>
-        <p className="text-muted-foreground">Record references to signed documents here. Keep originals secure. Never enter keys, access codes or card details.</p>
-        {phases.map((phase, index) => {
-          const group = tasks.filter(task => task.phase === phase);
-          const count = group.filter(task => draft.items[task.id]?.status === "Done").length;
-          return (
-            <section key={phase} className="overflow-hidden rounded-xl border bg-card">
-              <h2 className="flex justify-between bg-muted/60 px-4 py-3 font-semibold">
-                <span>{index + 1}. {phase}</span><span>{count} / {group.length}</span>
-              </h2>
-              {group.map(task => {
-                const item = draft.items[task.id] ?? emptyItem;
-                function update(patch: Partial<Item>) {
-                  change({ items: { ...draft.items, [task.id]: { ...item, ...patch } } });
-                }
-                return (
-                  <details key={draft.id + task.id} className="border-t">
-                    <summary className="cursor-pointer px-4 py-4 hover:bg-muted/30">
-                      <span className="inline-flex items-center gap-2 align-middle font-medium">
-                        {item.status === "Done" ? <CheckCircle2 size={16} className="text-emerald-600" /> : <Circle size={16} />}
-                        {task.title}
-                      </span>
-                      <span className="mt-1 block break-words pl-10 text-xs text-muted-foreground">
-                        {[item.status, item.owner, item.eta, task.signature && (item.signedOn && item.signedBy ? "Signed " + item.signedOn : "Signature required")].filter(Boolean).join(" · ")}
-                      </span>
-                    </summary>
-                    <div className="grid gap-3 px-5 pb-5 sm:grid-cols-3">
-                      <p className="text-muted-foreground sm:col-span-3">{task.detail}</p>
-                      <label>Responsible person<input className={field} maxLength={100} value={item.owner} onChange={e => update({ owner: e.target.value })} /></label>
-                      <label>ETA<input type="date" className={field} value={item.eta} onChange={e => update({ eta: e.target.value })} /></label>
-                      <label>Status<select className={field} value={item.status} onChange={e => update({ status: e.target.value as Item["status"] })}>
-                        {statuses.map(status => <option key={status}>{status}</option>)}
-                      </select></label>
-                      {task.signature && <>
-                        <label className="sm:col-span-2">Signed by both parties<input className={field} maxLength={160} value={item.signedBy} onChange={e => update({ signedBy: e.target.value })} /></label>
-                        <label>Date signed<input type="date" className={field} value={item.signedOn} onChange={e => update({ signedOn: e.target.value })} /></label>
-                      </>}
-                      <label className="sm:col-span-3">{task.signature ? "Agreement reference and notes" : "Notes and next steps"}
-                        <textarea className={field} maxLength={600} value={item.notes} onChange={e => update({ notes: e.target.value })} />
-                      </label>
-                    </div>
-                  </details>
-                );
-              })}
-            </section>
-          );
-        })}
+        <section className="rounded-2xl border bg-card p-5 shadow-sm">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="font-medium">Customer
+              <Input required className="mt-1.5 min-h-11" placeholder="Business name" maxLength={100} value={draft.customer}
+                onChange={event => change({ customer: event.target.value })} /></label>
+            <label className="font-medium">Site or machine location
+              <Input required className="mt-1.5 min-h-11" placeholder="Building, floor or machine ID" maxLength={140} value={draft.site}
+                onChange={event => change({ site: event.target.value })} /></label>
+          </div>
+          <div className="mb-2 mt-5 flex flex-wrap items-baseline gap-2">
+            <span className="text-xl font-semibold tabular-nums">{percent}%</span>
+            <span className="text-muted-foreground">{done} of {tasks.length} complete</span>
+            {!!blocked && <span className="ml-auto rounded-full bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-800 dark:text-amber-300">{blocked} blocked</span>}
+          </div>
+          <div role="progressbar" aria-label="Checklist progress" aria-valuenow={done} aria-valuemax={tasks.length}
+            className="h-2 overflow-hidden rounded-full bg-muted">
+            <div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: percent + "%" }} />
+          </div>
+        </section>
+        <div className="grid items-start gap-4 md:grid-cols-[14rem_minmax(0,1fr)]">
+          <div className="md:hidden">
+            <Choice label="Checklist section" options={phases} value={phase} onChange={setPhase} />
+          </div>
+          <nav aria-label="Checklist sections" className="hidden space-y-1 md:block">
+            {groups.map(group =>
+              <button type="button" key={group.name} aria-current={group.name === phase ? "step" : undefined}
+                onClick={() => setPhase(group.name)}
+                className="flex w-full items-center justify-between gap-1 rounded-lg px-3 py-3 text-left text-sm hover:bg-muted aria-[current=step]:bg-emerald-500/10 aria-[current=step]:font-semibold aria-[current=step]:text-emerald-700 dark:aria-[current=step]:text-emerald-300">
+                {group.name}
+                <span className="shrink-0 text-xs tabular-nums">{group.blocked && <span aria-label="Blocked" className="mr-1 text-amber-600">!</span>}{group.complete}/{group.entries.length}</span>
+              </button>)}
+          </nav>
+          <section className="min-w-0 rounded-2xl border bg-card shadow-sm">
+            <h2 className="flex items-center justify-between gap-2 p-4 text-base font-semibold">
+              {current.name}<span className="text-xs font-medium text-muted-foreground">{current.complete} of {current.entries.length}</span>
+            </h2>
+            {current.entries.map(task => {
+              const item = draft.items[task.id] ?? emptyItem;
+              return <TaskRow key={draft.id + task.id} task={task} item={item}
+                update={patch => change({ items: { ...draft.items, [task.id]: { ...item, ...patch } } })} />;
+            })}
+          </section>
+        </div>
+        <p className="text-xs leading-5 text-muted-foreground">Use document references for signed agreements. Keep keys, access codes and card details out of notes.</p>
       </fieldset>
-      <div className="sticky bottom-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-background p-3 shadow-lg">
+      <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-3 shadow-lg">
         <span role="status" className={error ? "text-destructive" : "text-muted-foreground"}>
           {error || (saving ? "Saving…" : dirty ? "Unsaved changes" : draft.revision ? "Saved" : "Enter a customer and site")}
         </span>
-        <Button type="submit" disabled={!dirty || saving}>Save checklist</Button>
+        <Button type="submit" disabled={!dirty || saving}><Save size={16} /> Save checklist</Button>
       </div>
+      <DestructiveConfirmDialog open={!!pending} onOpenChange={open => { if (!open) setPending(null); }}
+        title="Discard unsaved changes?" description="Switching sites will discard edits across all checklist sections."
+        confirmLabel="Discard changes" confirmId="discard-site" loading={false}
+        onConfirm={() => { if (pending) switchSite(pending); }} />
     </form>
   );
 }
