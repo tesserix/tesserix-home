@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/tesserix/tesserix-home/platform-api/internal/modules/onboardingrequests/internal/service"
@@ -43,6 +44,7 @@ type Route struct {
 // RouteTable names every route's capability: reads need support, file access and writes need respond.
 var RouteTable = []Route{
 	{http.MethodGet, "/v1/onboarding-requests", auth.CapSupport, func(h *Handler) http.HandlerFunc { return h.list }},
+	{http.MethodGet, "/v1/onboarding-requests/ai-usage", auth.CapSupport, func(h *Handler) http.HandlerFunc { return h.aiUsage }},
 	{http.MethodGet, "/v1/onboarding-requests/{id}", auth.CapSupport, func(h *Handler) http.HandlerFunc { return h.detail }},
 	{http.MethodGet, "/v1/onboarding-requests/{id}/files/{fileId}/download", auth.CapRespond, func(h *Handler) http.HandlerFunc { return h.download }},
 	{http.MethodPost, "/v1/onboarding-requests/{id}/status", auth.CapRespond, func(h *Handler) http.HandlerFunc { return h.status }},
@@ -90,6 +92,30 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteError(w, r, httpx.NotImplemented("the product has no onboarding queue endpoint"), h.log)
 			return
 		}
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteData(w, r, http.StatusOK, out, h.log)
+}
+
+// aiUsage is the product's AI setup spend over the last N days (1-90; the product defaults to 30).
+func (h *Handler) aiUsage(w http.ResponseWriter, r *http.Request) {
+	op, ok := h.operator(w, r, auth.CapSupport)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	if err := httpx.RejectUnknownParameters(q, []string{"source", "days"}); err != nil {
+		httpx.WriteError(w, r, err, h.log)
+		return
+	}
+	days := q.Get("days")
+	if n, err := strconv.Atoi(days); days != "" && (err != nil || n < 1 || n > 90) {
+		httpx.WriteError(w, r, httpx.BadRequest("days must be a whole number from 1 to 90"), h.log)
+		return
+	}
+	out, err := h.svc.AIUsage(r.Context(), op, strings.TrimSpace(q.Get("source")), days)
+	if err != nil {
 		h.fail(w, r, err)
 		return
 	}

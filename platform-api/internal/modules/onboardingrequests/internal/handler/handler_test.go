@@ -46,6 +46,8 @@ func product(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/admin/onboarding-requests":
 		_, _ = w.Write([]byte(listBody))
+	case r.Method == http.MethodGet && r.URL.Path == "/admin/onboarding-requests/ai-usage":
+		_, _ = w.Write([]byte(`{"data":{"days":` + r.URL.Query().Get("days") + `,"runs":2,"usd":0.03}}`))
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/download"):
 		_, _ = w.Write([]byte(linkBody))
 	case r.Method == http.MethodGet:
@@ -136,6 +138,7 @@ func (a *api) called() bool {
 func TestEveryRouteNamesItsCapability(t *testing.T) {
 	want := map[string]auth.Capability{
 		"GET /v1/onboarding-requests":                              auth.CapSupport,
+		"GET /v1/onboarding-requests/ai-usage":                     auth.CapSupport,
 		"GET /v1/onboarding-requests/{id}":                         auth.CapSupport,
 		"GET /v1/onboarding-requests/{id}/files/{fileId}/download": auth.CapRespond,
 		"POST /v1/onboarding-requests/{id}/status":                 auth.CapRespond,
@@ -312,5 +315,25 @@ func TestMissingProductListRouteIsUnavailable(t *testing.T) {
 	a := serveWith(t, refusing(http.StatusNotFound, "404 page not found"), []string{slug}, "support")
 	if got := a.get("/v1/onboarding-requests?source=mark8ly"); got.status != http.StatusNotImplemented {
 		t.Fatalf("missing queue route: got %d, want 501", got.status)
+	}
+}
+
+func TestAIUsagePassesDaysOnly(t *testing.T) {
+	a := serve(t, "support")
+	got := a.get("/v1/onboarding-requests/ai-usage?source=mark8ly&days=7")
+	d, _ := got.body["data"].(map[string]any)
+	if got.status != http.StatusOK || d["runs"] != float64(2) || d["days"] != float64(7) {
+		t.Fatalf("status = %d: %s", got.status, got.raw)
+	}
+	if c := <-a.calls; c.URL.Path != "/admin/onboarding-requests/ai-usage" || c.URL.RawQuery != "days=7" {
+		t.Errorf("product call = %s", c.URL)
+	}
+	for _, q := range []string{"days=0", "days=91", "days=x", "other=1"} {
+		if got := a.get("/v1/onboarding-requests/ai-usage?source=mark8ly&" + q); got.status != http.StatusBadRequest {
+			t.Errorf("%s = %d, want 400", q, got.status)
+		}
+	}
+	if a.called() {
+		t.Error("a refused request reached the product")
 	}
 }

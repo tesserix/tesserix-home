@@ -17,8 +17,10 @@ import {
   queueApi,
   type QueueEnvironment,
   parseDownloadLink,
+  parseAIUsageTotals,
   parseRequestDetail,
   parseRequestPage,
+  type AIUsageTotals,
   type DownloadLink,
   type RequestDetail,
   type RequestPage,
@@ -1306,6 +1308,11 @@ export async function fetchOnboardingRequests(environment: QueueEnvironment, sta
   const q = new URLSearchParams({ source: ONBOARDING_SOURCE, page: String(page) });
   if (status) q.set("status", status);
   return parseRequestPage(await platformRequest("onboarding requests", `${queueApi(environment)}?${q.toString()}`));
+}
+
+/** AI setup spend across stores over the last 30 days. */
+export async function fetchOnboardingAIUsage(environment: QueueEnvironment): Promise<AIUsageTotals> {
+  return parseAIUsageTotals(await platformRequest("onboarding AI usage", `${queueApi(environment)}/ai-usage?source=${ONBOARDING_SOURCE}&days=30`));
 }
 
 export async function fetchOnboardingRequest(environment: QueueEnvironment, id: string): Promise<RequestDetail> {

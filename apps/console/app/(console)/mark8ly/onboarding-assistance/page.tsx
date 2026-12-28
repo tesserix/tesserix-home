@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ConsolePageHeader } from "@/components/kit/page-header";
-import { fetchOnboardingRequests, PlatformApiError } from "@/lib/platform-api";
+import { fetchOnboardingAIUsage, fetchOnboardingRequests, PlatformApiError } from "@/lib/platform-api";
 import { RequestTable } from "./request-table";
-import { queueEnvironment, queuePath, isRequestStatus, statusLabel, type RequestPage } from "@/lib/onboarding-requests";
+import { formatUSD, queueEnvironment, queuePath, isRequestStatus, statusLabel, type AIUsageTotals, type RequestPage } from "@/lib/onboarding-requests";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Onboarding assistance" };
@@ -21,6 +21,8 @@ export default async function OnboardingAssistancePage({ searchParams }: { searc
 
   let page: RequestPage | null = null;
   let failure = "";
+  // Spend is secondary: if it cannot be read the queue still renders, with the line saying so.
+  const spend: AIUsageTotals | null = await fetchOnboardingAIUsage(environment).catch(() => null);
   try {
     page = await fetchOnboardingRequests(environment, status);
   } catch (error) {
@@ -58,6 +60,11 @@ export default async function OnboardingAssistancePage({ searchParams }: { searc
           </Link>
         ))}
       </nav>
+      <p className="text-sm" aria-label="AI setup spend">
+        {spend
+          ? `AI setup, last ${spend.days} days: ${formatUSD(spend.usd)} across ${spend.runs} ${spend.runs === 1 ? "run" : "runs"} for ${spend.stores} ${spend.stores === 1 ? "store" : "stores"} (${spend.calls} AI calls). Estimate at list price; the gateway's own figure is under Platform › AI usage.`
+          : "AI setup spend could not be read."}
+      </p>
       {failure ? (
         <p role="alert" className="text-sm text-red-700">{failure}</p>
       ) : (

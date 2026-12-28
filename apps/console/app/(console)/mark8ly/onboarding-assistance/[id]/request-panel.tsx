@@ -3,7 +3,7 @@
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Callout, CalloutDescription, Combobox, Textarea } from "@tesserix/web";
-import { formatWhen, nextStatuses, queuePath, statusLabel, type QueueEnvironment, type RequestDetail } from "@/lib/onboarding-requests";
+import { formatUSD, formatWhen, nextStatuses, queuePath, statusLabel, type QueueEnvironment, type RequestDetail } from "@/lib/onboarding-requests";
 import { FileArchive, ChevronDown, LockKeyhole, UserRound } from "lucide-react";
 import type { Assignee } from "@/lib/onboarding-assignees";
 import { saveArchive } from "./archive";
@@ -92,6 +92,12 @@ export function RequestPanel({ environment, detail, canRespond, staff = [] }: { 
           <dt className="text-muted-foreground">Requested</dt><dd>{when(detail.requestedAt)}</dd>
           <dt className="text-muted-foreground">Consent to access files</dt><dd>{detail.consentAt ? `Given ${when(detail.consentAt)}` : "Not recorded"}</dd>
           <dt className="text-muted-foreground">Template version</dt><dd>{detail.templateVersion || "—"}</dd>
+          {detail.aiUsage && (
+            <>
+              <dt className="text-muted-foreground">AI cost (estimate)</dt>
+              <dd>{formatUSD(detail.aiUsage.usd)} · {detail.aiUsage.calls} calls · {detail.aiUsage.inputTokens.toLocaleString("en")} in / {detail.aiUsage.outputTokens.toLocaleString("en")} out tokens</dd>
+            </>
+          )}
           <dt className="text-muted-foreground">Slack alert</dt><dd>{detail.slackNotified ? "Sent" : "Not sent — rely on this queue"}</dd>
         </dl>
         {detail.merchantNote && <p className="mt-3 whitespace-pre-wrap">{detail.merchantNote}</p>}

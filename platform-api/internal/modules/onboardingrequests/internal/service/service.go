@@ -96,6 +96,18 @@ func (s *Service) Detail(ctx context.Context, op federation.Operator, source, id
 	return s.data(s.fed.GetForEndpoint(ctx, source, endpoint, "/admin/onboarding-requests/"+id, op))
 }
 
+// AIUsage is the product's AI setup spend; days is passed through when set.
+func (s *Service) AIUsage(ctx context.Context, op federation.Operator, source, days string) (json.RawMessage, error) {
+	if err := s.check(source); err != nil {
+		return nil, err
+	}
+	p := "/admin/onboarding-requests/ai-usage"
+	if days != "" {
+		p += "?" + url.Values{"days": {days}}.Encode()
+	}
+	return s.data(s.fed.GetForEndpoint(ctx, source, endpoint, p, op))
+}
+
 // Download returns a short-lived link for one file.
 func (s *Service) Download(ctx context.Context, op federation.Operator, source, id, fileID string) (json.RawMessage, error) {
 	if err := s.check(source); err != nil {
