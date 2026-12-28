@@ -62,3 +62,20 @@ it("allocates daily expenses over trading days and monthly bills only once", () 
   ] }, 3, 6);
   expect(p.daily.expenses).toBe(project(base, 3, 6).daily.expenses + 7);
 });
+
+it("charges landed wholesale costs per sale and warehouse rent once across the fleet", () => {
+  const plan = { ...base, wholesale: true, carton: 36, units: 20, freight: 4,
+    area: 10, rate: 3, warehouseBills: 20, staff: 50 };
+  const p = project(plan, 3, 6);
+  expect(p.unitCost).toBe(2);
+  expect(p.warehouse).toBe(100);
+  expect(p.beforeTax).toBe(project(base, 3, 6).beforeTax - 600);
+  expect(p.breakEven).toBe(188 * 6);
+  expect(p.daily.expenses - project(base, 3, 6).daily.expenses).toBeCloseTo(5);
+});
+
+it("applies a blended transaction fee only to the non-UPI share when UPI is free", () => {
+  const p = project({ ...base, upi: 75, processing: 2 }, 1, 1);
+  expect(p.beforeTax).toBe(305);
+  expect(p.breakEven).toBe(77);
+});

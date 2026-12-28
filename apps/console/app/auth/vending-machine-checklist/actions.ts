@@ -2,9 +2,10 @@
 
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { saveChecklist, recordSurvey } from "@/lib/db/vending";
+import { saveChecklist, recordSurvey, saveRevenue } from "@/lib/db/vending";
 import { checklistSchema, type Checklist } from "@/lib/vending";
 import { surveySchema } from "@/lib/vending-surveys";
+import { revenueSchema } from "@/lib/vending-revenue";
 import { forgetOperator, rememberName } from "@/lib/vending-session";
 import { cookieOptions, vendingPath, vendingUser } from "@/lib/vending-auth";
 
@@ -44,5 +45,20 @@ export async function submitSurvey(input: unknown) {
     return { ok: true, message: "Response recorded." };
   } catch {
     return { ok: false, message: "Could not save the response. Please retry." };
+  }
+}
+
+export async function saveRevenueAction(input: unknown) {
+  const actor = await vendingUser();
+  if (!actor) return { ok: false as const, message: "Session expired. Sign in again in another tab, then retry." };
+  const parsed = revenueSchema.safeParse(input);
+  if (!parsed.success) return { ok: false as const, message: parsed.error.issues[0].message };
+  try {
+    const value = await saveRevenue(parsed.data, actor);
+    if (!value) return { ok: false as const, message: "Another operator saved this month. Copy your changes and reload before editing." };
+    revalidatePath(vendingPath);
+    return { ok: true as const, value };
+  } catch {
+    return { ok: false as const, message: "Could not save this month. Your edits are still here. Retry." };
   }
 }

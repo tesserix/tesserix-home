@@ -16,7 +16,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each(["vending-business", "vending-profit", "https://untrusted.example"])("binds the Google flow to an allowed app for %s", async app => {
+it.each(["vending-business", "vending-profit", "vending-revenue", "https://untrusted.example"])("binds the Google flow to an allowed app for %s", async app => {
   vi.stubEnv("VENDING_GOOGLE_DOMAIN", "https://example.test");
   vi.stubEnv("VENDING_CLIENT_ID", "test-client");
   vi.stubEnv("VENDING_CLIENT_SECRET", "test-only");

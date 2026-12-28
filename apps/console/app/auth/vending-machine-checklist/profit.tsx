@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Button, Input, Tabs, TabsContent, TabsList, TabsTrigger } from "@tesserix/web";
-import { example, modes, project, type Mode, type Plan } from "@/lib/vending-profit";
+import { example, indiaExample, modes, project, regions, type Mode, type Plan } from "@/lib/vending-profit";
+import { Choice } from "./controls";
+import { CurrencyPicker, formatters } from "./currency";
+import type { Currency } from "@/lib/vending-revenue";
 
-const dollars = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD", maximumFractionDigits: 0 });
-const money = (n: number) => dollars.format(Math.abs(n) < 0.5 ? 0 : n);
-const cents = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" });
 const periods = [1, 3, 6, 12];
 const scales = [1, 3, 10];
 const modeKeys = Object.keys(modes) as Mode[];
@@ -15,7 +15,7 @@ const panel = "min-w-0 space-y-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-5
 const fields = "grid grid-cols-2 gap-3";
 type Numeric = { [K in keyof Plan]: Plan[K] extends number ? K : never }[keyof Plan];
 
-function Amount({ label, value, change, min = 0, max = 1000000, whole = false }: {
+function Amount({ label, value, change, min = 0, max = 999999999, whole = false }: {
   label: string; value: number; change: (n: number) => void; min?: number; max?: number; whole?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -37,25 +37,34 @@ function Amount({ label, value, change, min = 0, max = 1000000, whole = false }:
 }
 
 export function ProfitPlanner() {
-  const [plan, setPlan] = useState(example);
+  const [currency, setCurrency] = useState<Currency>("INR");
+  const [region, setRegion] = useState("Odisha");
+  const [plans, setPlans] = useState<Record<string, Plan>>({});
+  const india = currency === "INR";
+  const location = india ? region : "Australia";
+  const defaults = india ? indiaExample : example;
+  const plan = plans[location] ?? defaults;
+  const { money, cents, symbol, locale } = formatters(currency);
+  const increase = india ? 2 : 0.25;
   const [machines, setMachines] = useState(1);
   const [months, setMonths] = useState(3);
   const [includePurchase, setIncludePurchase] = useState(false);
   const [reset, setReset] = useState(0);
-  const update = (patch: Partial<Plan>) => setPlan(old => ({ ...old, ...patch }));
+  const update = (patch: Partial<Plan>) => setPlans(old => ({ ...old, [location]: { ...(old[location] ?? defaults), ...patch } }));
   const field = (key: Numeric, label: string, max?: number, whole = false, min = 0) =>
-    <Amount key={key} label={label} value={plan[key]} max={max} whole={whole} min={min}
+    <Amount key={key} label={label.replace("$", symbol)} value={plan[key]} max={max} whole={whole} min={min}
       change={n => update({ [key]: n })} />;
   const result = project(plan, machines, months);
   const { daily, targetPerDay } = result;
   const extraSales = targetPerDay === null ? 0 : Math.max(0, Math.ceil(targetPerDay - daily.salesPerMachine));
   const options = modeKeys.map(mode => ({ mode, ...project({ ...plan, mode }, machines, months) }));
   const improvements = [
-    { label: "Buy stock for 10% less", stock: plan.stock * 0.9 },
+    { label: "Buy stock for 10% less", stock: plan.stock * 0.9, carton: plan.carton * 0.9 },
+    { label: "Share warehouse rent and save 25%", rate: plan.rate * 0.75 },
     { label: "Cut spoilage in half", waste: plan.waste / 2 },
     { label: "Negotiate 2 points off commission", commission: Math.max(0, plan.commission - 2) },
-    { label: "Raise the basket by $0.25 at the same volume", price: plan.price + 0.25,
-      revenue: plan.revenue / plan.price * (plan.price + 0.25) },
+    { label: "Raise the basket by " + cents.format(increase) + " at the same volume", price: plan.price + increase,
+      revenue: plan.revenue / plan.price * (plan.price + increase) },
     ...(!plan.known ? [{ label: "Convert one more visitor per 100", conversion: Math.min(100, plan.conversion + 1) }] : []),
   ].map(({ label, ...patch }) => {
     const improved = project({ ...plan, ...patch }, machines, months);
@@ -65,15 +74,17 @@ export function ProfitPlanner() {
   const period = months === 1 ? "1 month" : months + " months";
   return <div className="space-y-5 text-sm tabular-nums">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-muted-foreground">Example figures · AUD excluding GST · Changes stay on this page</p>
+      <CurrencyPicker value={currency} onChange={setCurrency} />
+      {india && <Choice label="State or union territory" options={regions} value={region} onChange={setRegion} />}
       <Button type="button" variant="outline" onClick={() => {
-        setPlan(example); setMachines(1); setMonths(3); setIncludePurchase(false); setReset(reset + 1);
+        update(defaults); setMachines(1); setMonths(3); setIncludePurchase(false); setReset(reset + 1);
       }}><RotateCcw size={15} /> Reset example</Button>
     </div>
+    <p className="text-muted-foreground">Planning example · {currency} excluding GST. Each region starts with the same editable example for its currency. Enter local quotes. Scenarios stay on this page only. Switching currency opens a separate plan.</p>
     <section className="space-y-5 rounded-2xl bg-emerald-950 p-5 text-emerald-50 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div aria-live="polite">
-          <p>After-tax profit · {machines} {machines === 1 ? "machine" : "machines"} · {period}</p>
+          <p>{location} · After-tax profit · {machines} {machines === 1 ? "machine" : "machines"} · {period}</p>
           <output aria-label="Projected net profit" className="my-1 block break-all text-4xl font-semibold tracking-tight">{money(result.net)}</output>
           <p className="text-emerald-200">{money(result.net / months)} per month · {result.margin === null ? "No income" : result.margin.toFixed(1) + "% net margin"}</p>
         </div>
@@ -130,7 +141,7 @@ export function ProfitPlanner() {
       <strong className={result.net < 0 ? "text-destructive" : "text-emerald-700 dark:text-emerald-400"}>{money(result.net)} after tax</strong>
     </div>
     <div className="grid items-start gap-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-      <div className="min-w-0 space-y-5" key={reset}>
+      <div className="min-w-0 space-y-5" key={location + reset}>
         <section className={panel}>
           <h2 className="text-lg font-semibold">Sales assumptions</h2>
           <Amount label="Number of machines" min={1} max={1000} whole value={machines} change={setMachines} />
@@ -145,9 +156,28 @@ export function ProfitPlanner() {
             <TabsContent value="actual" className="mt-3">{field("revenue","Monthly sales per machine ($)")}</TabsContent>
           </Tabs>
           {field("days","Trading days per month",31,true,1)}
-          <div className={fields}>{field("price","Average sale ($)",1000000,false,0.01)}{field("stock","Stock per sale ($)")}</div>
-          <p className="rounded-lg bg-muted p-3">{Math.round(result.orders / months).toLocaleString("en-AU")} sales per month across the fleet · {money(result.sales / months)} revenue</p>
+          {field("price","Average sale ($)",1000000,false,0.01)}
+          <p className="rounded-lg bg-muted p-3">{Math.round(result.orders / months).toLocaleString(locale)} sales per month across the fleet · {money(result.sales / months)} revenue</p>
           {field("other","Other monthly income across all sites ($)")}
+        </section>
+        <section className={panel}>
+          <h2 className="text-lg font-semibold">Wholesale sourcing</h2>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={plan.wholesale}
+            onChange={e => update({ wholesale: e.target.checked })} /> Use a wholesale carton quote</label>
+          {plan.wholesale ? <>
+            <p className="text-muted-foreground">One unit represents one average sale. Include the supplier’s delivery to your warehouse here.</p>
+            <div className={fields}>{field("carton","Carton price ($)")}{field("units","Units per carton",100000,true,1)}
+              {field("freight","Freight per carton ($)")}</div>
+          </> : field("stock","Stock per sale ($)")}
+          <p className="rounded-lg bg-muted p-3">{cents.format(result.unitCost)} landed cost per sale · {cents.format(result.contribution)} left after variable costs</p>
+          {plan.wholesale && <p>Order about {Math.ceil(result.orders / months * (1 + plan.waste / 100) / plan.units).toLocaleString(locale)} cartons per month including spoilage. Profit uses stock consumed.</p>}
+        </section>
+        <section className={panel}>
+          <h2 className="text-lg font-semibold">Shared warehouse</h2>
+          <p className="text-muted-foreground">Use your share of the floor space. Set all four costs to zero if you store supplies at home for free.</p>
+          <div className={fields}>{field("area","Area (sq ft)")}{field("rate","Monthly rent / sq ft ($)")}
+            {field("warehouseBills","Monthly bills ($)")}{field("staff","Monthly wages ($)")}</div>
+          <p className="rounded-lg bg-muted p-3">{money(result.warehouse)} per month · {money(result.warehouse / machines)} per machine</p>
         </section>
         <section className={panel}>
           <h2 className="text-lg font-semibold">Restocking & delivery</h2>
@@ -173,9 +203,11 @@ export function ProfitPlanner() {
           <div className={fields}>
             {field("rent","Site rent ($)")}{field("utilities","Power & data ($)")}
             {field("service","Maintenance ($)")}{field("overhead","Shared overhead ($)")}
-            {field("commission","Site % of sales",100)}{field("processing","Payment fees (%)",100)}
+            {field("commission","Site % of sales",100)}{field("processing",india ? "Non-UPI fee (%)" : "Payment fees (%)",100)}
+            {india && field("upi","UPI sales share (%)",100)}{india && field("upiFee","UPI fee (%)",100)}
             {field("waste","Spoilage % of stock",100)}{field("tax","Income tax (%)",100)}
           </div>
+          {india && <p className="text-muted-foreground">Blended payment fee {result.fee.toFixed(2)}%. Use your provider’s rates and your business’s effective income tax rate. The example is not a statutory rate.</p>}
           {plan.extras.map((e, i) => {
             const edit = (patch: Partial<typeof e>) =>
               update({ extras: plan.extras.map((row, j) => j === i ? { ...row, ...patch } : row) });
@@ -183,7 +215,7 @@ export function ProfitPlanner() {
               <div className={fields}>
                 <label className="space-y-1.5">Expense {i + 1}<Input aria-label={"Expense " + (i + 1)} value={e.label}
                   placeholder="Insurance" maxLength={50} onChange={ev => edit({ label: ev.target.value })} /></label>
-                <Amount label={e.daily ? "Daily cost ($)" : "Monthly cost ($)"} value={e.amount} change={amount => edit({ amount })} />
+                <Amount label={(e.daily ? "Daily" : "Monthly") + " cost (" + symbol + ")"} value={e.amount} change={amount => edit({ amount })} />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label><input type="checkbox" checked={!!e.daily} onChange={ev => edit({ daily: ev.target.checked })} /> Daily</label>
@@ -221,7 +253,7 @@ export function ProfitPlanner() {
             })}
           </div>
           <p className="rounded-xl bg-muted p-3">{result.breakEven === null ? "Each sale makes zero or negative contribution. Raise the price or reduce variable costs before expanding." :
-            "Break-even across the fleet is " + result.breakEven.toLocaleString("en-AU") + " sales over " + period + ", about " + Math.ceil(result.breakEven / machines / months) + " per machine each month."}</p>
+            "Break-even across the fleet is " + result.breakEven.toLocaleString(locale) + " sales over " + period + ", about " + Math.ceil(result.breakEven / machines / months) + " per machine each month."}</p>
         </section>
         <section className={panel} key={"payback" + reset}>
           <h2 className="text-lg font-semibold">When will the machines pay for themselves?</h2>

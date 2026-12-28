@@ -26,3 +26,17 @@ it("shows operating costs first and optionally includes the upfront purchase", a
   expect(screen.getByText("Day one cash")).toBeVisible();
   expect(screen.getByLabelText("Projected net profit").textContent).toBe(net);
 });
+
+it("keeps INR and AUD plans independent and groups rupees in lakhs", async () => {
+  const user = userEvent.setup();
+  render(<ProfitPlanner />);
+  const price = screen.getByLabelText("Average sale (₹)");
+  await user.clear(price);
+  await user.type(price, "60");
+  expect(screen.getByLabelText("Projected net profit")).toHaveTextContent("₹");
+  await user.click(screen.getByRole("button", { name: "AUD" }));
+  expect(screen.getByLabelText("Average sale ($)")).toHaveValue(4.5);
+  await user.click(screen.getByRole("button", { name: "INR" }));
+  expect(screen.getByLabelText("Average sale (₹)")).toHaveValue(60);
+  expect(screen.getByText("₹1,50,000")).toBeVisible();
+});
