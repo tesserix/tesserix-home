@@ -1,3 +1,5 @@
+"use client";
+
 import { Button } from "@tesserix/web";
 import type { Currency } from "@/lib/vending-revenue";
 

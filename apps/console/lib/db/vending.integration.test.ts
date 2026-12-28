@@ -29,7 +29,9 @@ it("keeps sites separate and rejects stale updates and duplicate creates", async
     expect(await saveRevenue(month, "other")).toBeNull();
     expect(await saveRevenue({ ...month, revision: 1, warehouse: 2000 }, "other")).toMatchObject({ revision: 2 });
     expect(await saveRevenue({ ...month, revision: 1 }, "operator")).toBeNull();
-    expect(await saveRevenue({ ...month, currency: "AUD" }, "operator")).toMatchObject({ revision: 1 });
+    const australian = newMonth(month.month, "AUD");
+    australian.sites[0].name = "Station";
+    expect(await saveRevenue(australian, "operator")).toMatchObject({ revision: 1 });
     expect(await loadRevenue()).toHaveLength(2);
     const response = { id: draft.id, form: "vending-customers" as const, site: "Gym", notes: "",
       products: ["Water" as const], choice: "Water" as const, frequency: "Daily", price: "3 AUD" };
