@@ -49,3 +49,28 @@ it("saves selected survey products and clears the custom controls for the next i
   expect(submitSurvey).toHaveBeenCalledWith(expect.objectContaining({ products: ["Water"], choice: "Water", frequency: "Daily" }));
   expect(screen.getByRole("checkbox", { name: "Water" })).not.toBeChecked();
 });
+
+it("handles no purchase without requiring a price or retaining a previous favourite", async () => {
+  const user = userEvent.setup();
+  vi.mocked(submitSurvey).mockResolvedValue({ ok: true, message: "Response recorded." });
+  render(<SurveyForm form="vending-customers" />);
+  await user.type(screen.getByLabelText("Customer site"), "Gym");
+  await user.click(screen.getByRole("checkbox", { name: "Water" }));
+  await user.click(screen.getByRole("checkbox", { name: "None" }));
+  expect(screen.getByRole("checkbox", { name: "Water" })).not.toBeChecked();
+  await user.click(screen.getByRole("button", { name: "Record response" }));
+  expect(submitSurvey).toHaveBeenCalledWith(expect.objectContaining({
+    products: ["None"], choice: "None", frequency: "Never", price: "Not applicable",
+  }));
+});
+
+it("opens a preorder from the section picker and lets an operator clear an ETA", async () => {
+  const user = userEvent.setup();
+  render(<ChecklistEditor initial={[{ ...site, items: { stockOrder: { ...emptyItem, eta: "2027-01-04" } } }]} />);
+  await user.click(screen.getByRole("combobox", { name: "Checklist section" }));
+  await user.click(await screen.findByRole("option", { name: "Preorders" }));
+  await user.click(screen.getByRole("button", { name: /Place the opening stock preorder/ }));
+  await user.click(screen.getByRole("button", { name: "Clear ETA" }));
+  expect(screen.queryByText(/Due 2027-01-04/)).toBeNull();
+  expect(screen.getByRole("button", { name: /Select eta/i })).toBeVisible();
+});

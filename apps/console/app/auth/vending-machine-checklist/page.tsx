@@ -17,7 +17,7 @@ export default async function VendingPage({ searchParams }: { searchParams: Prom
   const rows = active === "vending-machine-checklist" ? await loadChecklists().catch(() => null) : null;
   const responses = active && active !== "vending-machine-checklist" ? await recentSurveys(active).catch(() => null) : null;
   return (
-    <main id="main-content" className="mx-auto max-w-4xl space-y-6 px-4 py-10">
+    <main id="main-content" className="mx-auto max-w-5xl space-y-6 px-4 py-10">
       <header className="flex items-center justify-between gap-4">
         <div>
           <Link href={vendingPath} className="text-xs font-semibold uppercase tracking-widest text-emerald-600">{active ? "← All apps" : "Vending operations"}</Link>

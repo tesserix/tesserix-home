@@ -3,7 +3,7 @@ import { z } from "zod";
 export const apps = {
   "vending-customers": { title: "Customer preferences", description: "Record food and drink choices, price and buying frequency." },
   "vending-business": { title: "Business questionnaire", description: "Assess demand, property access and commercial terms." },
-  "vending-machine-checklist": { title: "Vending machine checklist", description: "Plan installation, assign tasks and track signed agreements." },
+  "vending-machine-checklist": { title: "Vending machine checklist", description: "Manage distributors, storage, preorders, site access and installation." },
 };
 
 export const products = ["Water", "Sparkling water", "Sports drinks", "Protein shakes", "Juice",
