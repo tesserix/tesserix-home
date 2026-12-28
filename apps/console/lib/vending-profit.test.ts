@@ -13,7 +13,7 @@ it("scales sites but counts overhead once and separates unpaid labour from P/L",
   expect(p.net).toBe(5085);
   expect(p.ownerTime).toBe(1440);
   expect(p.cash).toBe(2115);
-  expect(p.breakEven).toBe(148);
+  expect(p.breakEven).toBe(148 * 6);
 });
 
 it("replaces self-delivery costs with the selected contract and taxes only profits", () => {
@@ -33,7 +33,7 @@ it("supports known sales, other income and both per-site and shared expenses", (
   expect(p.sales).toBe(18000);
   expect(p.income).toBe(18960);
   expect(p.beforeTax).toBe((750 - 270 - 100 + 80 - 30) * 12);
-  expect(p.breakEven).toBe(128);
+  expect(p.breakEven).toBe(128 * 12);
 });
 
 it("deducts each machine once on day one, with the same daily profit and tax", () => {
@@ -53,4 +53,12 @@ it("accounts for tax and shared expenses in a faster payback goal", () => {
   expect(project({ ...base, goal: 3 }, 1, 12).targetPerDay).toBe(13);
   expect(project({ ...base, tax: 100 }, 1, 1).targetPerDay).toBeNull();
   expect(project({ ...base, stock: 10 }, 1, 1).targetPerDay).toBeNull();
+});
+
+it("allocates daily expenses over trading days and monthly bills only once", () => {
+  const p = project({ ...base, extras: [
+    { label: "Parking", daily: true, amount: 2, perSite: true },
+    { label: "Storage", amount: 20, perSite: false },
+  ] }, 3, 6);
+  expect(p.daily.expenses).toBe(project(base, 3, 6).daily.expenses + 7);
 });
