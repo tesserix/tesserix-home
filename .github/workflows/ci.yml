@@ -144,16 +144,6 @@ jobs:
       #     3.25.76 is the last 3.x; forcing zod 4 into the CLI is a major
       #     bump. The deployed apps' own zod is held at ^4.6.6 directly.
       #
-      #   domutils (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) — apps/console
-      #     -> @tesserix/web -> @tesserix/icons -> react-native-svg (OPTIONAL
-      #     PEER, never imported by the icons' dist) -> css-select@5
-      #     -> domutils@3. Resolved only because the icons offer React Native
-      #     support; no console page loads it. The fix is domutils 4.1, which
-      #     is ESM-only, and css-select 5 (what react-native-svg 15.16, the
-      #     latest, still asks for) requires domutils 3 — forcing it is a
-      #     major bump into a CommonJS consumer. Revisit when react-native-svg
-      #     moves to css-select 7.
-      #
       #   plist (GHSA-rwwr-mcmf-whxp) — apps/mobile -> expo
       #     -> @expo/config-plugins -> xcode -> simple-plist -> plist@3.
       #     Expo prebuild tooling, like xmldom. The fix is plist 5, ESM-only;
@@ -178,6 +168,9 @@ jobs:
 
       - name: Verify Expo Router query decoder compatibility
         run: node scripts/check-mobile-query-contract.mjs
+
+      - name: Verify React Native SVG selector compatibility
+        run: node scripts/check-svg-selectors.mjs
 
       # apps/web and apps/console import @tesserix/platform-auth and
       # @tesserix/console-core, whose package.json entries point at dist/. A fresh
@@ -348,6 +341,27 @@ jobs:
         with:
           sarif_file: trivy-results.sarif
           category: web
+
+      # Before the web/console split the web image used the default category.
+      # Refresh that analysis with the real web scan while it still has open findings.
+      - name: Check for legacy web findings
+        if: github.ref == 'refs/heads/main'
+        id: legacy-web
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/code-scanning/alerts?state=open&per_page=100" \
+            --jq '.[] | select(.tool.name == "Trivy") | .most_recent_instance.category' > "$RUNNER_TEMP/trivy-categories"
+          if grep -Fxq '.github/workflows/ci.yml:build-and-push' "$RUNNER_TEMP/trivy-categories"; then
+            echo 'refresh=true' >> "$GITHUB_OUTPUT"
+          fi
+        continue-on-error: true
+      - name: Refresh pre-split web scan
+        if: steps.legacy-web.outputs.refresh == 'true'
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-results.sarif
+          category: .github/workflows/ci.yml:build-and-push
 
       # Console image build/push, mirroring the web build above exactly (same
       # tags, same --platform, same main-only condition). No --secret mount:
