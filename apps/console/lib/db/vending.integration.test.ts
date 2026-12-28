@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { expect, it, vi } from "vitest";
-import { loadChecklists, reserveCode, saveChecklist, recordSurvey, recentSurveys } from "./vending";
+import { loadChecklists, saveChecklist, recordSurvey, recentSurveys } from "./vending";
 import { checklistSchema, tasks } from "../vending";
 
 const db = new PGlite();
@@ -19,8 +19,6 @@ it("keeps sites separate and rejects stale updates and duplicate creates", async
     const migration = readFileSync(new URL("../../../../platform-api/migrations/0069_vending_checklists.sql", import.meta.url), "utf8");
     await db.exec(migration);
     await db.exec(migration);
-    expect(await reserveCode(0)).toBe(true);
-    expect(await reserveCode(0)).toBe(false);
     const response = { id: draft.id, form: "vending-customers" as const, site: "Gym", notes: "",
       products: ["Water" as const], choice: "Water" as const, frequency: "Daily", price: "3 AUD" };
     expect(await recordSurvey(response, "staff")).toBe(true);

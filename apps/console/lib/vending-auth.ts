@@ -10,6 +10,7 @@ export const cookieOptions = { path: vendingPath, httpOnly: true, secure: true, 
 export function vendingIdentity(payload: JWTPayload) {
   if (payload.token_use !== "id" || payload.email_verified !== true ||
       typeof payload.email !== "string" || !operators.includes(payload.email) || !payload.sub) return null;
+  if (!Array.isArray(payload.identities) || !payload.identities.some(identity => identity?.providerName === "Google")) return null;
   return payload.sub;
 }
 

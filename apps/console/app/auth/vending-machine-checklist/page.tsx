@@ -12,7 +12,7 @@ export const metadata = { title: "Vending operations", robots: { index: false, f
 export default async function VendingPage({ searchParams }: { searchParams: Promise<{ error?: string; app?: string }> }) {
   const actor = await vendingUser();
   const { app, error } = await searchParams;
-  if (!actor) return <Login google={!!process.env.VENDING_GOOGLE_DOMAIN} failed={error === "google"} />;
+  if (!actor) return <Login app={app} google={!!process.env.VENDING_GOOGLE_DOMAIN} failed={error === "google"} />;
   const active = app === "vending-customers" || app === "vending-business" || app === "vending-machine-checklist" ? app : null;
   const rows = active === "vending-machine-checklist" ? await loadChecklists().catch(() => null) : null;
   const responses = active && active !== "vending-machine-checklist" ? await recentSurveys(active).catch(() => null) : null;
