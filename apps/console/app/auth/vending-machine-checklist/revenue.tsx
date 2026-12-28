@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Building2, Plus, Save, Store } from "lucide-react";
 import { Button, Input } from "@tesserix/web";
 import { newMonth, newSite, totals, type Currency, type Month } from "@/lib/vending-revenue";
+import { forecastFor, coveredMonths, type SavedPlan } from "@/lib/vending-plans";
 import { regions } from "@/lib/vending-profit";
 import { Choice } from "./controls";
 import { CurrencyPicker, formatters } from "./currency";
@@ -30,10 +31,12 @@ function monthTitle(month: string) {
   return new Date(month + "-01T00:00:00Z").toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
 }
 
-export function RevenueDashboard({ initial, currentMonth }: { initial: Month[]; currentMonth: string }) {
+export function RevenueDashboard({ initial, currentMonth, plans = [], initialCurrency = "INR", initialMonth }: {
+  initial: Month[]; currentMonth: string; plans?: SavedPlan[]; initialCurrency?: Currency; initialMonth?: string;
+}) {
   const [history, setHistory] = useState(initial);
-  const [currency, setCurrency] = useState<Currency>("INR");
-  const [month, setMonth] = useState(currentMonth);
+  const [currency, setCurrency] = useState<Currency>(initialCurrency);
+  const [month, setMonth] = useState(initialMonth ?? currentMonth);
   const [draft, setDraft] = useState<Month | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -41,6 +44,9 @@ export function RevenueDashboard({ initial, currentMonth }: { initial: Month[]; 
   const { money, symbol, cents } = formatters(currency);
   const records = history.filter(m => m.currency === currency);
   const saved = records.find(m => m.month === month);
+  const forecast = forecastFor(plans, currency, month);
+  const forecastMonths = [...new Set(plans.filter(s => s.currency === currency).flatMap(coveredMonths))].sort();
+  const reported = saved && totals(saved);
   const selected = draft ?? saved;
   const p = selected ? totals(selected) : null;
   const timeline = Array.from({ length: 12 }, (_, i) => {
@@ -54,7 +60,7 @@ export function RevenueDashboard({ initial, currentMonth }: { initial: Month[]; 
   const previous = timeline[10].result;
   const yearSales = timeline.reduce((sum, t) => sum + (t.result?.sales ?? 0), 0);
   const choose = (next: string) => {
-    if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(next) || next > currentMonth) return;
+    if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(next)) return;
     setMonth(next);
     setMessage("");
   };
@@ -70,7 +76,7 @@ export function RevenueDashboard({ initial, currentMonth }: { initial: Month[]; 
       if (!result.ok) { setError(result.message); return; }
       setHistory(old => [...old.filter(m => m.month !== month || m.currency !== currency), result.value]);
       setDraft(null);
-      setMessage("Saved for both operators.");
+      setMessage("Saved for all operators.");
     } catch {
       setError("Could not reach the server. Your changes are still here. Retry.");
     } finally {
@@ -82,13 +88,38 @@ export function RevenueDashboard({ initial, currentMonth }: { initial: Month[]; 
     <div className="flex flex-wrap items-end justify-between gap-3">
       <fieldset disabled={!!draft} className="flex flex-wrap items-end gap-3">
         <CurrencyPicker value={currency} onChange={v => { setCurrency(v); setMessage(""); }} />
-        <label className="space-y-1">Reporting month<Input type="month" value={month} min="2000-01" max={currentMonth}
+        <label className="space-y-1">Reporting month<Input type="month" value={month} min="2000-01" max="2099-12"
           onChange={e => choose(e.target.value)} /></label>
       </fieldset>
-      {!draft && <Button onClick={() => { setDraft(saved ?? newMonth(month, currency)); setMessage(""); }}>
+      {!draft && month <= currentMonth && <Button onClick={() => { setDraft(saved ?? newMonth(month, currency)); setMessage(""); }}>
         <Plus size={16} />{saved ? "Edit figures" : "Enter figures"}</Button>}
     </div>
     {message && <p role="status">{message}</p>}
+    {forecastMonths.length > 0 && <section className={panel}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Saved P/L forecast</h2>
+        {forecast && <Link className="underline" href={"?app=vending-profit&currency=" + currency + "&month=" + forecast.source.month}>
+          Edit P/L</Link>}
+      </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Forecast months">
+        {forecastMonths.map(key => <Button key={key} type="button" disabled={!!draft} aria-pressed={key === month}
+          variant={key === month ? "default" : "outline"} onClick={() => choose(key)}>{monthTitle(key)}</Button>)}
+      </div>
+      {forecast ? <>
+        <p>{monthTitle(month)} · {forecast.source.region} · {forecast.source.machines} machines · {forecast.source.months} mo from {monthTitle(forecast.source.month)}</p>
+        <dl className="grid grid-cols-2 gap-3 md:grid-cols-3">
+          {([["Sales", forecast.sales], ["Other income", forecast.source.plan.other], ["Expenses", forecast.expenses],
+            ["Est. tax", forecast.tax], ["Net profit", forecast.net], ["Net cash", forecast.cash]] as const)
+            .map(([label, amount]) => <div key={label} className="rounded-xl bg-muted p-3">
+              <dt>{label}</dt><dd aria-label={"Forecast " + label.toLowerCase()} className="break-all text-lg font-semibold">{money(amount)}</dd>
+            </div>)}
+        </dl>
+        {reported && <p className="font-medium">Reported minus forecast · Sales {money(reported.sales - forecast.sales)} · Net profit {money(reported.net - forecast.net)}</p>}
+        <p className="text-muted-foreground">The latest plan starting in or before this month that covers it is shown.
+          {" "}{forecast.source.includePurchase ? "Cash includes setup in the first month." : "Cash excludes setup."}
+          {" "}Forecasts are excluded from reported totals.</p>
+      </> : <p>Choose a forecast month above to see projected sales and profit.</p>}
+    </section>}
     {p && selected ? <>
       <section className="space-y-4 rounded-2xl bg-emerald-950 p-6 text-emerald-50">
         <div className="flex flex-wrap justify-between gap-2">
@@ -107,10 +138,10 @@ export function RevenueDashboard({ initial, currentMonth }: { initial: Month[]; 
           <p>Pre-tax {money(p.beforeTax)} · Net margin {p.margin === null ? "—" : p.margin.toFixed(1) + "%"} · Purchases {money(p.investment)}</p>
         </> : <p>Complete all amounts to see totals.</p>}
       </section>
-    </> : <section className={panel}>
+    </> : month <= currentMonth && <section className={panel}>
       <Building2 className="text-emerald-600" />
       <h2 className="text-xl font-semibold">No saved figures for this month</h2>
-      <p>Enter monthly sales and costs for each location. Both operators see saved figures. The profit planner’s examples stay separate.</p>
+      <p>Enter monthly sales and costs for each location. All operators see saved figures. Save a P/L plan to compare projections.</p>
       <Link href="?app=vending-profit" className="inline-block underline">Explore a forecast instead</Link>
     </section>}
     {draft && <form className={panel} onSubmit={e => { e.preventDefault(); void save(); }}>
@@ -148,7 +179,7 @@ export function RevenueDashboard({ initial, currentMonth }: { initial: Month[]; 
     </form>}
     <section className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Revenue over 12 months</h2>
+        <h2 className="text-lg font-semibold">Reported revenue over 12 months</h2>
         <strong>{money(yearSales)} · {timeline.filter(t => t.result).length} saved months</strong>
       </div>
       <div className="grid grid-cols-12 gap-1 sm:gap-3">

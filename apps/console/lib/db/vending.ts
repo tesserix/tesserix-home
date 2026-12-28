@@ -1,3 +1,4 @@
+import { planSchema, type SavedPlan } from "../vending-plans";
 import "server-only";
 import { revenueSchema, type Month } from "../vending-revenue";
 import { tesserixQuery } from "./tesserix";
@@ -59,4 +60,24 @@ export async function saveRevenue(input: Month, actor: string) {
       "UPDATE vending_revenue SET figures = $3, updated_by = $4, updated_at = now(), revision = revision + 1 WHERE currency = $1 AND month = $2 AND revision = $5 RETURNING revision",
       [...values, revision]);
   return saved ? { ...figures, currency, month, revision: saved.revision } : null;
+}
+
+export async function loadPlans() {
+  const rows = await tesserixQuery<{ month: string; currency: string; revision: number; settings: object }>(
+    "SELECT currency, month, revision, settings FROM vending_profit_plans ORDER BY month DESC, currency",
+  );
+  return rows.map(({ currency, month, revision, ...row }) =>
+    planSchema.parse({ ...row.settings, currency, month, revision }));
+}
+
+export async function savePlan(input: SavedPlan, actor: string) {
+  const { currency, month, revision, ...settings } = planSchema.parse(input);
+  const values = [currency, month, JSON.stringify(settings), actor];
+  const [saved] = revision === 0
+    ? await tesserixQuery<{ revision: number }>(
+      "INSERT INTO vending_profit_plans (currency, month, settings, updated_by) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING revision", values)
+    : await tesserixQuery<{ revision: number }>(
+      "UPDATE vending_profit_plans SET settings = $3, updated_by = $4, updated_at = now(), revision = revision + 1 WHERE currency = $1 AND month = $2 AND revision = $5 RETURNING revision",
+      [...values, revision]);
+  return saved ? { ...settings, currency, month, revision: saved.revision } : null;
 }

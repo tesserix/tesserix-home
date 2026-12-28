@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { savePlanAction } from "./actions";
+import { forecastFor, type SavedPlan } from "@/lib/vending-plans";
 import { useState } from "react";
 import { Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Button, Input, Tabs, TabsContent, TabsList, TabsTrigger } from "@tesserix/web";
@@ -36,21 +39,56 @@ function Amount({ label, value, change, min = 0, max = 999999999, whole = false 
   </label>;
 }
 
-export function ProfitPlanner() {
-  const [currency, setCurrency] = useState<Currency>("INR");
-  const [region, setRegion] = useState("Odisha");
-  const [plans, setPlans] = useState<Record<string, Plan>>({});
+export function ProfitPlanner({ initial = [], currentMonth = new Date().toISOString().slice(0, 7), initialCurrency = "INR" }: {
+  initial?: SavedPlan[]; currentMonth?: string; initialCurrency?: Currency;
+}) {
+  const [saved, setSaved] = useState(initial);
+  const [currency, setCurrency] = useState(initialCurrency);
+  const [month, setMonth] = useState(() => forecastFor(initial, currency, currentMonth)?.source.month ?? currentMonth);
+  const [selections, select] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, SavedPlan>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [reset, setReset] = useState(0);
   const india = currency === "INR";
-  const location = india ? region : "Australia";
+  const previous = saved.find(s => s.currency === currency && s.month === month);
+  const location = india ? selections[month] ?? previous?.region ?? "Odisha" : "Australia";
+  const key = month + location;
   const defaults = india ? indiaExample : example;
-  const plan = plans[location] ?? defaults;
+  const current = drafts[key] ?? (previous?.region === location ? previous : {
+    month, currency, region: location, machines: 1, months: 3, includePurchase: false, plan: defaults, revision: 0,
+  });
+  const { plan, machines, months, includePurchase } = current;
   const { money, cents, symbol, locale } = formatters(currency);
   const increase = india ? 2 : 0.25;
-  const [machines, setMachines] = useState(1);
-  const [months, setMonths] = useState(3);
-  const [includePurchase, setIncludePurchase] = useState(false);
-  const [reset, setReset] = useState(0);
-  const update = (patch: Partial<Plan>) => setPlans(old => ({ ...old, [location]: { ...(old[location] ?? defaults), ...patch } }));
+  const change = (patch: Partial<SavedPlan>) => {
+    setError("");
+    setDrafts(old => ({ ...old, [key]: { ...current, ...patch } }));
+  };
+  const update = (patch: Partial<Plan>) => change({ plan: { ...plan, ...patch } });
+  const setMachines = (machines: number) => change({ machines });
+  const setMonths = (months: number) => change({ months });
+  const setIncludePurchase = (includePurchase: boolean) => change({ includePurchase });
+
+  async function save() {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const result = await savePlanAction({ ...current, revision: previous?.revision ?? 0 });
+      if (!result.ok) { setError(result.message); return; }
+      setSaved(old => [result.value, ...old.filter(s => s.currency !== currency || s.month !== month)]);
+      setDrafts(old => {
+        const next = { ...old };
+        delete next[key];
+        return next;
+      });
+    } catch {
+      setError("Could not reach the server. Your edits are still here. Retry.");
+    } finally {
+      setSaving(false);
+    }
+  }
   const field = (key: Numeric, label: string, max?: number, whole = false, min = 0) =>
     <Amount key={key} label={label.replace("$", symbol)} value={plan[key]} max={max} whole={whole} min={min}
       change={n => update({ [key]: n })} />;
@@ -72,15 +110,29 @@ export function ProfitPlanner() {
   })
     .filter(item => item.uplift >= 0.5).sort((a,b) => b.uplift - a.uplift).slice(0, 3);
   const period = months === 1 ? "1 month" : months + " months";
-  return <div className="space-y-5 text-sm tabular-nums">
+  return <fieldset disabled={saving} className="min-w-0 space-y-5 text-sm tabular-nums">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <CurrencyPicker value={currency} onChange={setCurrency} />
-      {india && <Choice label="State or union territory" options={regions} value={region} onChange={setRegion} />}
+      <CurrencyPicker value={currency} onChange={v => { setError(""); setCurrency(v); }} />
+      {india && <Choice label="State or union territory" options={regions} value={location} disabled={saving} onChange={v => { setError(""); select({ ...selections, [month]: v }); }} />}
       <Button type="button" variant="outline" onClick={() => {
-        update(defaults); setMachines(1); setMonths(3); setIncludePurchase(false); setReset(reset + 1);
+        change({ plan: defaults, machines: 1, months: 3, includePurchase: false }); setReset(reset + 1);
       }}><RotateCcw size={15} /> Reset example</Button>
     </div>
-    <p className="text-muted-foreground">Planning example · {currency} excluding GST. Each region starts with the same editable example for its currency. Enter local quotes. Scenarios stay on this page only. Switching currency opens a separate plan.</p>
+    <section className={panel}>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="space-y-1">Start month<Input type="month" value={month} min="2000-01" max="2099-12"
+          onChange={e => {
+            if (/^20\d\d-(0[1-9]|1[0-2])$/.test(e.target.value)) { setError(""); setMonth(e.target.value); }
+          }} /></label>
+        <Button type="button" onClick={save}>{saving ? "Saving…" : "Save P/L"}</Button>
+        {previous && <Link className="py-2 font-medium underline" href={"?app=vending-revenue&currency=" + currency + "&month=" + month}>
+          View Company Revenue</Link>}
+      </div>
+      <p role="status">{previous && current === previous ? "Saved to Company Revenue." : drafts[key] ? "Unsaved changes." : "Editable example."}
+        {" "}{currency} excluding GST. Save one shared forecast per currency and start month.
+        {previous && current !== previous && " Saving replaces the " + previous.region + " forecast for " + month + "."}</p>
+      {error && <p role="alert" className="text-destructive">{error}</p>}
+    </section>
     <section className="space-y-5 rounded-2xl bg-emerald-950 p-5 text-emerald-50 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div aria-live="polite">
@@ -141,7 +193,7 @@ export function ProfitPlanner() {
       <strong className={result.net < 0 ? "text-destructive" : "text-emerald-700 dark:text-emerald-400"}>{money(result.net)} after tax</strong>
     </div>
     <div className="grid items-start gap-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-      <div className="min-w-0 space-y-5" key={location + reset}>
+      <div className="min-w-0 space-y-5" key={key + reset}>
         <section className={panel}>
           <h2 className="text-lg font-semibold">Sales assumptions</h2>
           <Amount label="Number of machines" min={1} max={1000} whole value={machines} change={setMachines} />
@@ -282,8 +334,8 @@ export function ProfitPlanner() {
             <strong className="text-emerald-700 dark:text-emerald-400">+{money(item.uplift)}</strong></div>)}
           {!improvements.length && <p>Enter sales or footfall to compare changes.</p>}
         </section>
-        <p className="text-xs leading-relaxed text-muted-foreground">All machines start together with equal sales per site, constant demand and no capacity limits. Enter GST-exclusive amounts. Tax is a flat estimate on positive operating profit only. Setup costs affect cash, not profit. Financing, depreciation, loss carry-forwards and personal tax brackets are excluded. Figures round to the nearest dollar.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">All machines start together with equal sales per site, constant demand and no capacity limits. Enter GST-exclusive amounts. Tax is a flat estimate on positive operating profit only. Setup costs affect cash, not profit. Financing, depreciation, loss carry-forwards and personal tax brackets are excluded. Totals round to whole currency units.</p>
       </div>
     </div>
-  </div>;
+  </fieldset>;
 }
