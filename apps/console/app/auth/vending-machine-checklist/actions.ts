@@ -6,8 +6,9 @@ import { revalidatePath } from "next/cache";
 import {
   CognitoIdentityProviderClient, InitiateAuthCommand, RespondToAuthChallengeCommand,
 } from "@aws-sdk/client-cognito-identity-provider";
-import { saveChecklist, reserveCode } from "@/lib/db/vending";
+import { saveChecklist, reserveCode, recordSurvey } from "@/lib/db/vending";
 import { checklistSchema, type Checklist } from "@/lib/vending";
+import { surveySchema } from "@/lib/vending-surveys";
 import {
   cookieOptions, operators, sessionName, vendingPath, vendingUser, verifyVendingToken,
 } from "@/lib/vending-auth";
@@ -75,5 +76,19 @@ export async function saveAction(input: Checklist) {
     return { ok: true as const, value: saved };
   } catch {
     return { ok: false as const, message: "Could not save. Check the site name is unique and retry." };
+  }
+}
+
+export async function submitSurvey(input: unknown) {
+  const actor = await vendingUser();
+  if (!actor) return { ok: false, message: "Please sign in again before saving." };
+  const parsed = surveySchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
+  try {
+    if (!await recordSurvey(parsed.data, actor)) return { ok: false, message: "This response was already recorded. Reload before adding another." };
+    revalidatePath(vendingPath);
+    return { ok: true, message: "Response recorded." };
+  } catch {
+    return { ok: false, message: "Could not save the response. Please retry." };
   }
 }

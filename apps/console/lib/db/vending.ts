@@ -33,3 +33,17 @@ export async function reserveCode(operatorId: number) {
      RETURNING operator_id`, [operatorId]);
   return rows.length === 1;
 }
+
+export async function recordSurvey(survey: import("../vending-surveys").Survey, actor: string) {
+  const { id, form, site, ...answers } = survey;
+  const rows = await tesserixQuery(
+    `INSERT INTO vending_surveys (id, survey, site, answers, recorded_by)
+     VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id`,
+    [id, form, site, JSON.stringify(answers), actor]);
+  return rows.length === 1;
+}
+
+export function recentSurveys(form: string) {
+  return tesserixQuery<{ site: string; answers: Record<string, string | string[]> }>(
+    `SELECT site, answers FROM vending_surveys WHERE survey = $1 ORDER BY recorded_at DESC LIMIT 25`, [form]);
+}

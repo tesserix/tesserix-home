@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { expect, it, vi } from "vitest";
-import { loadChecklists, reserveCode, saveChecklist } from "./vending";
+import { loadChecklists, reserveCode, saveChecklist, recordSurvey, recentSurveys } from "./vending";
 import { checklistSchema, tasks } from "../vending";
 
 const db = new PGlite();
@@ -21,6 +21,12 @@ it("keeps sites separate and rejects stale updates and duplicate creates", async
     await db.exec(migration);
     expect(await reserveCode(0)).toBe(true);
     expect(await reserveCode(0)).toBe(false);
+    const response = { id: draft.id, form: "vending-customers" as const, site: "Gym", notes: "",
+      products: ["Water" as const], choice: "Water" as const, frequency: "Daily", price: "3 AUD" };
+    expect(await recordSurvey(response, "staff")).toBe(true);
+    expect(await recordSurvey(response, "staff")).toBe(false);
+    expect(await recentSurveys("vending-business")).toEqual([]);
+    expect(await recentSurveys("vending-customers")).toMatchObject([{ site: "Gym", answers: { choice: "Water" } }]);
     const first = await saveChecklist(draft, "staff");
     expect(first).toEqual({ ...draft, revision: 1 });
     expect(await saveChecklist(draft, "staff")).toBeNull();
@@ -48,4 +54,14 @@ it("requires evidence for signed access and rejects unknown tasks and invalid da
   expect(accepts({ access: { ...valid, eta: "2027-02-30" } })).toBe(false);
   expect(accepts({ bogus: valid })).toBe(false);
   expect(new Set(tasks.map(task => task.id)).size).toBe(tasks.length);
+});
+
+it("rejects unrecognised products and multiple first choices", async () => {
+  const { surveySchema } = await import("../vending-surveys");
+  const record = { id: draft.id, form: "vending-customers", site: "Gym", notes: "",
+    products: ["Water"], choice: "Water", frequency: "Daily", price: "3 AUD" };
+  expect(surveySchema.safeParse(record).success).toBe(true);
+  expect(surveySchema.safeParse({ ...record, products: ["unknown"] }).success).toBe(false);
+  expect(surveySchema.safeParse({ ...record, choice: ["Water", "Juice"] }).success).toBe(false);
+  expect(surveySchema.safeParse({ ...record, choice: "Juice" }).success).toBe(false);
 });

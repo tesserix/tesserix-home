@@ -4,7 +4,7 @@ import { vendingUser } from "@/lib/vending-auth";
 import { saveAction } from "./actions";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/vending-auth", () => ({ vendingUser: vi.fn() }));
+vi.mock("@/lib/vending-auth", () => ({ vendingUser: vi.fn(), vendingPath: "/auth/vending-machine-checklist" }));
 vi.mock("@/lib/db/vending", () => ({ saveChecklist: vi.fn() }));
 
 const draft = {
@@ -24,4 +24,10 @@ it("records the verified editor and returns the persisted revision", async () =>
   vi.mocked(saveChecklist).mockResolvedValue(saved);
   expect(await saveAction(draft)).toEqual({ ok: true, value: saved });
   expect(saveChecklist).toHaveBeenCalledWith(draft, "staff-2");
+});
+
+it("requires a vending session before accepting survey answers", async () => {
+  const { submitSurvey } = await import("./actions");
+  vi.mocked(vendingUser).mockResolvedValue(null);
+  expect((await submitSurvey({})).ok).toBe(false);
 });

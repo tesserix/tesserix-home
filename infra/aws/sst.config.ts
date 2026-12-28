@@ -466,7 +466,10 @@ export default $config({
         viewerRequest: {
           injection: `if (event.request.headers.host.value === "questionnaire.tesserix.app") {
             var path = event.request.uri;
-            if (path === "/" || path === "/vending-machine-checklist") return { statusCode: 302, headers: { location: { value: "/auth/vending-machine-checklist" } } };
+            if (path === "/") return { statusCode: 302, headers: { location: { value: "/auth/vending-machine-checklist" } } };
+            if (["/vending-customers", "/vending-business", "/vending-machine-checklist"].indexOf(path) >= 0) {
+              return { statusCode: 302, headers: { location: { value: "/auth/vending-machine-checklist?app=" + path.slice(1) } } };
+            }
             if (path.indexOf("/auth/vending-machine-checklist") !== 0 && path.indexOf("/_next/") !== 0) return { statusCode: 404 };
           }
           if (event.request.headers.authorization) { event.request.headers["x-forwarded-authorization"] = { value: event.request.headers.authorization.value }; }`,

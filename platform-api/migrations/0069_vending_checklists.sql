@@ -15,3 +15,12 @@ CREATE TABLE IF NOT EXISTS vending_code_requests (
     operator_id smallint PRIMARY KEY,
     requested_at timestamptz NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS vending_surveys (
+    id uuid PRIMARY KEY,
+    survey text NOT NULL CHECK (survey IN ('vending-business', 'vending-customers')),
+    site varchar(140) NOT NULL,
+    answers jsonb NOT NULL CHECK (jsonb_typeof(answers) = 'object'),
+    recorded_by text NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now()
+);

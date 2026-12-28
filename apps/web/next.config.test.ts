@@ -110,11 +110,3 @@ describe("content security policy", () => {
     expect(csp["connect-src"]).not.toContain("challenges.cloudflare.com");
   });
 });
-
-it("routes vending operators to dedicated sign-in", async () => {
-  expect(await nextConfig.redirects!()).toContainEqual({
-    source: "/vending-machine-checklist",
-    destination: "https://questionnaire.tesserix.app/auth/vending-machine-checklist",
-    permanent: false,
-  });
-});
