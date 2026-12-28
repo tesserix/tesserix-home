@@ -35,3 +35,22 @@ it("supports known sales, other income and both per-site and shared expenses", (
   expect(p.beforeTax).toBe((750 - 270 - 100 + 80 - 30) * 12);
   expect(p.breakEven).toBe(128);
 });
+
+it("deducts each machine once on day one, with the same daily profit and tax", () => {
+  const p = project(base, 1, 12);
+  expect(p.daily.income).toBe(50);
+  expect(p.daily.expenses).toBe(34.5);
+  expect(p.daily.net).toBe(11.625);
+  expect(p.daily.tax).toBe(3.875);
+  expect(p.daily.firstDayCash).toBe(-978.375);
+  expect(p.paybackDays).toBe(86);
+  expect(p.daily.net * 240 - 990).toBe(p.cash);
+  expect(project({ ...base, capital: 0 }, 1, 1).paybackDays).toBe(0);
+});
+
+it("accounts for tax and shared expenses in a faster payback goal", () => {
+  expect(project({ ...base, goal: 3 }, 1, 1).targetPerDay).toBe(13);
+  expect(project({ ...base, goal: 3 }, 1, 12).targetPerDay).toBe(13);
+  expect(project({ ...base, tax: 100 }, 1, 1).targetPerDay).toBeNull();
+  expect(project({ ...base, stock: 10 }, 1, 1).targetPerDay).toBeNull();
+});

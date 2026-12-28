@@ -10,7 +10,8 @@ export const example = {
   commission: 10, processing: 2, waste: 3, rent: 90, utilities: 40, service: 45,
   overhead: 80, visits: 4, fuel: 12, hours: 1.5, hourly: 30, hire: 55, management: 18,
   mode: "self" as Mode, tax: 25, capital: 5000, known: false, revenue: 2025, other: 0,
-  extras: [] as { label: string; amount: number; perSite: boolean }[],
+  goal: 12,
+  extras: [] as { label: string; amount: number; perSite: boolean; daily?: boolean }[],
 };
 export type Plan = typeof example;
 
@@ -30,7 +31,8 @@ export function project(plan: Plan, machines: number, months: number) {
     { label: "Maintenance", value: p.service * scale },
     { label: "Shared overhead", value: p.overhead * months },
     { label: p.mode === "self" ? "Fuel & tolls" : "Hired delivery", value: delivery },
-    ...p.extras.map(e => ({ label: e.label.trim() || "Other expense", value: e.amount * (e.perSite ? scale : months) })),
+    ...p.extras.map(e => ({ label: e.label.trim() || "Other expense",
+      value: e.amount * (e.perSite ? scale : months) * (e.daily ? p.days : 1) })),
   ];
   const costs = [
     ...fixed,
@@ -48,10 +50,22 @@ export function project(plan: Plan, machines: number, months: number) {
   const ownerTime = p.mode === "self" ? p.hours * p.visits * scale * p.hourly : 0;
   const contribution = p.price * (1 - (p.commission + p.processing + management) / 100) - p.stock * (1 + p.waste / 100);
   const fixedGap = fixed.reduce((sum, c) => sum + c.value, 0) - months * p.other;
+  const days = months * p.days;
+  const payback = capital === 0 ? 0 : net > 0 ? capital / (net / months) : null;
+  // Gross up only the profit needed to fund the upfront cash purchase.
+  const requiredProfit = capital === 0 ? 0 : capital / p.goal / (1 - p.tax / 100);
+  const targetPerDay = contribution > 0 && Number.isFinite(requiredProfit)
+    ? Math.max(0, Math.ceil((fixedGap / months + requiredProfit) / (contribution * p.days * machines) - 1e-9))
+    : null;
   return {
+    daily: {
+      income: income / days, expenses: expenses / days, net: net / days, tax: tax / days,
+      firstDayCash: net / days - capital, salesPerMachine: volume / p.days,
+    },
+    targetPerDay, paybackDays: payback === null ? null : Math.ceil(payback * p.days),
     sales, income, expenses, costs, beforeTax, tax, net, ownerTime, capital, cash: net - capital,
     orders: volume * scale, margin: income > 0 ? net / income * 100 : null,
-    payback: capital === 0 ? 0 : net > 0 ? capital / (net / months) : null,
+    payback,
     breakEven: contribution > 0 ? Math.ceil(Math.max(0, fixedGap) / contribution - 1e-9) : null,
   };
 }

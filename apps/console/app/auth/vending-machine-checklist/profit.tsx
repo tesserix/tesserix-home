@@ -7,6 +7,7 @@ import { example, modes, project, type Mode, type Plan } from "@/lib/vending-pro
 
 const dollars = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD", maximumFractionDigits: 0 });
 const money = (n: number) => dollars.format(Math.abs(n) < 0.5 ? 0 : n);
+const cents = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" });
 const periods = [1, 3, 6, 12];
 const scales = [1, 3, 10];
 const modeKeys = Object.keys(modes) as Mode[];
@@ -39,12 +40,15 @@ export function ProfitPlanner() {
   const [plan, setPlan] = useState(example);
   const [machines, setMachines] = useState(1);
   const [months, setMonths] = useState(3);
+  const [includePurchase, setIncludePurchase] = useState(false);
   const [reset, setReset] = useState(0);
   const update = (patch: Partial<Plan>) => setPlan(old => ({ ...old, ...patch }));
   const field = (key: Numeric, label: string, max?: number, whole = false, min = 0) =>
     <Amount key={key} label={label} value={plan[key]} max={max} whole={whole} min={min}
       change={n => update({ [key]: n })} />;
   const result = project(plan, machines, months);
+  const { daily, targetPerDay } = result;
+  const extraSales = targetPerDay === null ? 0 : Math.max(0, Math.ceil(targetPerDay - daily.salesPerMachine));
   const options = modeKeys.map(mode => ({ mode, ...project({ ...plan, mode }, machines, months) }));
   const improvements = [
     { label: "Buy stock for 10% less", stock: plan.stock * 0.9 },
@@ -53,14 +57,17 @@ export function ProfitPlanner() {
     { label: "Raise the basket by $0.25 at the same volume", price: plan.price + 0.25,
       revenue: plan.revenue / plan.price * (plan.price + 0.25) },
     ...(!plan.known ? [{ label: "Convert one more visitor per 100", conversion: Math.min(100, plan.conversion + 1) }] : []),
-  ].map(({ label, ...patch }) => ({ label, uplift: project({ ...plan, ...patch }, machines, months).net - result.net }))
+  ].map(({ label, ...patch }) => {
+    const improved = project({ ...plan, ...patch }, machines, months);
+    return { label, uplift: improved.net - result.net, days: improved.paybackDays };
+  })
     .filter(item => item.uplift >= 0.5).sort((a,b) => b.uplift - a.uplift).slice(0, 3);
   const period = months === 1 ? "1 month" : months + " months";
   return <div className="space-y-5 text-sm tabular-nums">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-muted-foreground">Example figures · AUD excluding GST · Changes stay on this page</p>
       <Button type="button" variant="outline" onClick={() => {
-        setPlan(example); setMachines(1); setMonths(3); setReset(reset + 1);
+        setPlan(example); setMachines(1); setMonths(3); setIncludePurchase(false); setReset(reset + 1);
       }}><RotateCcw size={15} /> Reset example</Button>
     </div>
     <section className="space-y-5 rounded-2xl bg-emerald-950 p-5 text-emerald-50 sm:p-6">
@@ -81,6 +88,30 @@ export function ProfitPlanner() {
           .map(([label, value]) => <div key={label}><dt className="text-emerald-200">{label}</dt><dd className="break-all text-xl font-semibold">{money(value)}</dd></div>)}
       </dl>
     </section>
+    <section className={panel}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Daily P/L</h2>
+        <label className="flex min-h-10 items-center gap-2 font-medium">
+          <input type="checkbox" className="size-4 accent-emerald-600" checked={includePurchase}
+            onChange={e => setIncludePurchase(e.target.checked)} /> Include outright purchase
+        </label>
+      </div>
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {([["Daily income", daily.income], ["Daily expenses", daily.expenses], ["Tax reserve", daily.tax],
+          ["Daily net profit", daily.net]] as const).map(([label, value]) =>
+          <div key={label} className="rounded-xl bg-muted p-3">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="break-all text-lg font-semibold">{cents.format(value)}</dd>
+          </div>)}
+      </dl>
+      <p className="text-muted-foreground">Average across {plan.days} trading days per month for the whole fleet. Monthly bills are spread over trading days.</p>
+      {includePurchase && <div className="grid gap-3 rounded-xl border p-3 sm:grid-cols-3">
+        <div>Buy {machines} outright<strong className="block">{money(result.capital)}</strong></div>
+        <div>Day one cash<strong className="block">{cents.format(daily.firstDayCash)}</strong></div>
+        <div>Cash after {period}<strong className="block">{money(result.cash)}</strong></div>
+        <p className="text-muted-foreground sm:col-span-3">The full purchase comes out once on day one. It does not reduce operating profit or repeat on later days.</p>
+      </div>}
+    </section>
     <section className="grid gap-3 sm:grid-cols-3" aria-label="Compare fleet sizes">
       {scales.map(n => {
         const scenario = project(plan, n, months);
@@ -90,6 +121,7 @@ export function ProfitPlanner() {
           <span className="font-medium">{n} {n === 1 ? "machine" : "machines"}</span>
           <span className="mt-1 block text-xl font-semibold">{money(scenario.net)} <span className="text-xs font-normal text-muted-foreground">net</span></span>
           <span className="text-xs text-muted-foreground">{money(scenario.net / n)} per machine · {period}</span>
+          <span className="mt-2 block border-t pt-2">{scenario.paybackDays === null ? "No payback at this rate" : "Payback in " + scenario.paybackDays + " trading days"}</span>
         </button>;
       })}
     </section>
@@ -105,13 +137,14 @@ export function ProfitPlanner() {
           <Tabs value={plan.known ? "actual" : "traffic"} onValueChange={v => update({ known: v === "actual" })}>
             <TabsList aria-label="Sales input"><TabsTrigger value="traffic">Footfall</TabsTrigger><TabsTrigger value="actual">Known sales</TabsTrigger></TabsList>
             <TabsContent value="traffic" className="mt-3 space-y-3">
-              <div className={fields}>{field("traffic","Daily visitors per site",1000000,true)}{field("days","Days per month",31,true,1)}</div>
+              {field("traffic","Daily visitors per site",1000000,true)}
               {field("conversion","Visitors who buy (%)",100)}
               <input type="range" min="0" max="100" step="0.5" className="w-full accent-emerald-600" aria-label="Adjust conversion"
                 value={plan.conversion} onChange={e => update({ conversion: Number(e.target.value) })} />
             </TabsContent>
             <TabsContent value="actual" className="mt-3">{field("revenue","Monthly sales per machine ($)")}</TabsContent>
           </Tabs>
+          {field("days","Trading days per month",31,true,1)}
           <div className={fields}>{field("price","Average sale ($)",1000000,false,0.01)}{field("stock","Stock per sale ($)")}</div>
           <p className="rounded-lg bg-muted p-3">{Math.round(result.orders / months).toLocaleString("en-AU")} sales per month across the fleet · {money(result.sales / months)} revenue</p>
           {field("other","Other monthly income across all sites ($)")}
@@ -150,16 +183,16 @@ export function ProfitPlanner() {
               <div className={fields}>
                 <label className="space-y-1.5">Expense {i + 1}<Input aria-label={"Expense " + (i + 1)} value={e.label}
                   placeholder="Insurance" maxLength={50} onChange={ev => edit({ label: ev.target.value })} /></label>
-                <Amount label="Monthly cost ($)" value={e.amount} change={amount => edit({ amount })} />
+                <Amount label={e.daily ? "Daily cost ($)" : "Monthly cost ($)"} value={e.amount} change={amount => edit({ amount })} />
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label><input type="checkbox" checked={!!e.daily} onChange={ev => edit({ daily: ev.target.checked })} /> Daily</label>
                 <label><input type="checkbox" checked={e.perSite} onChange={ev => edit({ perSite: ev.target.checked })} /> Per machine</label>
                 <Button variant="outline" aria-label={"Remove expense " + (i + 1)} onClick={() => update({ extras: plan.extras.filter((_, j) => i !== j) })}><Trash2 size={15} /></Button>
               </div>
             </div>;
           })}
           <Button variant="outline" onClick={() => update({ extras: [...plan.extras, { label: "", amount: 0, perSite: false }] })}><Plus size={16} /> Add expense</Button>
-          {field("capital","One-time purchase & setup per machine ($)")}
         </section>
       </div>
       <div className="min-w-0 space-y-5">
@@ -175,29 +208,46 @@ export function ProfitPlanner() {
         </section>
         <section className={panel}>
           <h2 className="text-lg font-semibold">Profit forecast</h2>
-          <table className="w-full text-right text-xs sm:text-sm">
-            <thead className="text-muted-foreground"><tr><th className="text-left">Months</th><th>Pre-tax</th><th>Tax</th><th>Net</th></tr></thead>
-            <tbody>{periods.map(n => {
+          <div className="grid gap-2 sm:grid-cols-2">
+            {periods.map(n => {
               const p = project(plan, machines, n);
-              return <tr className={n === months ? "border-t bg-emerald-500/10" : "border-t"} key={n}>
-                <th scope="row" className="py-3 text-left">{n}</th>
-                <td className="break-all">{money(p.beforeTax)}</td><td className="break-all">{money(p.tax)}</td><td className="break-all font-semibold">{money(p.net)}</td>
-              </tr>;
-            })}</tbody>
-          </table>
+              return <button key={n} type="button" aria-pressed={months === n} onClick={() => setMonths(n)}
+                className="rounded-xl border p-3 text-left aria-pressed:border-emerald-600 aria-pressed:bg-emerald-500/10">
+                <span>{n} {n === 1 ? "month" : "months"}</span>
+                <strong className="block break-all text-lg">{money(p.net)} net</strong>
+                <span className="text-xs text-muted-foreground">{money(p.beforeTax)} pre-tax · {money(p.tax)} tax</span>
+                {includePurchase && <span className="mt-2 block border-t pt-2">{money(p.cash)} cash</span>}
+              </button>;
+            })}
+          </div>
           <p className="rounded-xl bg-muted p-3">{result.breakEven === null ? "Each sale makes zero or negative contribution. Raise the price or reduce variable costs before expanding." :
             "Break-even across the fleet is " + result.breakEven.toLocaleString("en-AU") + " sales over " + period + ", about " + Math.ceil(result.breakEven / machines / months) + " per machine each month."}</p>
+        </section>
+        <section className={panel} key={"payback" + reset}>
+          <h2 className="text-lg font-semibold">When will the machines pay for themselves?</h2>
+          {field("capital","Outright purchase & setup per machine ($)")}
           <dl className="space-y-2">
             <div className="flex justify-between gap-2"><dt>Upfront investment</dt><dd>{money(result.capital)}</dd></div>
-            <div className="flex justify-between gap-2"><dt>Cash after setup & tax</dt><dd>{money(result.cash)}</dd></div>
-            <div className="flex justify-between gap-2"><dt>Estimated payback</dt><dd>{result.payback === null ? "Not reached" : result.payback.toFixed(1) + " months"}</dd></div>
+            <div className="flex justify-between gap-2"><dt>Estimated payback</dt><dd className="text-right font-semibold">{result.payback === null ? "Not reached" : result.payback.toFixed(1) + " months · " + result.paybackDays + " trading days"}</dd></div>
           </dl>
+          {field("goal","Target payback (months)",120,true,1)}
+          <p className="rounded-xl bg-emerald-500/10 p-3">
+            {result.capital === 0 ? "No upfront purchase to recover." :
+              result.payback !== null && result.payback <= plan.goal ? "At this rate you’ll meet your payback target." :
+              targetPerDay === null ? "No achievable sales target at these costs and tax rate. Check your margin and tax assumptions." :
+              <>Aim for <strong>{targetPerDay} sales per machine per day</strong> instead of {daily.salesPerMachine.toFixed(1)}.
+                {" "}That’s about {extraSales} extra per day at each site.
+                {!plan.known && (targetPerDay > plan.traffic ? " You’ll need more visitors or a higher margin." :
+                  plan.traffic > 0 && " Target " + (100 * targetPerDay / plan.traffic).toFixed(1) + "% conversion.")}</>}
+          </p>
         </section>
         <section className={panel}>
           <h2 className="text-lg font-semibold">Ways to improve profit</h2>
           <p className="text-muted-foreground">Extra after-tax profit over {period}, changing one assumption at a time. Price changes assume demand holds.</p>
           {improvements.map(item => <div key={item.label} className="flex justify-between gap-3 border-t pt-3">
-            <span>{item.label}</span><strong className="text-emerald-700 dark:text-emerald-400">+{money(item.uplift)}</strong></div>)}
+            <span>{item.label}
+              {item.days !== null && item.days > 0 && <span className="block text-xs text-muted-foreground">Payback in {item.days} trading days</span>}</span>
+            <strong className="text-emerald-700 dark:text-emerald-400">+{money(item.uplift)}</strong></div>)}
           {!improvements.length && <p>Enter sales or footfall to compare changes.</p>}
         </section>
         <p className="text-xs leading-relaxed text-muted-foreground">All machines start together with equal sales per site, constant demand and no capacity limits. Enter GST-exclusive amounts. Tax is a flat estimate on positive operating profit only. Setup costs affect cash, not profit. Financing, depreciation, loss carry-forwards and personal tax brackets are excluded. Figures round to the nearest dollar.</p>

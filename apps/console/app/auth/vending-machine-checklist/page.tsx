@@ -22,11 +22,11 @@ export default async function VendingPage({ searchParams }: { searchParams: Prom
       <header className="flex items-center justify-between gap-4">
         <div>
           <Link href={vendingPath} className="text-xs font-semibold uppercase tracking-widest text-emerald-600">{active ? "← All apps" : "Vending operations"}</Link>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">{active ? apps[active].title : "Vending tools"}</h1>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight">{active ? apps[active].title : "Questionnaires and checklists"}</h1>
         </div>
         <form action={signOut}><button className="whitespace-nowrap text-sm underline">Sign out</button></form>
       </header>
-      {!active ? <nav className="grid gap-4 sm:grid-cols-2">{Object.entries(apps).map(([id, info], index) =>
+      {!active ? <nav className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Object.entries(apps).map(([id, info], index) =>
         <Link key={id} href={vendingPath + "?app=" + id} className="rounded-xl border bg-card p-5 hover:border-emerald-600">
           <span className="text-sm text-emerald-600">0{index + 1} ↗</span>
           <h2 className="mb-2 mt-5 text-lg font-semibold">{info.title}</h2>
