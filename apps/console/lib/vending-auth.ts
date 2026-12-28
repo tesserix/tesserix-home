@@ -2,14 +2,14 @@ import "server-only";
 import { cookies } from "next/headers";
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 
-export const operators = ["samyak.rout@gmail.com", "sampurna.rout@gmail.com"];
+export const operators = ["samyak.rout@gmail.com", "sampurnarout@gmail.com"];
 export const vendingPath = "/auth/vending-machine-checklist";
 export const sessionName = "__Secure-vending-id";
 export const cookieOptions = { path: vendingPath, httpOnly: true, secure: true, sameSite: "strict" as const };
 
 export function vendingIdentity(payload: JWTPayload) {
   if (payload.token_use !== "id" || payload.email_verified !== true ||
-      typeof payload.email !== "string" || !operators.includes(payload.email) || !payload.sub) return null;
+      typeof payload.email !== "string" || !operators.includes(payload.email.toLowerCase()) || !payload.sub) return null;
   if (!Array.isArray(payload.identities) || !payload.identities.some(identity => identity?.providerName === "Google")) return null;
   return payload.sub;
 }

@@ -9,6 +9,8 @@ it("only admits verified invited Google identities and blocks local signup", asy
     request: { userAttributes: { email, email_verified: verified } },
   } as never, {} as never, () => {});
   try {
+    await expect(run("PreSignUp_ExternalProvider", "Operator@example.com", "true")).resolves.toMatchObject({ response: { autoConfirmUser: true } });
+    await expect(run("PreSignUp_ExternalProvider", "oper.ator@example.com", "true")).rejects.toThrow();
     await expect(run("PreSignUp_ExternalProvider", "operator@example.com", "true")).resolves.toMatchObject({ response: { autoConfirmUser: true } });
     await expect(handler({ triggerSource: "PreSignUp_ExternalProvider", userName: "google_456", response: {},
       request: { userAttributes: { email: "operator@example.com", email_verified: "true" } },
