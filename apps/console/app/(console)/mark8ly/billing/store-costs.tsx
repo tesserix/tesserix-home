@@ -20,6 +20,8 @@ export interface StoreCostRow {
   readonly emailsSent: number;
   readonly mediaBytes: number;
   readonly customDomains: number;
+  /** USD this month to date, AI setup runs (AI gateway, not AWS); absent = not reported. */
+  readonly aiSetup?: number;
 }
 
 export type StoreCostsView = { kind: "note"; message: string } | { kind: "ready"; rows: StoreCostRow[] };
@@ -33,6 +35,8 @@ const COLUMNS: Column<StoreCostRow>[] = [
   // Revenue stays in its own currency and is never added to the USD cost beside it.
   { key: "revenue", header: "Revenue", cell: (r) => (r.revenue ? `${formatMoney(r.revenue)}${r.period ? ` · ${r.period}` : ""}` : "—") },
   { key: "thisMonth", header: "Est. AWS cost this month to date", cell: (r) => right(usd(r.thisMonth)) },
+  { key: "aiSetup", header: "Est. AI setup this month", cell: (r) => right(r.aiSetup === undefined ? "—" : usd(r.aiSetup)) },
+
   { key: "lastMonth", header: "Est. last month", cell: (r) => right(r.lastMonth === null ? "—" : usd(r.lastMonth)) },
   { key: "orders", header: "Orders", cell: (r) => right(String(r.orders)) },
   { key: "emails", header: "Emails", cell: (r) => right(String(r.emailsSent)) },
@@ -64,8 +68,9 @@ export function StoreCosts({ view }: { view: StoreCostsView }) {
         <>
           <p className="text-[12px] text-muted-foreground">
             Estimates: mark8ly production&apos;s AWS bill split across stores by usage (storage by media, email by
-            sends, domains by custom domains, everything else half evenly and half by orders). Costs in USD before
-            credits; revenue in its own currency — not converted. {STORE_COST_NOTE_ASSUMPTION}
+            sends, domains by custom domains, everything else half evenly and half by orders). AI setup is each
+            store&apos;s own runs at the AI gateway&apos;s list price, billed outside AWS and not part of the split. Costs in
+            USD before credits; revenue in its own currency — not converted. {STORE_COST_NOTE_ASSUMPTION}
           </p>
           <ConsoleDataTable
             label="Estimated AWS cost per store"

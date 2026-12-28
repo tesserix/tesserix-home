@@ -25,6 +25,11 @@ describe("parseTenantUsage", () => {
     });
   });
 
+  it("keeps AI setup spend when mark8ly reports it", () => {
+    const { tenants } = parseTenantUsage({ month: "2026-12", generatedAt: "x", tenants: [{ ...ROW, aiUsd: 0.75 }] });
+    expect(tenants[0].aiUsd).toBe(0.75);
+  });
+
   it.each([
     ["not an object", null],
     ["no tenants", { month: "2026-11", generatedAt: "x" }],
@@ -32,6 +37,8 @@ describe("parseTenantUsage", () => {
     ["a missing driver", { month: "2026-11", generatedAt: "x", tenants: [{ ...ROW, mediaBytes: undefined }] }],
     ["a negative driver", { month: "2026-11", generatedAt: "x", tenants: [{ ...ROW, orders: -1 }] }],
     ["a string driver", { month: "2026-11", generatedAt: "x", tenants: [{ ...ROW, emailsSent: "9" }] }],
+    ["a negative AI spend", { month: "2026-11", generatedAt: "x", tenants: [{ ...ROW, aiUsd: -1 }] }],
+    ["a string AI spend", { month: "2026-11", generatedAt: "x", tenants: [{ ...ROW, aiUsd: "0.75" }] }],
     ["no tenant id", { month: "2026-11", generatedAt: "x", tenants: [{ ...ROW, tenantId: "" }] }],
   ])("refuses %s", (_name, value) => {
     expect(() => parseTenantUsage(value)).toThrow();

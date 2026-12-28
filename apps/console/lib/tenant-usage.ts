@@ -15,6 +15,8 @@ export interface TenantUsage {
   readonly emailsSent: number;
   readonly mediaBytes: number;
   readonly customDomains: number;
+  /** Estimated AI setup spend in USD (AI gateway, not AWS); absent = mark8ly does not report it yet. */
+  readonly aiUsd?: number;
 }
 
 export interface TenantUsageReport {
@@ -46,9 +48,17 @@ export function parseTenantUsage(value: unknown): TenantUsageReport {
         slug: typeof t.slug === "string" ? t.slug : "",
         status: text(t.status, `tenants[${i}].status`),
         ...counts,
+        ...aiUsd(t.aiUsd, i),
       };
     }),
   };
+}
+
+/** Optional, so an older mark8ly still parses; present but not a non-negative number is still a contract break. */
+function aiUsd(value: unknown, i: number): { aiUsd?: number } {
+  if (value === undefined) return {};
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw new Error(`tenant usage: tenants[${i}].aiUsd is not an amount`);
+  return { aiUsd: value };
 }
 
 function record(value: unknown, what: string): Record<string, unknown> {
