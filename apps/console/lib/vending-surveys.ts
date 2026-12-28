@@ -5,6 +5,7 @@ export const apps = {
   "vending-business": { title: "Business questionnaire", description: "Assess demand, property access and commercial terms." },
   "vending-machine-checklist": { title: "Vending machine checklist", description: "Manage distributors, storage, preorders, site access and installation." },
   "vending-profit": { title: "Profit & loss", description: "Compare delivery costs, daily profit and payback as you add machines." },
+  "vending-revenue": { title: "Company revenue", description: "Track monthly sales, costs and profit across all sites. Compare locations and see your annual trend." },
 };
 
 export const products = ["Water", "Sparkling water", "Sports drinks", "Protein shakes", "Juice",

@@ -179,9 +179,9 @@ describe("every server action reaches a capability check", () => {
 
   it.each(ACTION_MODULES.map((f) => rel(f)))("%s gates its writes", (file) => {
     if (file === "app/auth/vending-machine-checklist/actions.ts") {
-      // This isolated pool has no staff capabilities. Both data writes must verify its own session.
+      // This isolated pool has no staff capabilities. All vending writes must verify its own session.
       const source = readFileSync(path.join(CONSOLE_ROOT, file), "utf8");
-      for (const action of ["saveAction", "submitSurvey"]) {
+      for (const action of ["saveAction", "submitSurvey", "saveRevenueAction"]) {
         const body = source.split("export async function " + action + "(")[1]?.split("export async function")[0];
         expect(body).toMatch(/const actor = await vendingUser\(\);\s*if \(!actor\) return/);
       }

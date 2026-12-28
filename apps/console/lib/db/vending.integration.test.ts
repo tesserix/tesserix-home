@@ -1,7 +1,8 @@
+import { newMonth } from "../vending-revenue";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { expect, it, vi } from "vitest";
-import { loadChecklists, saveChecklist, recordSurvey, recentSurveys } from "./vending";
+import { loadRevenue, saveRevenue, loadChecklists, saveChecklist, recordSurvey, recentSurveys } from "./vending";
 import { checklistSchema, tasks } from "../vending";
 
 const db = new PGlite();
@@ -19,6 +20,19 @@ it("keeps sites separate and rejects stale updates and duplicate creates", async
     const migration = readFileSync(new URL("../../../../platform-api/migrations/0069_vending_checklists.sql", import.meta.url), "utf8");
     await db.exec(migration);
     await db.exec(migration);
+    const revenue = readFileSync(new URL("../../../../platform-api/migrations/0070_vending_revenue.sql", import.meta.url), "utf8");
+    await db.exec(revenue);
+    await db.exec(revenue);
+    const month = newMonth("2026-11", "INR");
+    month.sites[0].name = "Station";
+    expect(await saveRevenue(month, "operator")).toMatchObject({ revision: 1 });
+    expect(await saveRevenue(month, "other")).toBeNull();
+    expect(await saveRevenue({ ...month, revision: 1, warehouse: 2000 }, "other")).toMatchObject({ revision: 2 });
+    expect(await saveRevenue({ ...month, revision: 1 }, "operator")).toBeNull();
+    const australian = newMonth(month.month, "AUD");
+    australian.sites[0].name = "Station";
+    expect(await saveRevenue(australian, "operator")).toMatchObject({ revision: 1 });
+    expect(await loadRevenue()).toHaveLength(2);
     const response = { id: draft.id, form: "vending-customers" as const, site: "Gym", notes: "",
       products: ["Water" as const], choice: "Water" as const, frequency: "Daily", price: "3 AUD" };
     expect(await recordSurvey(response, "staff")).toBe(true);
