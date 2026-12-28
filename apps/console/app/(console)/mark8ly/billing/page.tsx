@@ -266,7 +266,11 @@ export async function loadStoreCosts(
   const thisMonth = allocateTenantCosts(byService.months[current] ?? {}, now.tenants);
   if (thisMonth.length === 0) return note(STORE_COST_NOTES.noActive);
   // mark8ly lists every tenant every month, with today's status.
-  const lastMonth = new Map(allocateTenantCosts(byService.months[last] ?? {}, before.tenants).map((t) => [t.tenantId, t.cost]));
+  // No bill last month (e.g. before the account existed) is unknown, not $0 per store.
+  const lastBill = byService.months[last] ?? {};
+  const lastMonth = Object.values(lastBill).some((v) => v !== 0)
+    ? new Map(allocateTenantCosts(lastBill, before.tenants).map((t) => [t.tenantId, t.cost]))
+    : new Map<string, number>();
   const subscriptions = await subscriptionsRead;
   const subs = new Map(subscriptions.map((s) => [s.tenantId, s]));
   const storeNames = await names;
@@ -284,6 +288,7 @@ export async function loadStoreCosts(
       emailsSent: t.emailsSent,
       mediaBytes: t.mediaBytes,
       customDomains: t.customDomains,
+      ...(t.aiUsd !== undefined && { aiSetup: t.aiUsd }),
     };
   });
   return { kind: "ready", rows: rows.sort((a, b) => b.thisMonth - a.thisMonth) };

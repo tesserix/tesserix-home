@@ -73,7 +73,7 @@ beforeEach(() => {
   usage.mockImplementation(async (month) =>
     month === "2026-12"
       ? report(month, [
-          row("t-a", { orders: 1, mediaBytes: 1_000_000 }),
+          row("t-a", { orders: 1, mediaBytes: 1_000_000, aiUsd: 0.75 }),
           row("t-b", { orders: 3, mediaBytes: 5_000_000, emailsSent: 7, customDomains: 1 }),
           row("t-c", { status: "suspended" }),
         ])
@@ -99,6 +99,21 @@ describe("loadStoreCosts", () => {
     expect(a.lastMonth).toBeCloseTo(5, 9);
     expect(c.lastMonth).toBeNull();
     expect(b.thisMonth + a.thisMonth + c.thisMonth).toBeCloseTo(10, 9);
+  });
+
+  it("shows AI setup spend beside the AWS split, never inside it", async () => {
+    const view = await loadStoreCosts(SUBS);
+    if (view.kind !== "ready") throw new Error(view.message);
+    const ai = Object.fromEntries(view.rows.map((r) => [r.tenantId, r.aiSetup]));
+    expect(ai).toEqual({ "t-a": 0.75, "t-b": undefined, "t-c": undefined });
+    expect(view.rows.reduce((sum, r) => sum + r.thisMonth, 0)).toBeCloseTo(10, 9);
+  });
+
+  it("leaves last month unknown when nothing was billed then", async () => {
+    snapshot.mockResolvedValue(ok({ ...SNAPSHOT, mark8lyByService: { ...SNAPSHOT.mark8lyByService!, months: { "2026-12": { "AWS Lambda": 4 } } } }));
+    const view = await loadStoreCosts(SUBS);
+    if (view.kind !== "ready") throw new Error(view.message);
+    expect(view.rows.map((r) => r.lastMonth)).toEqual([null, null, null]);
   });
 
   it("names stores from the subscription, then the tenant directory, then the slug", async () => {
@@ -164,7 +179,7 @@ describe("StoreCosts", () => {
     expect(screen.getByRole("heading", { name: "Cost per store" })).toBeInTheDocument();
     expect(screen.getByText(/Estimates: mark8ly production's AWS bill split across stores by usage/)).toBeInTheDocument();
     expect(screen.getByText(/revenue in its own currency — not converted/)).toBeInTheDocument();
-    for (const header of ["Store", "Status", "Revenue", "Est. AWS cost this month to date", "Est. last month", "Orders", "Emails", "Media (MB)", "Domains"]) {
+    for (const header of ["Store", "Status", "Revenue", "Est. AWS cost this month to date", "Est. AI setup this month", "Est. last month", "Orders", "Emails", "Media (MB)", "Domains"]) {
       expect(screen.getByRole("columnheader", { name: header })).toBeInTheDocument();
     }
     const rows = screen.getAllByRole("row").slice(1);
@@ -174,12 +189,14 @@ describe("StoreCosts", () => {
     expect(alpha[2]).toContain(formatMoney({ amount: 49900, currency: "INR" }));
     expect(alpha[2]).toContain("monthly");
     expect(alpha[3]).toBe(formatMoney({ amount: 250, currency: "USD" }));
-    expect(alpha[4]).toBe(formatMoney({ amount: 500, currency: "USD" }));
-    expect(alpha[7]).toBe("1.0");
+    expect(alpha[4]).toBe(formatMoney({ amount: 75, currency: "USD" }));
+    expect(alpha[5]).toBe(formatMoney({ amount: 500, currency: "USD" }));
+    expect(alpha[8]).toBe("1.0");
     // A store with no subscription and no allocation last month shows dashes, never 0 revenue.
     const c = within(rows[2]).getAllByRole("cell").map((x) => x.textContent);
     expect(c[2]).toBe("—");
     expect(c[4]).toBe("—");
+    expect(c[5]).toBe("—");
   });
 
   it("renders a note calmly instead of the table", () => {
