@@ -10,6 +10,11 @@ export const metadata = { title: "Onboarding assistance" };
 
 export const EMPTY_MESSAGE = "No merchant has asked for onboarding help yet.";
 
+const tab = (active: boolean) =>
+  active
+    ? "-mb-px border-b-2 border-foreground px-3 py-2 text-sm font-medium text-foreground"
+    : "-mb-px border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground hover:text-foreground";
+
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /** `/mark8ly/onboarding-assistance` — stores that asked the team to set them up, newest first. */
@@ -41,10 +46,10 @@ export default async function OnboardingAssistancePage({ searchParams }: { searc
         title="Onboarding assistance"
         description="Merchants who shared their catalogue and images for the team to set up. Files are available only while a request is open."
       />
-      <nav aria-label="Environment" className="flex gap-2">
+      {/* Page links styled as tabs, as on CRM follow-ups: each one loads a different queue, so not ARIA tabs. */}
+      <nav aria-label="Environment" className="flex gap-1 border-b border-border">
         {(["production", "development"] as const).map((stage) => (
-          <Link key={stage} href={queuePath(stage)} aria-current={stage === environment ? "page" : undefined}
-            className={stage === environment ? "rounded bg-foreground px-3 py-2 text-sm font-medium text-background" : "rounded border px-3 py-2 text-sm"}>
+          <Link key={stage} href={queuePath(stage)} aria-current={stage === environment ? "page" : undefined} className={tab(stage === environment)}>
             {stage === "development" ? "Development" : "Production"}
           </Link>
         ))}
@@ -52,10 +57,10 @@ export default async function OnboardingAssistancePage({ searchParams }: { searc
       {environment === "development" && (
         <p className="text-sm font-medium">Development queue · Actions here affect development stores only.</p>
       )}
-      <nav aria-label="Filter by status" className="flex gap-4 text-sm">
-        <Link href={queuePath(environment)} className={status ? "underline" : "font-semibold"}>All</Link>
+      <nav aria-label="Filter by status" className="flex gap-1 border-b border-border">
+        <Link href={queuePath(environment)} aria-current={status ? undefined : "page"} className={tab(!status)}>All</Link>
         {(["requested", "in_progress", "completed"] as const).map((s) => (
-          <Link key={s} href={queuePath(environment, undefined, s)} className={status === s ? "font-semibold" : "underline"}>
+          <Link key={s} href={queuePath(environment, undefined, s)} aria-current={status === s ? "page" : undefined} className={tab(status === s)}>
             {statusLabel(s)}
           </Link>
         ))}
