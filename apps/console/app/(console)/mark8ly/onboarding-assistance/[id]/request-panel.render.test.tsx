@@ -9,7 +9,7 @@ const { RequestPanel } = await import("./request-panel");
 
 const base: RequestDetail = {
   id: "0b6f0c1e-7c2a-4f55-9d0e-1a2b3c4d5e6f", tenantId: "t1", storeName: "Acme", storeSlug: "acme", countryCode: "AU",
-  status: "in_progress", merchantNote: "", staffNote: "", assignee: "", templateVersion: "", requestedAt: null, consentAt: null,
+  status: "in_progress", kind: "staff", aiUsage: null, merchantNote: "", staffNote: "", assignee: "", templateVersion: "", requestedAt: null, consentAt: null,
   completedAt: null, accessRevoked: false, filesArchived: false, filesDeleted: false, slackNotified: true, files: [],
   reviewRequestedAt: null, autoApproveAt: null, changeRequests: [], changeRoundsUsed: 0, changeRoundsAllowed: 2,
 };
@@ -29,6 +29,19 @@ describe("RequestPanel", () => {
     expect(screen.getByText("Use the blue logo")).toBeInTheDocument();
     expect(screen.getByText("1 of 2 change requests used")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send for review" })).toBeInTheDocument();
+  });
+
+  it("shows what a seller's AI run cost, and offers staff no status moves on it", () => {
+    render(<RequestPanel environment="development" canRespond detail={{
+      ...base, status: "ready_to_check", kind: "ai", aiUsage: { calls: 4, inputTokens: 9000, outputTokens: 7000, usd: 0.0221 },
+    }} />);
+    expect(screen.getByText("AI cost (estimate)").nextElementSibling).toHaveTextContent("$0.02 · 4 calls · 9,000 in / 7,000 out tokens");
+    expect(screen.queryByRole("button", { name: "Send for review" })).toBeNull();
+  });
+
+  it("has no AI cost row for a staff request", () => {
+    render(<RequestPanel environment="production" detail={base} canRespond />);
+    expect(screen.queryByText("AI cost (estimate)")).toBeNull();
   });
 
   it("waits for the owner while under review", () => {

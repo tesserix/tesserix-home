@@ -3,6 +3,24 @@
 
 export const REQUEST_STATUSES = ["requested", "in_progress", "ready_for_review", "changes_requested", "completed"] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
+/** A seller-driven AI setup run's states; staff only watch these, they never move them. */
+export const AI_STATUSES = ["reading", "ready_to_check", "creating", "failed", "abandoned"] as const;
+export type AIStatus = (typeof AI_STATUSES)[number];
+export type RowStatus = RequestStatus | AIStatus;
+
+/** What one AI setup run's gateway calls cost; USD is an estimate at the model's list price. */
+export interface AIUsage {
+  readonly calls: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly usd: number;
+}
+
+export interface AIUsageTotals extends AIUsage {
+  readonly days: number;
+  readonly runs: number;
+  readonly stores: number;
+}
 
 export interface RequestRow {
   readonly id: string;
@@ -10,7 +28,9 @@ export interface RequestRow {
   readonly storeName: string;
   readonly storeSlug: string;
   readonly countryCode: string;
-  readonly status: RequestStatus;
+  readonly status: RowStatus;
+  readonly kind: "ai" | "staff";
+  readonly aiUsage: AIUsage | null;
   readonly assignee: string;
   readonly uploadedFiles: number;
   readonly slackNotified: boolean;
@@ -37,7 +57,9 @@ export interface RequestDetail {
   readonly storeName: string;
   readonly storeSlug: string;
   readonly countryCode: string;
-  readonly status: RequestStatus;
+  readonly status: RowStatus;
+  readonly kind: "ai" | "staff";
+  readonly aiUsage: AIUsage | null;
   readonly merchantNote: string;
   readonly staffNote: string;
   readonly assignee: string;
@@ -77,10 +99,40 @@ export function isRequestStatus(v: unknown): v is RequestStatus {
   return typeof v === "string" && (REQUEST_STATUSES as readonly string[]).includes(v);
 }
 
-function status(o: Record<string, unknown>): RequestStatus {
+function status(o: Record<string, unknown>): RowStatus {
   const v = o.status;
-  if (!isRequestStatus(v)) throw new Error("onboarding request: unknown status");
+  if (!isRequestStatus(v) && !(AI_STATUSES as readonly unknown[]).includes(v)) throw new Error("onboarding request: unknown status");
+  return v as RowStatus;
+}
+
+function num(o: Record<string, unknown>, k: string): number {
+  const v = o[k];
+  if (typeof v !== "number" || !Number.isFinite(v)) throw new Error(`onboarding request: ${k} is not a number`);
   return v;
+}
+
+const usageOf = (o: Record<string, unknown>): AIUsage => ({
+  calls: num(o, "calls"), inputTokens: num(o, "input_tokens"), outputTokens: num(o, "output_tokens"), usd: num(o, "usd"),
+});
+
+/** Absent for staff requests and for runs from before cost tracking; malformed is refused, not blanked. */
+function aiUsage(o: Record<string, unknown>): AIUsage | null {
+  if (o.ai_usage === undefined || o.ai_usage === null) return null;
+  if (!isRecord(o.ai_usage)) throw new Error("onboarding request: malformed ai_usage");
+  return usageOf(o.ai_usage);
+}
+
+const kindOf = (o: Record<string, unknown>): "ai" | "staff" => (o.kind === "ai" ? "ai" : "staff");
+
+export function parseAIUsageTotals(data: unknown): AIUsageTotals {
+  if (!isRecord(data)) throw new Error("ai usage: malformed totals");
+  return { days: num(data, "days"), runs: num(data, "runs"), stores: num(data, "stores"), ...usageOf(data) };
+}
+
+/** Under one cent keeps two significant digits, so a $0.004 run does not read as free. */
+export function formatUSD(usd: number): string {
+  if (usd > 0 && usd < 0.01) return "$" + usd.toPrecision(2);
+  return "$" + usd.toFixed(2);
 }
 
 export function parseRequestPage(data: unknown): RequestPage {
@@ -94,6 +146,8 @@ export function parseRequestPage(data: unknown): RequestPage {
       storeSlug: str(r, "store_slug"),
       countryCode: str(r, "country_code"),
       status: status(r),
+      kind: kindOf(r),
+      aiUsage: aiUsage(r),
       assignee: optStr(r, "assignee") ?? "",
       uploadedFiles: typeof r.uploaded_files === "number" ? r.uploaded_files : 0,
       slackNotified: bool(r, "slack_notified"),
@@ -115,6 +169,8 @@ export function parseRequestDetail(data: unknown): RequestDetail {
     storeSlug: str(data, "store_slug"),
     countryCode: str(data, "country_code"),
     status: status(data),
+    kind: kindOf(data),
+    aiUsage: aiUsage(data),
     merchantNote: optStr(data, "merchant_note") ?? "",
     staffNote: optStr(data, "staff_note") ?? "",
     assignee: optStr(data, "assignee") ?? "",
@@ -160,8 +216,13 @@ export function parseDownloadLink(data: unknown): DownloadLink {
   return { url, expiresAt: str(data, "expires_at") };
 }
 
-export const statusLabel = (s: RequestStatus): string =>
+export const statusLabel = (s: RowStatus): string =>
   ({
+    reading: "AI: reading files",
+    ready_to_check: "AI: seller checking",
+    creating: "AI: creating store",
+    failed: "AI: failed",
+    abandoned: "AI: abandoned",
     requested: "Requested",
     in_progress: "In progress",
     ready_for_review: "Ready for review",
@@ -178,7 +239,7 @@ const NEXT: Record<RequestStatus, readonly RequestStatus[]> = {
 };
 
 /** The statuses an operator may move a request to next. Only the owner (or the 7-day auto-approve) completes one. */
-export const nextStatuses = (s: RequestStatus): readonly RequestStatus[] => NEXT[s];
+export const nextStatuses = (s: RowStatus): readonly RequestStatus[] => (isRequestStatus(s) ? NEXT[s] : []);
 
 export type QueueEnvironment = "production" | "development";
 

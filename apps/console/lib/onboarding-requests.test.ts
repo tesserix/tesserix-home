@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  formatUSD,
   formatWhen,
+  isRequestStatus,
   nextStatuses,
+  parseAIUsageTotals,
   parseDownloadLink,
   parseRequestDetail,
   parseRequestPage,
@@ -23,6 +26,35 @@ describe("parseRequestPage", () => {
     expect(() => parseRequestPage({})).toThrow();
     expect(() => parseRequestPage({ rows: [{ ...row, status: "draft" }] })).toThrow();
     expect(() => parseRequestPage({ rows: [{ ...row, store_name: 5 }] })).toThrow();
+  });
+});
+
+describe("AI setup runs", () => {
+  const usage = { calls: 4, input_tokens: 9000, output_tokens: 7000, usd: 0.0221 };
+  it("lists a seller's AI run with its status and cost, with no staff actions", () => {
+    const page = parseRequestPage({ rows: [{ ...row, status: "ready_to_check", kind: "ai", ai_usage: usage }] });
+    expect(page.rows[0]).toMatchObject({ status: "ready_to_check", kind: "ai", aiUsage: { calls: 4, inputTokens: 9000, outputTokens: 7000, usd: 0.0221 } });
+    for (const s of ["reading", "ready_to_check", "creating", "failed", "abandoned"] as const) {
+      expect(parseRequestPage({ rows: [{ ...row, status: s }] }).rows[0].status).toBe(s);
+      expect(nextStatuses(s)).toEqual([]);
+      expect(isRequestStatus(s)).toBe(false);
+    }
+  });
+  it("has no cost for a staff request or a run from before tracking, and refuses a malformed cost", () => {
+    expect(parseRequestPage({ rows: [row] }).rows[0]).toMatchObject({ kind: "staff", aiUsage: null });
+    expect(parseRequestDetail({ ...row, kind: "ai", ai_usage: usage }).aiUsage?.usd).toBe(0.0221);
+    expect(() => parseRequestPage({ rows: [{ ...row, ai_usage: { calls: "4" } }] })).toThrow();
+  });
+  it("reads the totals", () => {
+    expect(parseAIUsageTotals({ days: 30, since: "2026-11-28T00:00:00Z", runs: 12, stores: 3, calls: 40, input_tokens: 1, output_tokens: 2, usd: 0.253 }))
+      .toEqual({ days: 30, runs: 12, stores: 3, calls: 40, inputTokens: 1, outputTokens: 2, usd: 0.253 });
+    expect(() => parseAIUsageTotals({ days: 30 })).toThrow();
+  });
+  it("shows small amounts in cents instead of rounding them to $0.00", () => {
+    expect(formatUSD(0)).toBe("$0.00");
+    expect(formatUSD(0.0042)).toBe("$0.0042");
+    expect(formatUSD(0.253)).toBe("$0.25");
+    expect(formatUSD(12.5)).toBe("$12.50");
   });
 });
 

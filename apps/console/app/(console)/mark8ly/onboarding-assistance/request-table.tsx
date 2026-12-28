@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ConsoleDataTable, type Column } from "@/components/kit/console-data-table";
-import { formatWhen, queuePath, statusLabel, type QueueEnvironment, type RequestRow } from "@/lib/onboarding-requests";
+import { formatUSD, formatWhen, queuePath, statusLabel, type QueueEnvironment, type RequestRow } from "@/lib/onboarding-requests";
 
 const columns = (environment: QueueEnvironment): Column<RequestRow>[] => [
   {
@@ -17,6 +17,7 @@ const columns = (environment: QueueEnvironment): Column<RequestRow>[] => [
   },
   { key: "status", header: "Status", cell: (r) => statusLabel(r.status) },
   { key: "files", header: "Files", cell: (r) => r.uploadedFiles },
+  { key: "ai", header: "AI cost", cell: (r) => (r.aiUsage ? formatUSD(r.aiUsage.usd) : "—") },
   { key: "assignee", header: "Assignee", cell: (r) => r.assignee || "—" },
   { key: "requested", header: "Requested", cell: (r) => formatWhen(r.requestedAt) },
   { key: "slack", header: "Slack alert", cell: (r) => (r.slackNotified ? "Sent" : "Not sent") },
