@@ -1,10 +1,11 @@
 import { NextRequest } from "next/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { GET } from "./route";
+import { verifyVendingToken } from "@/lib/vending-auth";
 
 vi.mock("@/lib/vending-auth", async importOriginal => ({
   ...(await importOriginal<typeof import("@/lib/vending-auth")>()),
-  verifyVendingToken: vi.fn().mockResolvedValue("approved"),
+  verifyVendingToken: vi.fn(),
 }));
 
 const base = "https://questionnaire.tesserix.app/auth/vending-machine-checklist";
@@ -19,6 +20,7 @@ it.each(["vending-business", "https://untrusted.example"])("binds the Google flo
   vi.stubEnv("VENDING_GOOGLE_DOMAIN", "https://example.test");
   vi.stubEnv("VENDING_CLIENT_ID", "test-client");
   vi.stubEnv("VENDING_CLIENT_SECRET", "test-only");
+  vi.mocked(verifyVendingToken).mockResolvedValue("approved");
   const exchange = vi.fn().mockResolvedValue(Response.json({ id_token: "signed" }));
   vi.stubGlobal("fetch", exchange);
   const start = await GET(new NextRequest(base + "/callback?start=1&app=" + encodeURIComponent(app)));
@@ -33,6 +35,7 @@ it.each(["vending-business", "https://untrusted.example"])("binds the Google flo
   expect((await finish("unrelated")).headers.get("location")).toContain("error=google");
   expect(exchange).not.toHaveBeenCalled();
   const result = await finish(query.get("state")!);
+  expect(verifyVendingToken).toHaveBeenCalledWith("signed");
   expect(result.headers.get("location")).toBe(app === "vending-business" ? base + "?app=vending-business" : base);
   expect(result.cookies.get("__Secure-vending-id")?.httpOnly).toBe(true);
 });
