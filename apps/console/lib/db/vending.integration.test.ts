@@ -63,3 +63,13 @@ it("rejects unrecognised products and multiple first choices", async () => {
   expect(surveySchema.safeParse({ ...record, choice: ["Water", "Juice"] }).success).toBe(false);
   expect(surveySchema.safeParse({ ...record, choice: "Juice" }).success).toBe(false);
 });
+
+it("adds supply and access checks to existing sites without requiring new fields on old entries", () => {
+  const original = { owner: "Mai", status: "Done", eta: "", signedBy: "Pat and Mai", signedOn: "2026-12-20", notes: "A42" };
+  const saved = { ...draft, revision: 3, items: { access: original } };
+  expect(checklistSchema.parse(saved)).toEqual(saved);
+  for (const key of ["distributor", "warehouse", "storageAccess", "machineOrder", "stockOrder", "preorders", "siteAccess", "exit"]) {
+    const items = { ...saved.items, [key]: { ...original, status: "In progress" } };
+    expect(checklistSchema.parse({ ...saved, items }).items).toEqual(items);
+  }
+});
