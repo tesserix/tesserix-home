@@ -311,7 +311,7 @@ export default $config({
     // the Cognito client's callback URLs need the console's URL; each app's own origin is its
     // distribution's URL. A cold start before they exist fails and the next request reads again.
     const platformApiUrlParam = "platform-api/url";
-    const vendingOperators = ["samyak.rout@gmail.com", "sampurnarout@gmail.com"];
+    const vendingOperators = ["samyak.rout@gmail.com", "sampurnarout@gmail.com", "subratkrout@gmail.com"];
     const vendingPool = new sst.aws.CognitoUserPool("VendingPool", {
       usernames: ["email"],
       triggers: {

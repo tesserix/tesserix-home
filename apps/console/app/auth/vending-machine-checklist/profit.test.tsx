@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { savePlanAction } from "./actions";
+import { indiaExample } from "@/lib/vending-profit";
 import { ProfitPlanner } from "./profit";
 
 it("updates projections in place and restores the example", async () => {
@@ -39,4 +41,20 @@ it("keeps INR and AUD plans independent and groups rupees in lakhs", async () =>
   await user.click(screen.getByRole("button", { name: "INR" }));
   expect(screen.getByLabelText("Average sale (₹)")).toHaveValue(60);
   expect(screen.getByText("₹1,50,000")).toBeVisible();
+});
+
+vi.mock("./actions", () => ({ savePlanAction: vi.fn() }));
+
+it("saves edited settings with the loaded revision and links to the same dashboard month", async () => {
+  const user = userEvent.setup();
+  const saved = { currency: "INR" as const, month: "2027-01", revision: 2, region: "Odisha",
+    machines: 3, months: 6, includePurchase: true, plan: indiaExample };
+  vi.mocked(savePlanAction).mockResolvedValue({ ok: true, value: { ...saved, machines: 10, revision: 3 } });
+  render(<ProfitPlanner initial={[saved]} currentMonth={saved.month} />);
+  expect(screen.getByLabelText("Include outright purchase")).toBeChecked();
+  await user.click(screen.getByRole("button", { name: "10 machines" }));
+  await user.click(screen.getByRole("button", { name: "Save P/L" }));
+  expect(savePlanAction).toHaveBeenCalledWith({ ...saved, machines: 10 });
+  expect(await screen.findByRole("link", { name: "View Company Revenue" }))
+    .toHaveAttribute("href", "?app=vending-revenue&currency=INR&month=2027-01");
 });

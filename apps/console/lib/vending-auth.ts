@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 
-export const operators = ["samyak.rout@gmail.com", "sampurnarout@gmail.com"];
+export const operators = ["samyak.rout@gmail.com", "sampurnarout@gmail.com", "subratkrout@gmail.com"];
 export const vendingPath = "/auth/vending-machine-checklist";
 export const sessionName = "__Secure-vending-id";
 export const cookieOptions = { path: vendingPath, httpOnly: true, secure: true, sameSite: "strict" as const };

@@ -1,3 +1,5 @@
+import { indiaExample } from "../vending-profit";
+import { loadPlans, savePlan } from "./vending";
 import { newMonth } from "../vending-revenue";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
@@ -23,6 +25,18 @@ it("keeps sites separate and rejects stale updates and duplicate creates", async
     const revenue = readFileSync(new URL("../../../../platform-api/migrations/0070_vending_revenue.sql", import.meta.url), "utf8");
     await db.exec(revenue);
     await db.exec(revenue);
+    const migration71 = readFileSync(new URL("../../../../platform-api/migrations/0071_vending_profit_plans.sql", import.meta.url), "utf8");
+    await db.exec(migration71);
+    await db.exec(migration71);
+    const forecast = { currency: "INR" as const, month: "2026-11", region: "Odisha", revision: 0,
+      plan: indiaExample, machines: 3, months: 6, includePurchase: true };
+    await savePlan(forecast, "first");
+    expect(await savePlan(forecast, "second")).toBeNull();
+    const update = { ...forecast, revision: 1, machines: 10 };
+    await savePlan(update, "second");
+    expect(await savePlan(update, "first")).toBeNull();
+    expect(await loadPlans()).toEqual([{ ...update, revision: 2 }]);
+    expect(await loadRevenue()).toEqual([]);
     const month = newMonth("2026-11", "INR");
     month.sites[0].name = "Station";
     expect(await saveRevenue(month, "operator")).toMatchObject({ revision: 1 });

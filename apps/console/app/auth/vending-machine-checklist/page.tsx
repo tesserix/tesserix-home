@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { vendingPath, vendingUser } from "@/lib/vending-auth";
 import { apps } from "@/lib/vending-surveys";
-import { loadChecklists, loadRevenue, recentSurveys } from "@/lib/db/vending";
+import { loadChecklists, loadPlans, loadRevenue, recentSurveys } from "@/lib/db/vending";
 import { ChecklistEditor } from "./editor";
 import { Login } from "./login";
 import { signOut } from "./actions";
@@ -11,11 +11,14 @@ import { RevenueDashboard } from "./revenue";
 
 export const metadata = { title: "Vending operations", robots: { index: false, follow: false } };
 
-export default async function VendingPage({ searchParams }: { searchParams: Promise<{ error?: string; app?: string }> }) {
+export default async function VendingPage({ searchParams }: { searchParams: Promise<{ error?: string; app?: string; currency?: string; month?: string }> }) {
   const actor = await vendingUser();
-  const { app, error } = await searchParams;
+  const { app, error, currency, month } = await searchParams;
   if (!actor) return <Login app={app} google={!!process.env.VENDING_GOOGLE_DOMAIN} failed={error === "google"} />;
   const active = app === "vending-revenue" || app === "vending-profit" || app === "vending-customers" || app === "vending-business" || app === "vending-machine-checklist" ? app : null;
+  const plans = active === "vending-revenue" || active === "vending-profit" ? await loadPlans().catch(() => null) : [];
+  const initialCurrency = currency === "AUD" ? "AUD" : "INR";
+  const start = plans?.find(p => p.currency === initialCurrency && p.month === month)?.month;
   const history = active === "vending-revenue" ? await loadRevenue().catch(() => null) : null;
   const currentMonth = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).format(new Date());
   const rows = active === "vending-machine-checklist" ? await loadChecklists().catch(() => null) : null;
@@ -35,9 +38,10 @@ export default async function VendingPage({ searchParams }: { searchParams: Prom
           <h2 className="mb-2 mt-5 text-lg font-semibold">{info.title}</h2>
           <p className="text-sm text-muted-foreground">{info.description}</p>
         </Link>)}</nav> :
-        active === "vending-revenue" ? history ? <RevenueDashboard initial={history} currentMonth={currentMonth} /> :
+        active === "vending-revenue" ? history && plans ? <RevenueDashboard initial={history} plans={plans} initialCurrency={initialCurrency} initialMonth={start} currentMonth={currentMonth} /> :
           <p role="alert">Could not load revenue. Reload before entering figures.</p> :
-        active === "vending-profit" ? <ProfitPlanner /> :
+        active === "vending-profit" ? plans ? <ProfitPlanner initial={plans} initialCurrency={initialCurrency} currentMonth={start ?? currentMonth} /> :
+          <p role="alert">Could not load shared plans. Reload before editing.</p> :
         active === "vending-machine-checklist" ?
           rows ? <ChecklistEditor initial={rows} /> : <p role="alert">Could not load checklists. Reload to try again.</p> :
           <>
