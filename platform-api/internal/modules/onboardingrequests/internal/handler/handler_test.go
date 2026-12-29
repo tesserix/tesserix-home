@@ -142,6 +142,7 @@ func TestEveryRouteNamesItsCapability(t *testing.T) {
 		"GET /v1/onboarding-requests/{id}":                         auth.CapSupport,
 		"GET /v1/onboarding-requests/{id}/files/{fileId}/download": auth.CapRespond,
 		"POST /v1/onboarding-requests/{id}/status":                 auth.CapRespond,
+		"POST /v1/onboarding-requests/{id}/ai-runs":                auth.CapRespond,
 	}
 	for _, r := range handler.RouteTable {
 		key := r.Method + " " + r.Pattern
@@ -335,5 +336,32 @@ func TestAIUsagePassesDaysOnly(t *testing.T) {
 	}
 	if a.called() {
 		t.Error("a refused request reached the product")
+	}
+}
+
+// Giving a store more AI runs is a respond write: support cannot, and runs must be 1 to 10.
+func TestAIRunsNeedsRespondKeyAndRange(t *testing.T) {
+	p := "/v1/onboarding-requests/" + reqID + "/ai-runs?source=mark8ly"
+	if got := serve(t, "support").post(p, `{"runs":3}`, "k"); got.status != http.StatusForbidden {
+		t.Errorf("support = %d, want 403", got.status)
+	}
+	a := serve(t, "respond")
+	if got := a.post(p, `{"runs":3}`, ""); got.status != http.StatusBadRequest {
+		t.Errorf("no key = %d, want 400", got.status)
+	}
+	for _, bad := range []string{`{"runs":0}`, `{"runs":11}`, `{}`} {
+		if got := a.post(p, bad, "k"); got.status != http.StatusBadRequest {
+			t.Errorf("%s = %d, want 400", bad, got.status)
+		}
+	}
+	if a.called() {
+		t.Error("invalid writes reached the product")
+	}
+	if got := a.post(p, `{"runs":3,"note":"new season"}`, "k"); got.status != http.StatusOK {
+		t.Fatalf("grant = %d: %s", got.status, got.raw)
+	}
+	c := <-a.calls
+	if c.Method != http.MethodPost || c.URL.Path != "/admin/onboarding-requests/"+reqID+"/ai-runs" {
+		t.Errorf("product call = %s %s", c.Method, c.URL.Path)
 	}
 }

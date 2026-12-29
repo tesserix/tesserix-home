@@ -7,7 +7,7 @@ import { formatUSD, formatWhen, nextStatuses, queuePath, statusLabel, type Queue
 import { FileArchive, ChevronDown, LockKeyhole, UserRound } from "lucide-react";
 import type { Assignee } from "@/lib/onboarding-assignees";
 import { saveArchive } from "./archive";
-import { changeRequestStatus, getArchiveChunk, getDownloadLink } from "../actions";
+import { changeRequestStatus, getArchiveChunk, getDownloadLink, grantAIRuns } from "../actions";
 
 const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const when = formatWhen;
@@ -67,6 +67,15 @@ export function RequestPanel({ environment, detail, canRespond, staff = [] }: { 
     });
   };
 
+  const grant = () => {
+    setError(null);
+    start(async () => {
+      const r = await grantAIRuns(environment, detail.id);
+      if (!r.ok) setError(r.message);
+      router.refresh();
+    });
+  };
+
   const move = (status: string) => {
     setError(null);
     start(async () => {
@@ -96,6 +105,15 @@ export function RequestPanel({ environment, detail, canRespond, staff = [] }: { 
             <>
               <dt className="text-muted-foreground">AI cost (estimate)</dt>
               <dd>{formatUSD(detail.aiUsage.usd)} · {detail.aiUsage.calls} calls · {detail.aiUsage.inputTokens.toLocaleString("en")} in / {detail.aiUsage.outputTokens.toLocaleString("en")} out tokens</dd>
+            </>
+          )}
+          {detail.aiRunsLeft !== null && (
+            <>
+              <dt className="text-muted-foreground">AI setups left</dt>
+              <dd className="flex items-center gap-3">
+                {detail.aiRunsLeft}
+                {canRespond && <Button size="sm" variant="outline" disabled={busy} onClick={grant}>Give 3 more AI runs</Button>}
+              </dd>
             </>
           )}
           <dt className="text-muted-foreground">Slack alert</dt><dd>{detail.slackNotified ? "Sent" : "Not sent — rely on this queue"}</dd>

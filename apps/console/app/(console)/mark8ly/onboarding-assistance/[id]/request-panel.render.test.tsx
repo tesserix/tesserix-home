@@ -3,13 +3,14 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { RequestDetail } from "@/lib/onboarding-requests";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-vi.mock("../actions", () => ({ changeRequestStatus: vi.fn(), getArchiveChunk: vi.fn(), getDownloadLink: vi.fn() }));
+vi.mock("../actions", () => ({ changeRequestStatus: vi.fn(), getArchiveChunk: vi.fn(), getDownloadLink: vi.fn(), grantAIRuns: vi.fn(async () => ({ ok: true, value: 3 })) }));
 
 const { RequestPanel } = await import("./request-panel");
+const actions = await import("../actions");
 
 const base: RequestDetail = {
   id: "0b6f0c1e-7c2a-4f55-9d0e-1a2b3c4d5e6f", tenantId: "t1", storeName: "Acme", storeSlug: "acme", countryCode: "AU",
-  status: "in_progress", kind: "staff", aiUsage: null, merchantNote: "", staffNote: "", assignee: "", templateVersion: "", requestedAt: null, consentAt: null,
+  status: "in_progress", kind: "staff", aiUsage: null, aiRunsLeft: null, merchantNote: "", staffNote: "", assignee: "", templateVersion: "", requestedAt: null, consentAt: null,
   completedAt: null, accessRevoked: false, filesArchived: false, filesDeleted: false, slackNotified: true, files: [],
   reviewRequestedAt: null, autoApproveAt: null, changeRequests: [], changeRoundsUsed: 0, changeRoundsAllowed: 2,
 };
@@ -37,6 +38,18 @@ describe("RequestPanel", () => {
     }} />);
     expect(screen.getByText("AI cost (estimate)").nextElementSibling).toHaveTextContent("$0.02 · 4 calls · 9,000 in / 7,000 out tokens");
     expect(screen.queryByRole("button", { name: "Send for review" })).toBeNull();
+  });
+
+  it("shows the store's AI setups left and gives 3 more", async () => {
+    render(<RequestPanel environment="development" canRespond detail={{ ...base, kind: "ai", status: "ready_to_check", aiRunsLeft: 0 }} />);
+    expect(screen.getByText("AI setups left").nextElementSibling).toHaveTextContent("0");
+    fireEvent.click(screen.getByRole("button", { name: "Give 3 more AI runs" }));
+    await waitFor(() => expect(actions.grantAIRuns).toHaveBeenCalledWith("development", base.id));
+  });
+
+  it("does not offer more AI runs to staff who cannot respond", () => {
+    render(<RequestPanel environment="production" canRespond={false} detail={{ ...base, aiRunsLeft: 0 }} />);
+    expect(screen.queryByRole("button", { name: "Give 3 more AI runs" })).toBeNull();
   });
 
   it("has no AI cost row for a staff request", () => {

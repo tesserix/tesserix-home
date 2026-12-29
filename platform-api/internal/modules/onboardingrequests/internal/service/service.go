@@ -125,6 +125,15 @@ func (s *Service) SetStatus(ctx context.Context, op federation.Operator, source,
 		body, op, federation.PostOptions{IdempotencyKey: key}))
 }
 
+// GrantAIRuns gives the request's store more AI setup runs.
+func (s *Service) GrantAIRuns(ctx context.Context, op federation.Operator, source, id string, body []byte, key string) (json.RawMessage, error) {
+	if err := s.check(source); err != nil {
+		return nil, err
+	}
+	return s.data(s.fed.PostForEndpoint(ctx, source, endpoint, "/admin/onboarding-requests/"+id+"/ai-runs",
+		body, op, federation.PostOptions{IdempotencyKey: key}))
+}
+
 // ProductStatus maps a federated failure to the status an operator should see.
 func ProductStatus(err error) (int, bool) {
 	st, ok := federation.StatusOf(err)

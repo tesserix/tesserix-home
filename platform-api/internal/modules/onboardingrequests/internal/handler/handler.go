@@ -48,6 +48,7 @@ var RouteTable = []Route{
 	{http.MethodGet, "/v1/onboarding-requests/{id}", auth.CapSupport, func(h *Handler) http.HandlerFunc { return h.detail }},
 	{http.MethodGet, "/v1/onboarding-requests/{id}/files/{fileId}/download", auth.CapRespond, func(h *Handler) http.HandlerFunc { return h.download }},
 	{http.MethodPost, "/v1/onboarding-requests/{id}/status", auth.CapRespond, func(h *Handler) http.HandlerFunc { return h.status }},
+	{http.MethodPost, "/v1/onboarding-requests/{id}/ai-runs", auth.CapRespond, func(h *Handler) http.HandlerFunc { return h.aiRuns }},
 }
 
 func (h *Handler) Routes(mux *http.ServeMux, verifier *auth.Verifier, development bool) {
@@ -203,6 +204,41 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _ := json.Marshal(b)
 	out, err := h.svc.SetStatus(r.Context(), op, strings.TrimSpace(r.URL.Query().Get("source")), ids[0], body, key)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteData(w, r, http.StatusOK, out, h.log)
+}
+
+type aiRunsBody struct {
+	Runs int    `json:"runs"`
+	Note string `json:"note"`
+}
+
+// aiRuns gives the request's store more AI setup runs (1 to 10).
+func (h *Handler) aiRuns(w http.ResponseWriter, r *http.Request) {
+	op, ok := h.operator(w, r, auth.CapRespond)
+	if !ok {
+		return
+	}
+	ids, ok := h.ids(w, r, "id")
+	if !ok {
+		return
+	}
+	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if key == "" {
+		httpx.WriteError(w, r, httpx.BadRequest("an Idempotency-Key header is required"), h.log)
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 16<<10))
+	var b aiRunsBody
+	if err != nil || json.Unmarshal(raw, &b) != nil || b.Runs < 1 || b.Runs > 10 || len(b.Note) > 2000 {
+		httpx.WriteError(w, r, httpx.BadRequest("body must carry runs from 1 to 10"), h.log)
+		return
+	}
+	body, _ := json.Marshal(b)
+	out, err := h.svc.GrantAIRuns(r.Context(), op, strings.TrimSpace(r.URL.Query().Get("source")), ids[0], body, key)
 	if err != nil {
 		h.fail(w, r, err)
 		return
