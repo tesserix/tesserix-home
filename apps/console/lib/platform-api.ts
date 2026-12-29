@@ -1342,6 +1342,18 @@ export async function postOnboardingStatus(
   });
 }
 
+/** Gives the request's store more AI setup runs; answers how many it now has left. */
+export async function postOnboardingAIRuns(environment: QueueEnvironment, id: string, input: { runs: number; note: string }): Promise<number> {
+  const data = await platformRequest("onboarding ai runs", `${queueApi(environment)}/${encodeURIComponent(id)}/ai-runs?source=${ONBOARDING_SOURCE}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "idempotency-key": idempotencyKey() },
+    body: JSON.stringify(input),
+  });
+  const left = (data as { ai_runs_left?: unknown } | null)?.ai_runs_left;
+  if (typeof left !== "number") throw new Error("onboarding ai runs: malformed response");
+  return left;
+}
+
 // ---- delivery health (mark8ly's outbox and email sends) ---------------------
 //
 // PLATFORM-API's `delivery` module, one product per `?source=`. Lists answer

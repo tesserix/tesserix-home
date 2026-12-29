@@ -60,6 +60,8 @@ export interface RequestDetail {
   readonly status: RowStatus;
   readonly kind: "ai" | "staff";
   readonly aiUsage: AIUsage | null;
+  /** AI setup runs the store has left; null when the platform did not say. */
+  readonly aiRunsLeft: number | null;
   readonly merchantNote: string;
   readonly staffNote: string;
   readonly assignee: string;
@@ -171,6 +173,7 @@ export function parseRequestDetail(data: unknown): RequestDetail {
     status: status(data),
     kind: kindOf(data),
     aiUsage: aiUsage(data),
+    aiRunsLeft: typeof data.ai_runs_left === "number" ? data.ai_runs_left : null,
     merchantNote: optStr(data, "merchant_note") ?? "",
     staffNote: optStr(data, "staff_note") ?? "",
     assignee: optStr(data, "assignee") ?? "",

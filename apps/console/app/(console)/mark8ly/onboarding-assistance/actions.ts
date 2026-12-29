@@ -6,7 +6,7 @@ import { CapabilityError, getCurrentSession } from "@tesserix/platform-auth";
 
 import { onboardingAssignees } from "@/lib/onboarding-assignees";
 import { checkOperatorCapabilityLive } from "@/lib/auth/operator";
-import { fetchOnboardingDownload, postOnboardingStatus } from "@/lib/platform-api";
+import { fetchOnboardingDownload, postOnboardingAIRuns, postOnboardingStatus } from "@/lib/platform-api";
 import { isRequestStatus, type QueueEnvironment } from "@/lib/onboarding-requests";
 
 // Downloading a merchant's files and changing a request are `respond` actions, like replying to a
@@ -65,6 +65,16 @@ export async function changeRequestStatus(
   if (!result.value) return { ok: false, message: "That responder is unavailable. Refresh and select someone else." };
   revalidatePath(`/mark8ly/onboarding-assistance/${requestId}`);
   return { ok: true, value: undefined };
+}
+
+/** Gives the request's store 3 more AI setup runs, recorded under the operator. Answers the runs now left. */
+export async function grantAIRuns(environment: QueueEnvironment, requestId: string): Promise<OnboardingActionResult<number>> {
+  if (!UUID.test(requestId)) return { ok: false, message: "That request could not be found." };
+  const result = await guarded(environment, async (session) =>
+    postOnboardingAIRuns(environment, requestId, { runs: 3, note: `Granted in console by ${session.email}` }),
+    "The AI runs were not added.");
+  if (result.ok) revalidatePath(`/mark8ly/onboarding-assistance/${requestId}`);
+  return result;
 }
 
 // Keep each binary server action below the buffered Lambda response limit.
