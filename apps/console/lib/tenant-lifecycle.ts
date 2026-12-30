@@ -123,13 +123,11 @@ function parseEntry(value: unknown): ReasonCode | null {
  * nothing, the second is a bug, and only one of them is worth retrying.
  */
 export function parseReasonCodes(json: unknown): ProductReasonCodes {
+  // `json` is the response's `data`: platformRequest has already unwrapped it.
   if (!isRecord(json)) {
-    throw new Error("reason codes: response is not an object");
+    throw new Error("reason codes: data is not an object");
   }
-  const data = isRecord(json.data) ? json.data : null;
-  if (data === null) {
-    throw new Error("reason codes: response has no data object");
-  }
+  const data = json;
 
   const out: Record<string, readonly ReasonCode[]> = {};
   for (const [verb, raw] of Object.entries(data)) {

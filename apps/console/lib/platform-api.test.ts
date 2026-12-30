@@ -19,6 +19,7 @@ import {
   fetchTenantUsage,
   fetchProductEntitlements,
   fetchStorePurgePreview,
+  fetchLifecycleReasonCodes,
   postStorePurge,
   ticketsQuery,
 } from "./platform-api";
@@ -1564,6 +1565,14 @@ describe("store purge", () => {
     const init = fetchMock.mock.calls[0][1] as RequestInit;
     return { url, init, headers: new Headers(init.headers) };
   }
+
+  // platformCall already unwraps `data`; parsing it again made every row's
+  // Suspend (and so Delete store) unusable in production.
+  it("reads the reason codes through the real envelope", async () => {
+    respond({ suspend: [{ code: "voluntary", label: "Voluntary — merchant asked" }] });
+    const codes = await fetchLifecycleReasonCodes("mark8ly");
+    expect(codes.suspend?.map((c) => c.code)).toEqual(["voluntary"]);
+  });
 
   it("reads the preview for the namespaced id", async () => {
     const fetchMock = respond({

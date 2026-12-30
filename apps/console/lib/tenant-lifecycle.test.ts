@@ -8,16 +8,14 @@ import {
   type ReasonCodeCatalog,
 } from "./tenant-lifecycle";
 
-/** A §8.8 body, as mark8ly actually serves it. */
+/** A §8.8 body's `data`, as platformRequest hands it over. */
 const body = {
-  data: {
-    suspend: [
-      { code: "abuse", label: "Abuse — abusive content or behaviour" },
-      { code: "non_payment", label: "Non-payment — dunning exhausted" },
-    ],
-    unsuspend: [{ code: "appeal_upheld", label: "Appeal upheld" }],
-    purge: [{ code: "erasure_request", label: "Erasure request" }],
-  },
+  suspend: [
+    { code: "abuse", label: "Abuse — abusive content or behaviour" },
+    { code: "non_payment", label: "Non-payment — dunning exhausted" },
+  ],
+  unsuspend: [{ code: "appeal_upheld", label: "Appeal upheld" }],
+  purge: [{ code: "erasure_request", label: "Erasure request" }],
 };
 
 describe("parseReasonCodes", () => {
@@ -39,15 +37,13 @@ describe("parseReasonCodes", () => {
   // follows carries whatever code sat beside it.
   it("drops an entry with no usable code or label", () => {
     const codes = parseReasonCodes({
-      data: {
-        suspend: [
-          { code: "abuse", label: "Abuse" },
-          { code: "", label: "Blank" },
-          { code: "no_label" },
-          { code: "blank_label", label: "   " },
-          "not an object",
-        ],
-      },
+      suspend: [
+        { code: "abuse", label: "Abuse" },
+        { code: "", label: "Blank" },
+        { code: "no_label" },
+        { code: "blank_label", label: "   " },
+        "not an object",
+      ],
     });
     expect(codes.suspend?.map((c) => c.code)).toEqual(["abuse"]);
   });
@@ -55,7 +51,7 @@ describe("parseReasonCodes", () => {
   // Absent and empty are rendered differently by the caller — a gap versus an
   // empty menu — so a verb whose entries were all unusable must be absent.
   it("leaves a wholly unusable verb absent rather than empty", () => {
-    const codes = parseReasonCodes({ data: { suspend: [{ code: "" }], unsuspend: [] } });
+    const codes = parseReasonCodes({ suspend: [{ code: "" }], unsuspend: [] });
     expect("suspend" in codes).toBe(false);
     expect("unsuspend" in codes).toBe(false);
   });
@@ -65,8 +61,7 @@ describe("parseReasonCodes", () => {
   it("throws for a body that is not the contract's shape", () => {
     expect(() => parseReasonCodes(null)).toThrow();
     expect(() => parseReasonCodes([])).toThrow();
-    expect(() => parseReasonCodes({})).toThrow();
-    expect(() => parseReasonCodes({ data: [] })).toThrow();
+    expect(() => parseReasonCodes("not an object")).toThrow();
   });
 });
 
@@ -105,7 +100,7 @@ describe("reasonCodesFor", () => {
   // a gap rather than open a dialog whose required field has no options.
   it("reports availability per verb, not per product", () => {
     const partial: ReasonCodeCatalog = {
-      mark8ly: parseReasonCodes({ data: { suspend: [{ code: "abuse", label: "Abuse" }] } }),
+      mark8ly: parseReasonCodes({ suspend: [{ code: "abuse", label: "Abuse" }] }),
     };
     expect(hasReasonCodes(partial, "mark8ly", "suspend")).toBe(true);
     expect(hasReasonCodes(partial, "mark8ly", "unsuspend")).toBe(false);
