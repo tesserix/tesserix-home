@@ -44,16 +44,14 @@ const SUSPENDED: EstateTenant = { ...ACTIVE, status: "suspended" };
  */
 const CATALOG: ReasonCodeCatalog = {
   mark8ly: parseReasonCodes({
-    data: {
-      suspend: [
-        { code: "abuse", label: "Abuse — abusive content or behaviour" },
-        { code: "fraud", label: "Fraud — suspected fraudulent transactions" },
-      ],
-      unsuspend: [
-        { code: "resolved", label: "Resolved — the issue is settled" },
-        { code: "appeal_upheld", label: "Appeal upheld" },
-      ],
-    },
+    suspend: [
+      { code: "abuse", label: "Abuse — abusive content or behaviour" },
+      { code: "fraud", label: "Fraud — suspected fraudulent transactions" },
+    ],
+    unsuspend: [
+      { code: "resolved", label: "Resolved — the issue is settled" },
+      { code: "appeal_upheld", label: "Appeal upheld" },
+    ],
   }),
 };
 
