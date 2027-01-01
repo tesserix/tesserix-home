@@ -162,6 +162,8 @@ describe("console-native surfaces record no apps/web path", () => {
     //     apps/web never showed delivery health, so there is no predecessor.
     //   - platform.agentKeys: keys for the CRM connector's agents (Muse, the
     //     morning audit), which postdate apps/web entirely.
+    //   - platform.billing: what each client and Tesserix app costs to run,
+    //     which postdates apps/web.
     //   - platform.costs: the AWS bill per account and product, from Cost
     //     Explorer in the management account, which postdates apps/web.
     //   - platform.profile: the operator's own record. apps/web had no such
@@ -190,6 +192,7 @@ describe("console-native surfaces record no apps/web path", () => {
       "platform.profile",
       "platform.auditLog",
       "platform.agentKeys",
+      "platform.billing",
       "platform.costs",
       "platform.aiUsage",
       "mark8ly.billing",
