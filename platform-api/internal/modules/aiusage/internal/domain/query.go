@@ -19,6 +19,9 @@ type Window struct {
 	// is one point over 24h and a rounding error over 30d, so the bucket widens
 	// with the window rather than returning 720 points nobody can read.
 	Bucket time.Duration
+	// MonthToDate makes Since the start of the current UTC month rather than
+	// now minus Duration: the Billing page's AI column and the monthly AI cap.
+	MonthToDate bool
 }
 
 var windows = map[string]Window{
@@ -26,6 +29,7 @@ var windows = map[string]Window{
 	"7d":  {Key: "7d", Duration: 7 * 24 * time.Hour, Bucket: 6 * time.Hour},
 	"30d": {Key: "30d", Duration: 30 * 24 * time.Hour, Bucket: 24 * time.Hour},
 	"35d": {Key: "35d", Duration: 35 * 24 * time.Hour, Bucket: 24 * time.Hour},
+	"mtd": {Key: "mtd", Duration: 31 * 24 * time.Hour, Bucket: 24 * time.Hour, MonthToDate: true},
 }
 
 // DefaultWindow is what an unspecified `window` means.
@@ -43,7 +47,7 @@ func ParseWindow(key string) (Window, error) {
 	}
 	w, ok := windows[key]
 	if !ok {
-		return Window{}, fmt.Errorf("%q is not a window: use 24h, 7d, 30d or 35d", key)
+		return Window{}, fmt.Errorf("%q is not a window: use 24h, 7d, 30d, 35d or mtd", key)
 	}
 	return w, nil
 }
@@ -53,6 +57,10 @@ func ParseWindow(key string) (Window, error) {
 // Truncated because the rollups are hourly: an un-truncated bound would take
 // half of the oldest bucket's total, which is not half of its traffic.
 func (w Window) Since(now time.Time) time.Time {
+	if w.MonthToDate {
+		u := now.UTC()
+		return time.Date(u.Year(), u.Month(), 1, 0, 0, 0, 0, time.UTC)
+	}
 	return now.UTC().Add(-w.Duration).Truncate(time.Hour)
 }
 
