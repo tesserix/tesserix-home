@@ -47,7 +47,7 @@ import { putDenylist } from "@/lib/app-switches/denylist";
 import { fetchAiUsageBreakdown } from "@/lib/platform-api";
 import { cutAiAction, restoreAiAction } from "./actions";
 
-const MIGRATIONS = ["0072_billing_apps.sql", "0073_billing_switches.sql"].map((f) =>
+const MIGRATIONS = ["0072_billing_apps.sql", "0073_billing_switches.sql", "0074_billing_offline.sql"].map((f) =>
   path.resolve(__dirname, "../../../../../../platform-api/migrations", f),
 );
 
