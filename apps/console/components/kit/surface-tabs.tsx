@@ -74,7 +74,8 @@ export function SurfaceTabs({ tabs, defaultTab, label }: SurfaceTabsProps) {
                     survives. Same finding `observation-strip.tsx` records for
                     its own summary line, verified there the same way. */}
                 {" "}
-                <span className="inline-flex items-center gap-1">{tab.badge}</span>
+                {/* The trigger is a flex row, which drops that space from the layout: the margin shows it. */}
+                <span className="ml-1.5 inline-flex items-center gap-1">{tab.badge}</span>
               </>
             )}
           </TabsTrigger>
