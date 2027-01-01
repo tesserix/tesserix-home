@@ -57,7 +57,7 @@ import { fetchAiUsageBreakdown } from "@/lib/platform-api";
 import { OfflineRefused, offlineDriver } from "@/lib/app-switches/offline";
 import { cutAiAction, offlineAction, restoreAiAction, restoreOfflineAction } from "./actions";
 
-const MIGRATIONS = ["0072_billing_apps.sql", "0073_billing_switches.sql", "0074_billing_offline.sql"].map((f) =>
+const MIGRATIONS = ["0072_billing_apps.sql", "0073_billing_switches.sql", "0074_billing_offline.sql", "0075_billing_stop_spend.sql"].map((f) =>
   path.resolve(__dirname, "../../../../../../platform-api/migrations", f),
 );
 

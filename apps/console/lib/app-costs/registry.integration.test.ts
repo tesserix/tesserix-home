@@ -3,7 +3,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-const MIGRATIONS = ["0072_billing_apps.sql", "0073_billing_switches.sql", "0074_billing_offline.sql"].map((f) =>
+const MIGRATIONS = ["0072_billing_apps.sql", "0073_billing_switches.sql", "0074_billing_offline.sql", "0075_billing_stop_spend.sql"].map((f) =>
   path.resolve(__dirname, "../../../../platform-api/migrations", f),
 );
 const dbHolder = vi.hoisted(() => ({ db: undefined as PGlite | undefined }));
@@ -41,6 +41,7 @@ describe("billing_apps registry", () => {
       hostingFeeUsd: null,
       gatewayActor: null,
       offlineTarget: null,
+      stopTarget: "lambda:yes-hospital:production",
     });
   });
 
@@ -78,6 +79,27 @@ describe("offline targets", () => {
   });
 });
 
+describe("stop targets", () => {
+  it("point YES Hospital at its tagged Lambdas and mark8ly development at its dev runtime, nothing else", async () => {
+    const apps = await listBillingApps();
+    expect(Object.fromEntries(apps.map((a) => [a.id, a.stopTarget]))).toEqual({
+      "yes-hospital": "lambda:yes-hospital:production",
+      "mark8ly-development": "dev-runtime:mark8ly",
+      "mark8ly-production": null,
+      "tesserix-cms": null,
+      "tesserix-platform": null,
+    });
+  });
+
+  it("refuse anything but lambda:<app>:<stage> or dev-runtime:<product>", async () => {
+    const set = (target: string) => db.query(`UPDATE billing_apps SET stop_target = $1 WHERE id = 'tesserix-cms'`, [target]);
+    await expect(set("ecs:tesserix")).rejects.toThrow(/check/i);
+    await expect(set("lambda:Yes Hospital:prod")).rejects.toThrow(/check/i);
+    await expect(set("dev-runtime:mark8ly")).resolves.toBeDefined();
+    await db.query(`UPDATE billing_apps SET stop_target = NULL WHERE id = 'tesserix-cms'`);
+  });
+});
+
 describe("billing_switches", () => {
   const cut = (appId: string) =>
     db.query(
@@ -108,5 +130,19 @@ describe("billing_switches", () => {
       ["mark8ly-production", "offline", "op-2", "incident on the storefront"],
     ]);
     expect(typeof active[0].appliedAt).toBe("string");
+    expect(active.map((a) => [a.state, a.steps])).toEqual([["on", []], ["on", []]]);
+  });
+
+  it("keep a stop-spend row's state and steps", async () => {
+    await db.query(
+      `INSERT INTO billing_switches (app_id, switch, actor, reason, state, saved_state, steps)
+       VALUES ('yes-hospital', 'stop-spend', 'op-3', 'over budget this month', 'partial', $1, $2)`,
+      [JSON.stringify([{ name: "server", reserved: null }]), JSON.stringify([{ name: "server", ok: false, detail: "TooManyRequestsException" }])],
+    );
+    const row = (await listActiveSwitches()).find((a) => a.switch === "stop-spend");
+    expect(row).toMatchObject({ appId: "yes-hospital", state: "partial", steps: [{ name: "server", ok: false, detail: "TooManyRequestsException" }] });
+    await expect(
+      db.query(`UPDATE billing_switches SET state = 'gone' WHERE app_id = 'yes-hospital'`),
+    ).rejects.toThrow(/check/i);
   });
 });
