@@ -15,6 +15,15 @@ vi.mock("@/lib/app-switches/denylist", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/app-switches/denylist")>()),
   putDenylist: vi.fn(),
 }));
+const driver = vi.hoisted(() => ({
+  takeOffline: vi.fn(async () => {}),
+  restore: vi.fn(async (): Promise<"cleared" | "changed-since"> => "cleared"),
+  describe: () => "test driver",
+}));
+vi.mock("@/lib/app-switches/offline", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/app-switches/offline")>()),
+  offlineDriver: vi.fn(() => driver),
+}));
 vi.mock("@/lib/db/tesserix", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/db/tesserix")>()),
   isDatabaseConfigured: () => true,
@@ -45,7 +54,8 @@ import { CapabilityError, getCurrentSession } from "@tesserix/platform-auth";
 import { checkOperatorCapabilityLive } from "@/lib/auth/operator";
 import { putDenylist } from "@/lib/app-switches/denylist";
 import { fetchAiUsageBreakdown } from "@/lib/platform-api";
-import { cutAiAction, restoreAiAction } from "./actions";
+import { OfflineRefused, offlineDriver } from "@/lib/app-switches/offline";
+import { cutAiAction, offlineAction, restoreAiAction, restoreOfflineAction } from "./actions";
 
 const MIGRATIONS = ["0072_billing_apps.sql", "0073_billing_switches.sql", "0074_billing_offline.sql"].map((f) =>
   path.resolve(__dirname, "../../../../../../platform-api/migrations", f),
@@ -69,7 +79,9 @@ const usage = (costUsd: number) => ({
   rows: [{ key: "yes-hospital-api-production", requests: 1, tokens: { input: 0, output: 0, cachedInput: 0 }, costUsd, errors: 0, blocked: 0 }],
 });
 const active = async () =>
-  (await db.query<{ app_id: string }>(`SELECT app_id FROM billing_switches WHERE restored_at IS NULL ORDER BY app_id`)).rows.map((r) => r.app_id);
+  (await db.query<{ app_id: string }>(`SELECT app_id FROM billing_switches WHERE restored_at IS NULL AND switch = 'cut-ai' ORDER BY app_id`)).rows.map((r) => r.app_id);
+const activeOffline = async () =>
+  (await db.query<{ app_id: string }>(`SELECT app_id FROM billing_switches WHERE restored_at IS NULL AND switch = 'offline' ORDER BY app_id`)).rows.map((r) => r.app_id);
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -81,6 +93,8 @@ beforeEach(async () => {
   vi.mocked(checkOperatorCapabilityLive).mockResolvedValue(undefined);
   vi.mocked(putDenylist).mockResolvedValue(undefined);
   vi.mocked(fetchAiUsageBreakdown).mockResolvedValue(usage(2) as never);
+  driver.takeOffline.mockReset().mockResolvedValue(undefined);
+  driver.restore.mockReset().mockResolvedValue("cleared");
 });
 
 describe("cutAiAction", () => {
@@ -229,5 +243,105 @@ describe("restoreAiAction", () => {
     vi.mocked(putDenylist).mockRejectedValue(new Error("ThrottlingException"));
     expect((await restoreAiAction({ appId: "mark8ly-development", reason: REASON, confirm: "", allowOverCap: false })).ok).toBe(false);
     expect(await active()).toEqual(["mark8ly-development", "yes-hospital"]);
+  });
+});
+
+describe("offlineAction", () => {
+  const dev = { appId: "mark8ly-development", reason: REASON, confirm: "" };
+
+  it("checks billing and kill-switch", async () => {
+    await offlineAction(dev);
+    expect(vi.mocked(checkOperatorCapabilityLive).mock.calls.map((c) => c[1])).toEqual(["billing", "kill-switch"]);
+  });
+
+  it("refuses an app that isn't wired", async () => {
+    expect(await offlineAction({ appId: "tesserix-cms", reason: REASON, confirm: "tesserix-cms" })).toEqual({
+      ok: false,
+      message: "Offline isn't wired for this app.",
+    });
+    expect(driver.takeOffline).not.toHaveBeenCalled();
+  });
+
+  it("keeps the reason and production confirm rules", async () => {
+    expect((await offlineAction({ ...dev, reason: "short" })).ok).toBe(false);
+    expect(await offlineAction({ appId: "mark8ly-production", reason: REASON, confirm: "mark8ly" })).toEqual({
+      ok: false,
+      message: "Type mark8ly-production to confirm.",
+    });
+  });
+
+  it("records the switch, drives the target and audits it", async () => {
+    expect(await offlineAction(dev)).toEqual({ ok: true });
+    expect(vi.mocked(offlineDriver)).toHaveBeenCalledWith("maintenance:mark8ly:development", "737498657979");
+    expect(driver.takeOffline).toHaveBeenCalledTimes(1);
+    expect(await activeOffline()).toEqual(["mark8ly-development"]);
+    expect(audited).toEqual([
+      { actor: "sub-1", target: "billing/mark8ly-development", action: "billing.switch.apply", summary: { offline: 1 } },
+    ]);
+  });
+
+  it("refuses an app that is already offline", async () => {
+    await offlineAction(dev);
+    expect(await offlineAction(dev)).toEqual({ ok: false, message: "The app is already offline." });
+    expect(driver.takeOffline).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a driver's refusal and records nothing", async () => {
+    driver.takeOffline.mockRejectedValue(new OfflineRefused("mark8ly is already in maintenance. Use the Maintenance page."));
+    expect(await offlineAction(dev)).toEqual({ ok: false, message: "mark8ly is already in maintenance. Use the Maintenance page." });
+    expect(await activeOffline()).toEqual([]);
+  });
+
+  it("rolls back when the target can't be switched", async () => {
+    driver.takeOffline.mockRejectedValue(new Error("AccessDenied"));
+    expect(await offlineAction(dev)).toEqual({
+      ok: false,
+      message: "The app wasn't taken offline, so nothing was switched. Try again.",
+    });
+    expect(await activeOffline()).toEqual([]);
+  });
+
+  it("is independent of Cut AI on the same app", async () => {
+    await db.exec(`UPDATE billing_apps SET gateway_actor = 'mark8ly-api-development' WHERE id = 'mark8ly-development'`);
+    await cutAiAction(dev);
+    await offlineAction(dev);
+    await restoreOfflineAction(dev);
+    expect(await active()).toEqual(["mark8ly-development"]);
+    expect(await activeOffline()).toEqual([]);
+  });
+});
+
+describe("restoreOfflineAction", () => {
+  const dev = { appId: "mark8ly-development", reason: REASON, confirm: "" };
+  beforeEach(async () => {
+    await offlineAction(dev);
+    audited.length = 0;
+  });
+
+  it("restores the target, clears the switch and audits it", async () => {
+    expect(await restoreOfflineAction(dev)).toEqual({ ok: true });
+    expect(driver.restore).toHaveBeenCalledTimes(1);
+    expect(await activeOffline()).toEqual([]);
+    expect(audited.map((a) => [a.action, a.summary])).toEqual([["billing.switch.restore", { offline: 1 }]]);
+  });
+
+  it("clears the switch but says when maintenance was changed since", async () => {
+    driver.restore.mockResolvedValue("changed-since");
+    expect(await restoreOfflineAction(dev)).toEqual({
+      ok: true,
+      notice: "Restored. mark8ly's maintenance was changed since, so it is still on. Turn it off on the Maintenance page.",
+    });
+    expect(await activeOffline()).toEqual([]);
+  });
+
+  it("keeps the switch when the target can't be restored", async () => {
+    driver.restore.mockRejectedValue(new Error("AccessDenied"));
+    expect((await restoreOfflineAction(dev)).ok).toBe(false);
+    expect(await activeOffline()).toEqual(["mark8ly-development"]);
+  });
+
+  it("refuses an app that isn't offline", async () => {
+    await restoreOfflineAction(dev);
+    expect(await restoreOfflineAction(dev)).toEqual({ ok: false, message: "The app isn't offline." });
   });
 });

@@ -15,6 +15,8 @@ const ACCOUNTS: Record<string, string> = {
 // The management account's read-only cost role (aws-foundation org/console-costs.tf), assumed by
 // the console server for the Cloud costs page. Its trust names the console server role.
 const COST_READER_ROLE_ARN = "arn:aws:iam::329930151578:role/tesserix-console-cost-reader";
+// The Billing page's Offline, in the clients account (aws-foundation security/clients/console-switch.tf).
+const CONSOLE_SWITCH_ROLE_ARN = "arn:aws:iam::326820228159:role/tesserix-console-switch";
 
 // Google sign-in for staff who already signed in once (off until the Google OAuth client and its
 // two SSM parameters exist; see README). Flip a stage to true to turn it on.
@@ -518,8 +520,9 @@ export default $config({
         { actions: ["cognito-idp:AdminGetUser", "cognito-idp:AdminListGroupsForUser"], resources: [pool.arn] },
         // The Cloud costs page (apps/console/lib/costs).
         { actions: ["sts:AssumeRole"], resources: [COST_READER_ROLE_ARN] },
-        // The Billing page's Cut AI (apps/console/lib/app-switches).
+        // The Billing page's Cut AI and Offline (apps/console/lib/app-switches).
         blockedActorsAccess,
+        { actions: ["sts:AssumeRole"], resources: [CONSOLE_SWITCH_ROLE_ARN] },
       ],
       // The platform account's shared edge ACL (aws-foundation, us-east-1). SST's Cdn takes it
       // as webAclArn (CloudFront's webAclId).
