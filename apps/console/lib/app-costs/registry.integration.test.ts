@@ -3,7 +3,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-const MIGRATIONS = ["0072_billing_apps.sql", "0073_billing_switches.sql", "0074_billing_offline.sql", "0075_billing_stop_spend.sql"].map((f) =>
+const MIGRATIONS = ["0072_billing_apps.sql", "0073_billing_switches.sql", "0074_billing_offline.sql", "0075_billing_stop_spend.sql", "0076_yes_hospital_offline.sql"].map((f) =>
   path.resolve(__dirname, "../../../../platform-api/migrations", f),
 );
 const dbHolder = vi.hoisted(() => ({ db: undefined as PGlite | undefined }));
@@ -40,7 +40,7 @@ describe("billing_apps registry", () => {
       aiCapUsd: null,
       hostingFeeUsd: null,
       gatewayActor: null,
-      offlineTarget: null,
+      offlineTarget: "arn:aws:cloudfront::326820228159:key-value-store/23f9aeef-dabf-4539-91f9-eb3d9344cfc4",
       stopTarget: "lambda:yes-hospital:production",
     });
   });
@@ -59,10 +59,10 @@ describe("billing_apps registry", () => {
 });
 
 describe("offline targets", () => {
-  it("point mark8ly at its maintenance per environment, and nothing else yet", async () => {
+  it("point YES Hospital at its site's KeyValueStore and mark8ly at its maintenance per environment", async () => {
     const apps = await listBillingApps();
     expect(Object.fromEntries(apps.map((a) => [a.id, a.offlineTarget]))).toEqual({
-      "yes-hospital": null,
+      "yes-hospital": "arn:aws:cloudfront::326820228159:key-value-store/23f9aeef-dabf-4539-91f9-eb3d9344cfc4",
       "mark8ly-development": "maintenance:mark8ly:development",
       "mark8ly-production": "maintenance:mark8ly:production",
       "tesserix-cms": null,
