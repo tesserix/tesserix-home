@@ -199,7 +199,7 @@ The Billing page's switches, what each touches, and where its state lives. Every
 
 Offline and Bring back online reach most CloudFront edges in about 20 s and all of them within about a minute (YES Hospital, 2027-01-01): allow a minute before checking from outside, and expect a mix of old and new answers until then.
 
-A deploy of a stopped app may reset its reserved concurrency (not yet checked; Plan 4 Task 7 does), while the page keeps saying Stopped. Offline still answers visitors. Don't deploy a stopped app, or check `aws lambda get-function-concurrency` after.
+A deploy resets a stopped app's reserved concurrency while the page keeps saying Stopped: on YES Hospital (2027-01-01) the first deploy after Stop spend left 0, the second reset every function to unreserved. The Offline key survives deploys, so visitors still see the offline page. YES Hospital's deploy now refuses while its server function is at 0 (yes-hospital#13): restore from this page first.
 
 Stop spend saves each function's previous reserved concurrency in the row's `saved_state` before changing anything, and each step's outcome in `steps`. Restore puts every saved value back, so it can be retried. The console reaches the clients account through the `tesserix-console-switch` role (aws-foundation `security/clients/console-switch.tf`).
 
