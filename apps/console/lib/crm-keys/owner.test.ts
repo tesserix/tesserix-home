@@ -18,6 +18,11 @@ describe("a personal key owner's live capabilities", () => {
     expect(await lookup("sub-1")).toEqual(["read", "crm"]);
   });
 
+  it("never hands a key kill-switch, even when its owner holds it", async () => {
+    const lookup = cognitoOwnerCapabilities(fakeCognito({ enabled: true, groups: ["crm-editor", "kill-switch"] }) as never, "pool");
+    expect(await lookup("sub-1")).toEqual(["read", "crm"]);
+  });
+
   it("refuses a disabled owner", async () => {
     const lookup = cognitoOwnerCapabilities(fakeCognito({ enabled: false, groups: ["super-admin"] }) as never, "pool");
     expect(await lookup("sub-1")).toBeNull();

@@ -150,6 +150,13 @@ export default $config({
       description: "Social media team: the CRM only (no import, delete or bulk send)",
     });
 
+    // The only grant of `kill-switch`; super-admin does not carry it.
+    new aws.cognito.UserGroup("KillSwitch", {
+      userPoolId: pool.id,
+      name: "kill-switch",
+      description: "Mahesh and Samyak: may switch apps off from Billing",
+    });
+
     if (preSignUpRole) {
       new aws.iam.RolePolicy("StaffPreSignUpPolicy", {
         role: preSignUpRole.id,

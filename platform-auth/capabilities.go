@@ -153,6 +153,11 @@ const (
 	// environment. An operator verb layered on CapPlatform. Mirrors
 	// capabilities.ts.
 	CapManageDevelopment Capability = "manage-development"
+
+	// CapKillSwitch flips an app off from the console's Billing page. The
+	// one operator verb super-admin does not hold: only the kill-switch
+	// Cognito group grants it. Mirrors capabilities.ts.
+	CapKillSwitch Capability = "kill-switch"
 )
 
 // Capabilities is every known role key, in the order capabilities.ts declares
@@ -167,6 +172,7 @@ var Capabilities = []Capability{
 	CapReadPlanCatalog, CapReadPromoCatalog, CapProductSupport,
 	CapReadAnnouncements, CapProductChat, CapReadEntitlements, CapSiteIntake,
 	CapManageMaintenance, CapReadMaintenance, CapManageDevelopment,
+	CapKillSwitch,
 }
 
 // Surfaces say where a principal works.
@@ -176,7 +182,7 @@ var Surfaces = []Capability{CapCRM, CapSupport, CapBilling, CapPlatform}
 var Verbs = []Capability{
 	CapRespond, CapRotateCredentials, CapAdjustBalance,
 	CapExecuteRefund, CapMassSend, CapHardDelete, CapPublishCatalog, CapRepoAdmin, CapManageFeatureFlags,
-	CapCRMImport, CapManageMaintenance, CapManageDevelopment,
+	CapCRMImport, CapManageMaintenance, CapManageDevelopment, CapKillSwitch,
 }
 
 // Machines are capabilities held by a service identity, never an operator.

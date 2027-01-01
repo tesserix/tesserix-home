@@ -125,6 +125,14 @@ describe("the CRM import door", () => {
   });
 });
 
+describe("the billing page", () => {
+  // What each app costs to run; the same gate as Cloud costs. Its switches gate on kill-switch.
+  it("is gated on billing", () => {
+    expect(consolePath("platform.billing")).toBe("/platform/billing");
+    expect(capabilityForPath(consolePath("platform.billing"))).toBe("billing");
+  });
+});
+
 describe("the cloud costs page", () => {
   // The organisation's bill: the same capability as mark8ly's Billing, super-admin only today.
   it("is gated on billing", () => {

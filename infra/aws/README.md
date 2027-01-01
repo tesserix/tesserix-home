@@ -14,7 +14,8 @@ The console is served on `console.tesserix.app` and the site on `tesserix.app` a
 The staff pool:
 
 - Pool `StaffPool`: email as username, no self-signup (admin-create only), TOTP MFA required, password policy 12+ with all character classes, temporary passwords valid 3 days, feature plan ESSENTIALS.
-- Group `super-admin`: members get every capability.
+- Group `super-admin`: members get every capability except `kill-switch`.
+- Group `kill-switch`: Mahesh and Samyak only; the one grant of `kill-switch` (Billing's switches).
 - Pre-token-generation Lambda (V2, `functions/pre-token.ts`): puts `capabilities` and `super_admin` in the access token.
 - Client `Console`: authorization-code flow with a secret, refresh tokens only (no direct SRP sign-in); access and ID tokens 15 minutes, refresh 12 hours.
 - Managed login (Cognito hosted sign-in) at the domain below, default branding.

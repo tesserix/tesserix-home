@@ -170,6 +170,9 @@ describe("the capability set is a contract with Zitadel", () => {
       // An operator verb that super-admin receives through the pre-token
       // trigger; nobody else holds it.
       "manage-development",
+      // Billing's kill switches. NOT super-admin: only the `kill-switch`
+      // Cognito group grants it, so it stays with two named people.
+      "kill-switch",
     ]);
   });
 
@@ -499,5 +502,20 @@ describe("capabilitiesForGroups", () => {
 
   it("gives an unknown group nothing", () => {
     expect(capabilitiesForGroups(["marketing", "super-admin-x"])).toEqual([]);
+  });
+});
+
+describe("kill-switch", () => {
+  it("is not held by super-admin alone", () => {
+    expect(capabilitiesForGroups(["super-admin"])).not.toContain("kill-switch");
+  });
+
+  it("is granted by its own group, and only that", () => {
+    expect(capabilitiesForGroups(["kill-switch"])).toEqual(["kill-switch"]);
+    expect(capabilitiesForGroups(["super-admin", "kill-switch"])).toContain("kill-switch");
+  });
+
+  it("is a risk verb", () => {
+    expect(RISK_CAPABILITIES).toContain("kill-switch");
   });
 });

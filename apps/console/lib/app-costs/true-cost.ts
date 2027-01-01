@@ -1,0 +1,66 @@
+import type { AiUsageBreakdownRow } from "@/lib/ai-usage";
+import type { CostSnapshot } from "@/lib/costs/assemble";
+import type { BillingApp } from "./registry";
+
+/**
+ * Each app's estimated true cost for the Billing page. Pure: the snapshot is
+ * Cloud costs' stored one (no Cost Explorer call here) and AI is the
+ * gateway's usage by product.
+ *
+ * The clients account's untagged cost (shared by every client app) is split
+ * across client apps in proportion to their tagged cost, evenly when none has
+ * any. Tesserix accounts' untagged cost is not split: Cloud costs already
+ * shows it once per account as "shared".
+ */
+
+export const CLIENTS_ACCOUNT_ID = "326820228159";
+
+export interface AppCostRow {
+  readonly app: BillingApp;
+  readonly hosting: {
+    readonly monthToDate: number;
+    readonly lastMonth: number;
+    readonly sharedMonthToDate: number;
+    readonly sharedLastMonth: number;
+  };
+  /** Last 30 days (the gateway has no calendar-month window yet); null = the app uses no AI. */
+  readonly ai: { readonly last30Days: number } | "unavailable" | null;
+  /** Hosting plus its shared share, month to date. AI is excluded: it covers a different window. */
+  readonly totalMonthToDate: number;
+}
+
+export function appCosts(
+  apps: readonly BillingApp[],
+  snapshot: CostSnapshot,
+  ai: readonly AiUsageBreakdownRow[] | "unavailable",
+): AppCostRow[] {
+  const lastFull = snapshot.months[snapshot.months.length - 1];
+  const tagged = (app: BillingApp) => {
+    const row = snapshot.rows.find((r) => r.accountId === app.accountId && r.product !== null && r.product === app.costKey);
+    return { monthToDate: row?.monthToDate ?? 0, lastMonth: row?.months[lastFull] ?? 0 };
+  };
+  const untagged = snapshot.rows.find((r) => r.accountId === CLIENTS_ACCOUNT_ID && r.product === null);
+  const clientApps = apps.filter((a) => a.kind === "client" && a.accountId === CLIENTS_ACCOUNT_ID);
+  const clientTagged = new Map(clientApps.map((a) => [a.id, tagged(a)]));
+  const share = (app: BillingApp, pick: "monthToDate" | "lastMonth", pool: number) => {
+    if (!clientTagged.has(app.id) || pool === 0) return 0;
+    const sum = [...clientTagged.values()].reduce((s, t) => s + t[pick], 0);
+    return sum === 0 ? pool / clientApps.length : (pool * clientTagged.get(app.id)![pick]) / sum;
+  };
+
+  return apps.map((app) => {
+    const own = tagged(app);
+    const hosting = {
+      ...own,
+      sharedMonthToDate: share(app, "monthToDate", untagged?.monthToDate ?? 0),
+      sharedLastMonth: share(app, "lastMonth", untagged?.months[lastFull] ?? 0),
+    };
+    const aiCost =
+      app.aiProduct === null
+        ? null
+        : ai === "unavailable"
+          ? "unavailable"
+          : { last30Days: ai.find((r) => r.key === app.aiProduct)?.costUsd ?? 0 };
+    return { app, hosting, ai: aiCost, totalMonthToDate: hosting.monthToDate + hosting.sharedMonthToDate };
+  });
+}

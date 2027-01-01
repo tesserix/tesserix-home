@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import type { CostSnapshot } from "@/lib/costs/assemble";
+import type { BillingApp } from "@/lib/app-costs/registry";
+import { BillingView } from "./billing-view";
+
+const SNAPSHOT: CostSnapshot = {
+  generatedAt: "2027-01-01T06:00:00.000Z",
+  months: ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"],
+  currentMonth: "2027-01",
+  untaggedMonths: [],
+  rows: [
+    { accountId: "326820228159", accountName: "clients", product: "yes-hospital", months: { "2026-12": 4 }, monthToDate: 1.5 },
+    { accountId: "326820228159", accountName: "clients", product: null, months: { "2026-12": 2 }, monthToDate: 0.5 },
+    { accountId: "838547582458", accountName: "production", product: "mark8ly", months: { "2026-12": 120 }, monthToDate: 60 },
+  ],
+  totals: {},
+  monthToDate: 62,
+  lastMonth: 126,
+  forecast: null,
+  credits: {},
+};
+
+const app = (over: Partial<BillingApp> & Pick<BillingApp, "id" | "name" | "kind" | "accountId">): BillingApp => ({
+  clientName: null,
+  costKey: over.id,
+  aiProduct: null,
+  production: true,
+  aiCapUsd: null,
+  hostingFeeUsd: null,
+  ...over,
+});
+
+const APPS: BillingApp[] = [
+  app({ id: "yes-hospital", name: "YES Hospital", kind: "client", clientName: "YES Hospital & Research Centre", accountId: "326820228159" }),
+  app({ id: "mark8ly-production", name: "mark8ly", kind: "tesserix", accountId: "838547582458", costKey: "mark8ly", aiProduct: "mark8ly" }),
+];
+
+const AI = [{ key: "mark8ly", requests: 10, tokens: { input: 0, output: 0, cachedInput: 0 }, costUsd: 3.25, errors: 0, blocked: 0 }];
+
+const ok = { state: "ok" as const, snapshot: SNAPSHOT, fetchedAt: SNAPSHOT.generatedAt, stale: false };
+
+describe("BillingView", () => {
+  it("lists client apps before Tesserix apps", () => {
+    render(<BillingView result={ok} apps={APPS} ai={AI} />);
+    const tables = screen.getAllByRole("table");
+    expect(tables.map((t) => t.getAttribute("aria-label"))).toEqual(["Client apps", "Tesserix apps"]);
+  });
+
+  it("shows a client app's hosting, its share of the clients account and the total, in USD", () => {
+    render(<BillingView result={ok} apps={APPS} ai={AI} />);
+    const row = within(screen.getByRole("table", { name: "Client apps" })).getByText("YES Hospital").closest("tr")!;
+    expect(row).toHaveTextContent("YES Hospital & Research Centre");
+    expect(row).toHaveTextContent("$1.50"); // hosting this month
+    expect(row).toHaveTextContent("$4.00"); // hosting last month
+    expect(row).toHaveTextContent("$0.50"); // shared share this month
+    expect(row).toHaveTextContent("$2.00"); // total this month
+    expect(row).toHaveTextContent("Running");
+  });
+
+  it("shows AI for the last 30 days, and a dash for an app without AI", () => {
+    render(<BillingView result={ok} apps={APPS} ai={AI} />);
+    expect(within(screen.getByRole("table", { name: "Tesserix apps" })).getByText("mark8ly").closest("tr")).toHaveTextContent("$3.25");
+    expect(within(screen.getByRole("table", { name: "Client apps" })).getByText("YES Hospital").closest("tr")).toHaveTextContent("—");
+  });
+
+  it("still shows hosting when AI usage is unavailable", () => {
+    render(<BillingView result={ok} apps={APPS} ai="unavailable" />);
+    const row = within(screen.getByRole("table", { name: "Tesserix apps" })).getByText("mark8ly").closest("tr")!;
+    expect(row).toHaveTextContent("unavailable");
+    expect(row).toHaveTextContent("$60.00");
+  });
+
+  it("links each app to its Cloud costs rows", () => {
+    render(<BillingView result={ok} apps={APPS} ai={AI} />);
+    expect(screen.getByRole("link", { name: "YES Hospital" })).toHaveAttribute(
+      "href",
+      "/platform/costs?account=326820228159&product=yes-hospital",
+    );
+  });
+
+  it("labels the figures as estimates with the time they were read", () => {
+    render(<BillingView result={ok} apps={APPS} ai={AI} />);
+    expect(screen.getByText(/Estimates.*2027-01-01 06:00 UTC/)).toBeInTheDocument();
+  });
+
+  it("shows the not-connected state, not an empty table", () => {
+    render(<BillingView result={{ state: "not-configured" }} apps={APPS} ai={AI} />);
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByText("Cloud costs aren't connected yet")).toBeInTheDocument();
+  });
+
+  it("shows the read failure, not an empty table", () => {
+    render(<BillingView result={{ state: "unavailable" }} apps={APPS} ai={AI} />);
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByText(/Couldn't read costs from AWS/)).toBeInTheDocument();
+  });
+
+  it("shows the registry read failure, not the generic error page", () => {
+    render(<BillingView result={ok} apps="unavailable" ai={AI} />);
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByText(/Couldn't read the app list/)).toBeInTheDocument();
+  });
+});

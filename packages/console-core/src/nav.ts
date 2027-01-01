@@ -217,7 +217,10 @@ export const platformNav: readonly NavEntry[] = [
   {
     name: "Costs",
     icon: "bar-chart",
-    items: [{ name: "Cloud costs", route: "platform.costs", icon: "bar-chart" }],
+    items: [
+      { name: "Billing", route: "platform.billing", icon: "bar-chart" },
+      { name: "Cloud costs", route: "platform.costs", icon: "bar-chart" },
+    ],
   },
   {
     name: "AI",
