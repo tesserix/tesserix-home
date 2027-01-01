@@ -334,9 +334,9 @@ describe("restoreOfflineAction", () => {
     expect(await activeOffline()).toEqual([]);
   });
 
-  it("keeps the switch when the target can't be restored", async () => {
+  it("keeps the switch, and says the app is still offline, when the target can't be restored", async () => {
     driver.restore.mockRejectedValue(new Error("AccessDenied"));
-    expect((await restoreOfflineAction(dev)).ok).toBe(false);
+    expect(await restoreOfflineAction(dev)).toEqual({ ok: false, message: "The app is still offline; nothing was changed. Try again." });
     expect(await activeOffline()).toEqual(["mark8ly-development"]);
   });
 

@@ -39,18 +39,20 @@ interface AppRow {
 }
 
 type Kind = "cut-ai" | "offline";
-const WORDS: Record<Kind, { summary: string; apply: string; restore: string; failed: string }> = {
+const WORDS: Record<Kind, { summary: string; apply: string; restore: string; failed: string; restoreFailed: string }> = {
   "cut-ai": {
     summary: "cut_ai",
     apply: "AI was cut",
     restore: "AI was restored",
     failed: "The gateway's list wasn't updated, so nothing was switched. Try again.",
+    restoreFailed: "The gateway's list wasn't updated, so AI is still cut. Try again.",
   },
   offline: {
     summary: "offline",
     apply: "The app was taken offline",
     restore: "The app was brought back",
     failed: "The app wasn't taken offline, so nothing was switched. Try again.",
+    restoreFailed: "The app is still offline; nothing was changed. Try again.",
   },
 };
 
@@ -98,7 +100,9 @@ async function run(
       const done = action === "billing.switch.apply" ? words.apply : words.restore;
       return { ok: false, message: `${done}, but its audit record didn't save. Tell an admin.` };
     }
-    return { ok: false, message: words.failed };
+    // The cause's name only: enough to tell AccessDenied from a timeout, nothing sensitive.
+    console.error(`billing: ${kind} ${action} failed`, cause instanceof Error ? cause.name : "unknown");
+    return { ok: false, message: action === "billing.switch.apply" ? words.failed : words.restoreFailed };
   }
   revalidatePath("/platform/billing");
   return notice ? { ok: true, notice } : { ok: true };

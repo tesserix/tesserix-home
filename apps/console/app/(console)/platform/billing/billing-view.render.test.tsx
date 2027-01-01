@@ -233,6 +233,13 @@ describe("BillingView", () => {
       expect(confirm).toBeEnabled();
     });
 
+    it("says when maintenance was turned off elsewhere while Offline is on", () => {
+      const switches = [{ appId: "mark8ly-production", switch: "offline" as const, actor: "Samyak", reason: "storefront incident", appliedAt: at }];
+      render(<BillingView result={ok} apps={wired} ai={AI} switches={switches} offlineDrift={["mark8ly-production"]} />);
+      const row = within(screen.getByRole("table", { name: "Tesserix apps" })).getByText("mark8ly").closest("tr")!;
+      expect(row).toHaveTextContent("Offline (maintenance was turned off elsewhere; restore to clear)");
+    });
+
     it("keeps the dialog open to show a restore's notice", async () => {
       const { restoreOfflineAction } = await import("./actions");
       vi.mocked(restoreOfflineAction).mockResolvedValue({ ok: true, notice: "Restored. mark8ly's maintenance was changed since, so it is still on." });

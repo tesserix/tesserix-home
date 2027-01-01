@@ -15,6 +15,7 @@ export function BillingView({
   switches = [],
   canSwitch = false,
   offlineDescriptions = {},
+  offlineDrift = [],
 }: {
   readonly result: CostSnapshotResult;
   readonly apps: readonly BillingApp[] | "unavailable";
@@ -23,6 +24,8 @@ export function BillingView({
   readonly canSwitch?: boolean;
   /** Per app id: what Offline does (its driver's description). Built server-side in page.tsx. */
   readonly offlineDescriptions?: Readonly<Record<string, string>>;
+  /** Offline apps whose maintenance was turned off elsewhere (offlineDrift). */
+  readonly offlineDrift?: readonly string[];
 }) {
   // Same notices as Cloud costs: a missing bill must not read as $0.
   if (result.state === "not-configured") {
@@ -67,6 +70,7 @@ export function BillingView({
       known ? switches.filter((s) => s.appId === r.app.id) : "unknown",
       canSwitch && known,
       offlineDescriptions[r.app.id] ?? null,
+      offlineDrift.includes(r.app.id),
     );
   return (
     <div className="flex flex-col gap-6">
@@ -116,6 +120,7 @@ function toTableRow(
   switched: readonly ActiveSwitch[] | "unknown",
   canSwitch: boolean,
   offlineDescription: string | null,
+  drifted: boolean,
 ): BillingTableRow {
   const on = switched === "unknown" ? [] : switched;
   const cut = on.find((s) => s.switch === "cut-ai") ?? null;
@@ -130,7 +135,7 @@ function toTableRow(
     status:
       switched === "unknown"
         ? "Status unknown"
-        : [offline && "Offline", cut && (cut.actor === CAP_ACTOR ? "AI cut by the monthly cap" : "AI cut")]
+        : [offline && (drifted ? "Offline (maintenance was turned off elsewhere; restore to clear)" : "Offline"), cut && (cut.actor === CAP_ACTOR ? "AI cut by the monthly cap" : "AI cut")]
             .filter(Boolean)
             .join(" · ") || "Running",
     statusDetail: [offline, cut]

@@ -1,7 +1,7 @@
 import { getCurrentSession, hasCapability } from "@tesserix/platform-auth";
 import { ConsolePageHeader } from "@/components/kit/page-header";
 import { listActiveSwitches, listBillingApps } from "@/lib/app-costs/registry";
-import { offlineDriver } from "@/lib/app-switches/offline";
+import { offlineDriver, offlineDrift } from "@/lib/app-switches/offline";
 import { getCostSnapshot } from "@/lib/costs/snapshot";
 import { requiresCapability } from "@/lib/internal-access";
 import { fetchAiUsageBreakdown } from "@/lib/platform-api";
@@ -40,13 +40,17 @@ export default async function BillingPage() {
       .filter((a) => a.offlineTarget)
       .map((a) => [a.id, offlineDriver(a.offlineTarget!, a.accountId).describe()]),
   );
+  const drift =
+    apps === "unavailable" || switches === "unavailable"
+      ? []
+      : await offlineDrift(switches, Object.fromEntries(apps.map((a) => [a.id, a.offlineTarget])));
   return (
     <div className="flex flex-col gap-6">
       <ConsolePageHeader
         title="Billing"
         description="What each app costs to run, client apps and Tesserix apps, and its switches."
       />
-      <BillingView result={result} apps={apps} ai={ai} switches={named} canSwitch={canSwitch} offlineDescriptions={offlineDescriptions} />
+      <BillingView result={result} apps={apps} ai={ai} switches={named} canSwitch={canSwitch} offlineDescriptions={offlineDescriptions} offlineDrift={drift} />
     </div>
   );
 }

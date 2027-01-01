@@ -106,7 +106,7 @@ function kvDriver(arn: string, accountId: string, deps: OfflineDeps): OfflineDri
 function maintenanceDriver(product: string, env: MaintenanceEnvironment, deps: OfflineDeps): OfflineDriver {
   const forbidden = (cause: unknown) => {
     if (cause instanceof PlatformApiError && cause.status === 403) {
-      return new OfflineRefused(`Taking ${product} offline also needs manage-maintenance.`);
+      return new OfflineRefused(`Changing ${product}'s maintenance also needs manage-maintenance.`);
     }
     return cause;
   };
@@ -119,6 +119,8 @@ function maintenanceDriver(product: string, env: MaintenanceEnvironment, deps: O
     describe: () => `Turn on ${product}'s ${env} maintenance for ${listSurfaces(MAINTENANCE_SURFACES)}`,
     async takeOffline() {
       const { maintenance } = await deps.fetchMaintenance(product, env);
+      // Ours already (an earlier attempt's PUT landed but its commit didn't): adopt it, so a retry can record it.
+      if (isOurs(maintenance)) return;
       if (maintenance.active) throw new OfflineRefused(`${product} is already in maintenance. Use the Maintenance page.`);
       await deps
         .putMaintenance(product, env, { active: true, surfaces: [...MAINTENANCE_SURFACES], message: OFFLINE_MESSAGE, ends_at: null })
@@ -136,4 +138,28 @@ function maintenanceDriver(product: string, env: MaintenanceEnvironment, deps: O
       return "cleared";
     },
   };
+}
+
+/**
+ * Offline apps whose maintenance someone turned off on the Maintenance page, so the
+ * app serves while its switch row still says Offline. A read failure counts as no drift.
+ */
+export async function offlineDrift(
+  switches: readonly { appId: string; switch: string }[],
+  targets: Readonly<Record<string, string | null>>,
+  fetch: OfflineDeps["fetchMaintenance"] = defaultDeps.fetchMaintenance,
+): Promise<string[]> {
+  const checks = switches
+    .filter((s) => s.switch === "offline")
+    .map((s) => ({ appId: s.appId, m: MAINTENANCE.exec(targets[s.appId] ?? "") }))
+    .filter((c): c is { appId: string; m: RegExpExecArray } => c.m !== null);
+  const off = await Promise.all(
+    checks.map(({ appId, m }) =>
+      fetch(m[1], m[2] as MaintenanceEnvironment).then(
+        (r) => (r.maintenance.active ? null : appId),
+        () => null,
+      ),
+    ),
+  );
+  return off.filter((id): id is string => id !== null);
 }

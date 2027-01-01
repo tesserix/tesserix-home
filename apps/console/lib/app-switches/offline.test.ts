@@ -126,13 +126,29 @@ describe("the maintenance driver", () => {
     expect(put).not.toHaveBeenCalled();
   });
 
+  it("adopts maintenance Offline itself set earlier (a timed-out attempt)", async () => {
+    const { deps, put } = maintenanceDeps(ours);
+    await offlineDriver(target, "838547582458", deps).takeOffline();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("explains a missing manage-maintenance in words that fit restore too", async () => {
+    const { deps } = maintenanceDeps(ours);
+    deps.putMaintenance = vi.fn(async () => {
+      throw new PlatformApiError("maintenance update: forbidden", 403);
+    });
+    await expect(offlineDriver(target, "838547582458", deps).restore()).rejects.toEqual(
+      new OfflineRefused("Changing mark8ly's maintenance also needs manage-maintenance."),
+    );
+  });
+
   it("explains a missing manage-maintenance", async () => {
     const { deps } = maintenanceDeps(off);
     deps.putMaintenance = vi.fn(async () => {
       throw new PlatformApiError("maintenance update: forbidden", 403);
     });
     await expect(offlineDriver(target, "838547582458", deps).takeOffline()).rejects.toEqual(
-      new OfflineRefused("Taking mark8ly offline also needs manage-maintenance."),
+      new OfflineRefused("Changing mark8ly's maintenance also needs manage-maintenance."),
     );
   });
 
@@ -145,4 +161,31 @@ describe("the maintenance driver", () => {
 
 it("refuses a target it doesn't know", () => {
   expect(() => offlineDriver("https://example.test", "1", maintenanceDeps(off).deps)).toThrow(/unknown offline target/);
+});
+
+describe("offlineDrift", () => {
+  it("names offline apps whose maintenance was turned off elsewhere", async () => {
+    const { offlineDrift } = await import("./offline");
+    const fetch = vi.fn(async (_p: string, env: string) => ({ maintenance: env === "production" ? off : ours }));
+    const drift = await offlineDrift(
+      [
+        { appId: "mark8ly-production", switch: "offline" },
+        { appId: "mark8ly-development", switch: "offline" },
+        { appId: "mark8ly-production", switch: "cut-ai" },
+        { appId: "yes-hospital", switch: "offline" },
+      ],
+      { "mark8ly-production": "maintenance:mark8ly:production", "mark8ly-development": "maintenance:mark8ly:development", "yes-hospital": ARN },
+      fetch,
+    );
+    expect(drift).toEqual(["mark8ly-production"]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("assumes no drift when maintenance can't be read", async () => {
+    const { offlineDrift } = await import("./offline");
+    const drift = await offlineDrift([{ appId: "m", switch: "offline" }], { m: "maintenance:mark8ly:production" }, async () => {
+      throw new Error("down");
+    });
+    expect(drift).toEqual([]);
+  });
 });
