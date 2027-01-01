@@ -272,6 +272,13 @@ export default $config({
     const account = ACCOUNTS[stage];
     const prefix = `/tesserix-platform/${stage}`;
     const paramArn = (name: string) => `arn:aws:ssm:${region}:${account}:parameter${prefix}/${name}`;
+    // The agent gateway's Cut AI denylist (aws-foundation shared/agentgateway/solo). The console
+    // and the AI usage collector rewrite it from billing_switches; the gateway reads it.
+    const BLOCKED_ACTORS = "/platform/agentgateway/blocked-actors";
+    const blockedActorsAccess = {
+      actions: ["ssm:GetParameter", "ssm:PutParameter"],
+      resources: [`arn:aws:ssm:${region}:${account}:parameter${BLOCKED_ACTORS}`],
+    };
     // aws-foundation's outputs: the VPC, the shared Postgres and the platform edge ACL.
     const foundation = (name: string) => aws.ssm.getParameterOutput({ name: `/platform/${name}` }).value;
     const vpc = {
@@ -500,6 +507,7 @@ export default $config({
         COST_READER_ROLE_ARN,
         // Per-store cost estimates on mark8ly's Billing page split this account's bill (lib/costs).
         MARK8LY_PRODUCTION_ACCOUNT_ID: MARK8LY_PRODUCTION.account,
+        BLOCKED_ACTORS_PARAMETER: BLOCKED_ACTORS,
         PLATFORM_API_SIGV4: "true",
         ...dbEnv,
         ...asLambdaSsm(consoleSecrets),
@@ -510,6 +518,8 @@ export default $config({
         { actions: ["cognito-idp:AdminGetUser", "cognito-idp:AdminListGroupsForUser"], resources: [pool.arn] },
         // The Cloud costs page (apps/console/lib/costs).
         { actions: ["sts:AssumeRole"], resources: [COST_READER_ROLE_ARN] },
+        // The Billing page's Cut AI (apps/console/lib/app-switches).
+        blockedActorsAccess,
       ],
       // The platform account's shared edge ACL (aws-foundation, us-east-1). SST's Cdn takes it
       // as webAclArn (CloudFront's webAclId).
@@ -746,8 +756,9 @@ export default $config({
       retries: 0,
       vpc,
       layers: [ssmLayer],
-      environment: { APP_ENV: "production", ...dbEnv, ...asLambdaSsm(aiUsageSecrets) },
-      permissions: ssmRead(aiUsageSecrets),
+      environment: { APP_ENV: "production", BLOCKED_ACTORS_PARAMETER: BLOCKED_ACTORS, ...dbEnv, ...asLambdaSsm(aiUsageSecrets) },
+      // The monthly AI cap cuts an app through the gateway's denylist (aiusage capcheck).
+      permissions: [...ssmRead(aiUsageSecrets), blockedActorsAccess],
       transform: { function: afterMigrate },
     });
     new sst.aws.Cron("AiUsageCollectSchedule", { schedule: "rate(15 minutes)", function: aiUsageCollect.arn });
