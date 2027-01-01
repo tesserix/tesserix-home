@@ -22,6 +22,9 @@ export interface BillingTableRow {
   readonly total: string;
 }
 
+// Fixed widths, so the Client and Tesserix tables line up column for column.
+const MONEY = "w-[9%] text-right";
+
 function money(pick: (r: BillingTableRow) => string) {
   return function MoneyCell(row: BillingTableRow) {
     return <span className="block text-right tabular-nums">{pick(row)}</span>;
@@ -34,6 +37,7 @@ export function BillingTable({ label, rows }: { readonly label: string; readonly
     {
       key: "name",
       header: "App",
+      className: "w-[18%]",
       cell: (row) => (
         <div className="flex flex-col">
           <Link href={row.href} className="font-medium underline-offset-2 hover:underline">
@@ -46,6 +50,7 @@ export function BillingTable({ label, rows }: { readonly label: string; readonly
     {
       key: "status",
       header: "Status",
+      className: "w-[16%]",
       cell: (row) => (
         <div className="flex flex-col">
           <span>{row.status}</span>
@@ -57,16 +62,17 @@ export function BillingTable({ label, rows }: { readonly label: string; readonly
         </div>
       ),
     },
-    { key: "hosting", header: "Hosting · to date", cell: money((r) => r.hosting) },
-    { key: "shared", header: "Shared · to date", cell: money((r) => r.shared) },
-    { key: "total", header: "Total · to date (estimate)", cell: money((r) => r.total) },
-    { key: "lastMonth", header: "Hosting · last month", cell: money((r) => r.lastMonth) },
-    { key: "ai", header: "AI · this month", cell: money((r) => r.ai) },
+    { key: "hosting", header: "Hosting · to date", cell: money((r) => r.hosting), className: MONEY },
+    { key: "shared", header: "Shared · to date", cell: money((r) => r.shared), className: MONEY },
+    { key: "total", header: "Total · to date (estimate)", cell: money((r) => r.total), className: MONEY },
+    { key: "lastMonth", header: "Hosting · last month", cell: money((r) => r.lastMonth), className: MONEY },
+    { key: "ai", header: "AI · this month", cell: money((r) => r.ai), className: MONEY },
     ...(rows.some((r) => r.switchTargets.length > 0)
       ? [
           {
             key: "switch",
             header: "Switches",
+            className: "w-[21%]",
             cell: (row: BillingTableRow) => (
               <div className="flex flex-wrap items-center gap-2">
                 {row.switchTargets.map((t) => (
@@ -81,6 +87,7 @@ export function BillingTable({ label, rows }: { readonly label: string; readonly
   return (
     <ConsoleDataTable
       label={label}
+      fixedLayout
       columns={columns}
       rows={[...rows]}
       rowKey={(row) => row.key}
