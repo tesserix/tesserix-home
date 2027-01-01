@@ -101,4 +101,14 @@ describe("appCosts", () => {
     const [a] = appCosts([app({ id: "a" })], snapshot([row(CLIENTS, "a", 0, 2), row(CLIENTS, null, 0, 1)]), [ai("a", 100)]);
     expect(a.totalMonthToDate).toBe(3);
   });
+
+  it("ignores a negative tagged cost (a refund) when splitting the shared cost", () => {
+    const rows = appCosts(
+      [app({ id: "a" }), app({ id: "b" })],
+      snapshot([row(CLIENTS, "a", 0, 1), row(CLIENTS, "b", 0, -0.99), row(CLIENTS, null, 0, 2)]),
+      [],
+    );
+    expect(rows.map((r) => r.hosting.sharedMonthToDate)).toEqual([2, 0]);
+    expect(rows[1].hosting.monthToDate).toBe(-0.99); // the refund itself still shows
+  });
 });

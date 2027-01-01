@@ -211,7 +211,8 @@ the `crm-editor` group (`read` + `crm`) does not hold it.
 
 ### `billing` — 2 surfaces
 
-`/platform/billing`, `/platform/billing/catalog`
+`/platform/billing` (what each client and Tesserix app costs to run) and
+`/platform/costs` (the AWS bill per account and product).
 
 ### One surface each
 
@@ -241,6 +242,13 @@ whether mark8ly development is running needs `platform`; starting or stopping
 it needs `platform` AND `manage-development`, checked by the server action,
 which dispatches mark8ly's "Development start / stop" workflow. Held by
 super-admin only.
+
+`kill-switch` is a **verb** on `/platform/billing`: taking an app offline,
+stopping its spend or cutting its AI. It is the one operator capability
+super-admin does **not** receive: only the `kill-switch` Cognito group grants
+it (Mahesh and Samyak), and personal CRM keys and agent tokens never inherit
+it from their owner. No action checks it yet; the switches arrive in later
+plans (docs/superpowers/specs/2027-01-01-billing-kill-switches-design.md).
 
 ### Capabilities that guard no surface
 
