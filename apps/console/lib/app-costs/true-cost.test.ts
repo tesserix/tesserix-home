@@ -18,6 +18,7 @@ const app = (over: Partial<BillingApp> & Pick<BillingApp, "id">): BillingApp => 
   aiCapUsd: null,
   hostingFeeUsd: null,
   gatewayActor: null,
+  offlineTarget: null,
   ...over,
 });
 

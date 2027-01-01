@@ -66,6 +66,9 @@ importers:
 
   apps/console:
     dependencies:
+      '@aws-sdk/client-cloudfront-keyvaluestore':
+        specifier: 3.1188.0
+        version: 3.1188.0
       '@aws-sdk/client-cognito-identity-provider':
         specifier: ^3.1188.0
         version: 3.1189.0
@@ -81,6 +84,9 @@ importers:
       '@aws-sdk/client-sts':
         specifier: ^3.1190.0
         version: 3.1190.0
+      '@aws-sdk/signature-v4a':
+        specifier: 3.1138.0
+        version: 3.1138.0
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(zod@4.6.7)
@@ -580,6 +586,10 @@ packages:
     resolution: {integrity: sha512-93Z1N+BQNXysodoicpOIyNh2drHfz/CTf9nnT0FEx72GJcIiwgydD7tGAr78j41LsYn3hlRn+LdGPuBLn1Bl8Q==}
     engines: {node: ^22.13.0 || >=24.0.0}
 
+  '@aws-sdk/client-cloudfront-keyvaluestore@3.1188.0':
+    resolution: {integrity: sha512-V854w1jn3PQtex+RVTvPe3E/n2UttBuLwcf4T51nZpQP+xJlj5/0SpmXz0dlwNm0NTUftNplzu/9kqKxVYliKg==}
+    engines: {node: '>=20.0.0'}
+
   '@aws-sdk/client-cognito-identity-provider@3.1189.0':
     resolution: {integrity: sha512-6rHhADWMgtQvN2SAp7WabtivVx0ptBuzdP7W9VQNBT7qy5MN6A+S12BVJJtifQAk0uYSEYnSQYcPDAjbGMp/Tw==}
     engines: {node: '>=20.0.0'}
@@ -646,6 +656,10 @@ packages:
 
   '@aws-sdk/signature-v4-multi-region@3.996.53':
     resolution: {integrity: sha512-Qsy2NibCVCoacZk3thQzWJ9OIsec64cCRhH+6vO/ugqty71Km/w+vnqX4dcJzj6ExaTmE4C1t6qei8Xg6I0W7w==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/signature-v4a@3.1138.0':
+    resolution: {integrity: sha512-HMLRQOzl4KNOmP9vSZbY3AeKhhl4yG8ZSzVe4RuCsNfmcHZVB+BvuQ7dxvQByXr+caLzpfqGWkxMDNmdIfEb2Q==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/token-providers@3.1190.0':
@@ -2550,6 +2564,10 @@ packages:
 
   '@smithy/signature-v4@5.7.6':
     resolution: {integrity: sha512-pUD4rYByPT0JzealoFbIO5XkyeJxYjrXCjMAdKL16pOKH4aVIY3PnD3RUfWrHv0/NLxQDV4r/uS6RVDdB3sANw==}
+    engines: {node: '>=18.0.0'}
+
+  '@smithy/signature-v4a@3.6.2':
+    resolution: {integrity: sha512-M5CXsK13/spy3QNudWMdcccGZFU4AKV4/7ixZ4heoowpSgJwOWcfvrHPFTekxaOmrpFA4is/of6B1OPdPz/9Yg==}
     engines: {node: '>=18.0.0'}
 
   '@smithy/types@4.21.0':
@@ -6671,6 +6689,18 @@ snapshots:
       is-potential-custom-element-name: 1.0.1
       lru-cache: 11.5.2
 
+  '@aws-sdk/client-cloudfront-keyvaluestore@3.1188.0':
+    dependencies:
+      '@aws-sdk/core': 3.982.0
+      '@aws-sdk/credential-provider-node': 3.973.0
+      '@aws-sdk/signature-v4-multi-region': 3.996.53
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.0
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.21.0
+      tslib: 2.8.1
+
   '@aws-sdk/client-cognito-identity-provider@3.1189.0':
     dependencies:
       '@aws-sdk/core': 3.982.0
@@ -6850,6 +6880,11 @@ snapshots:
       '@aws-sdk/types': 3.975.2
       '@smithy/signature-v4': 5.7.6
       '@smithy/types': 4.21.0
+      tslib: 2.8.1
+
+  '@aws-sdk/signature-v4a@3.1138.0':
+    dependencies:
+      '@smithy/signature-v4a': 3.6.2
       tslib: 2.8.1
 
   '@aws-sdk/token-providers@3.1190.0':
@@ -8997,6 +9032,13 @@ snapshots:
   '@smithy/signature-v4@5.7.6':
     dependencies:
       '@smithy/core': 3.42.0
+      '@smithy/types': 4.21.0
+      tslib: 2.8.1
+
+  '@smithy/signature-v4a@3.6.2':
+    dependencies:
+      '@smithy/core': 3.42.0
+      '@smithy/signature-v4': 5.7.6
       '@smithy/types': 4.21.0
       tslib: 2.8.1
 
