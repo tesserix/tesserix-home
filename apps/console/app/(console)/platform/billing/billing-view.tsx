@@ -18,7 +18,7 @@ export function BillingView({
   readonly result: CostSnapshotResult;
   readonly apps: readonly BillingApp[] | "unavailable";
   readonly ai: readonly AiUsageBreakdownRow[] | "unavailable";
-  readonly switches?: readonly ActiveSwitch[];
+  readonly switches?: readonly ActiveSwitch[] | "unavailable";
   readonly canSwitch?: boolean;
 }) {
   // Same notices as Cloud costs: a missing bill must not read as $0.
@@ -56,8 +56,10 @@ export function BillingView({
   const clients = rows.filter((r) => r.app.kind === "client");
   const tesserix = rows.filter((r) => r.app.kind === "tesserix");
   const monthToDate = rows.reduce((sum, r) => sum + r.totalMonthToDate, 0);
-  const switchedOff = new Set(switches.map((s) => s.appId)).size;
-  const tableRow = (r: AppCostRow) => toTableRow(r, switches.find((s) => s.appId === r.app.id) ?? null, canSwitch);
+  const known = switches !== "unavailable";
+  const switchedOff = known ? String(new Set(switches.map((s) => s.appId)).size) : "unknown";
+  const tableRow = (r: AppCostRow) =>
+    toTableRow(r, known ? (switches.find((s) => s.appId === r.app.id) ?? null) : "unknown", canSwitch && known);
   return (
     <div className="flex flex-col gap-6">
       {result.stale ? (
@@ -76,7 +78,7 @@ export function BillingView({
       <div className="grid gap-3 sm:grid-cols-3">
         <StatTile label="This month, all apps (estimate)" value={usd(monthToDate)} />
         <StatTile label="Apps" value={`${clients.length} client · ${tesserix.length} Tesserix`} />
-        <StatTile label="Apps switched off" value={String(switchedOff)} />
+        <StatTile label="Apps switched off" value={switchedOff} />
       </div>
 
       <section className="flex flex-col gap-2">
@@ -101,7 +103,8 @@ export function BillingView({
 
 const CAP_ACTOR = "system:ai-cap";
 
-function toTableRow(r: AppCostRow, cut: ActiveSwitch | null, canSwitch: boolean): BillingTableRow {
+function toTableRow(r: AppCostRow, switched: ActiveSwitch | null | "unknown", canSwitch: boolean): BillingTableRow {
+  const cut = switched === "unknown" ? null : switched;
   const { app, hosting } = r;
   const ai = r.ai;
   return {
@@ -109,7 +112,7 @@ function toTableRow(r: AppCostRow, cut: ActiveSwitch | null, canSwitch: boolean)
     name: app.name,
     detail: app.clientName,
     href: `/platform/costs?${new URLSearchParams({ account: app.accountId, ...(app.costKey ? { product: app.costKey } : {}) })}`,
-    status: cut ? (cut.actor === CAP_ACTOR ? "AI cut by the monthly cap" : "AI cut") : "Running",
+    status: switched === "unknown" ? "Status unknown" : cut ? (cut.actor === CAP_ACTOR ? "AI cut by the monthly cap" : "AI cut") : "Running",
     statusDetail: cut ? `${cut.actor === CAP_ACTOR ? "automatic" : cut.actor} · ${utc(cut.appliedAt)} · ${cut.reason}` : null,
     switchTarget: canSwitch
       ? {
@@ -117,7 +120,7 @@ function toTableRow(r: AppCostRow, cut: ActiveSwitch | null, canSwitch: boolean)
           gatewayActor: app.gatewayActor,
           production: app.production,
           cut: cut !== null,
-          overCap: typeof ai === "object" && ai !== null && ai.capUsedPct !== null && ai.capUsedPct >= 100,
+          capped: app.aiCapUsd !== null,
         }
       : null,
     hosting: cell(hosting.monthToDate),

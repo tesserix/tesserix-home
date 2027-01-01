@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { CapabilityError, getCurrentSession } from "@tesserix/platform-auth";
 import { checkOperatorCapabilityLive } from "@/lib/auth/operator";
 import { putDenylist, writeDenylist } from "@/lib/app-switches/denylist";
-import { auditedOperation } from "@/lib/db/audit-repo";
+import { AuditWriteError, auditedOperation } from "@/lib/db/audit-repo";
 import { tesserixTx, type TxQuery } from "@/lib/db/tesserix";
 import { fetchAiUsageBreakdown } from "@/lib/platform-api";
 
@@ -33,7 +33,11 @@ interface AppRow {
   ai_cap_usd: string | number | null;
 }
 
+/** Serialises every denylist writer (these actions and the collector's cap check) so none writes a list missing another's change. */
+export const DENYLIST_LOCK = "SELECT pg_advisory_xact_lock(hashtext('billing_switches_denylist'))";
+
 async function loadApp(query: TxQuery, input: SwitchInput): Promise<AppRow> {
+  await query(DENYLIST_LOCK);
   const reason = input.reason.trim();
   if (reason.length < 10) throw new Refused("Give a reason of at least 10 characters.");
   const [app] = await query<AppRow>(`SELECT id, production, gateway_actor, ai_cap_usd FROM billing_apps WHERE id = $1`, [input.appId]);
@@ -43,6 +47,7 @@ async function loadApp(query: TxQuery, input: SwitchInput): Promise<AppRow> {
 }
 
 async function run(input: SwitchInput, action: "billing.switch.apply" | "billing.switch.restore", work: (sub: string) => Promise<void>): Promise<SwitchResult> {
+  const done = action === "billing.switch.apply" ? "cut" : "restored";
   const session = await getCurrentSession();
   const sub = session?.sub ?? "unknown";
   try {
@@ -59,6 +64,11 @@ async function run(input: SwitchInput, action: "billing.switch.apply" | "billing
   } catch (cause) {
     if (cause instanceof CapabilityError) return { ok: false, message: "You don't have permission to switch apps off." };
     if (cause instanceof Refused) return { ok: false, message: cause.message };
+    // The audit row is written after the switch committed, so the switch stands.
+    if (cause instanceof AuditWriteError) {
+      revalidatePath("/platform/billing");
+      return { ok: false, message: `AI was ${done}, but its audit record didn't save. Tell an admin.` };
+    }
     return { ok: false, message: "The gateway's list wasn't updated, so nothing was switched. Try again." };
   }
   revalidatePath("/platform/billing");

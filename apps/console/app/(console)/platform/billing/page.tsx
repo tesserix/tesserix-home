@@ -26,10 +26,10 @@ export default async function BillingPage() {
     listBillingApps().catch(unavailable("app registry")),
     // AI down must not take the costs with it.
     fetchAiUsageBreakdown("service", { window: "mtd" }).then((b) => b.rows, unavailable("AI usage")),
-    listActiveSwitches().catch(() => []),
+    listActiveSwitches().catch(unavailable("switches")),
     getCurrentSession(),
   ]);
-  const named = await nameActors(switches);
+  const named = switches === "unavailable" ? switches : await nameActors(switches);
   // Controls only; the actions re-check both capabilities live.
   const canSwitch =
     !requiresCapability() || (hasCapability(session?.roles, "billing") && hasCapability(session?.roles, "kill-switch"));

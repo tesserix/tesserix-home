@@ -3,7 +3,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const dbHolder = vi.hoisted(() => ({ db: undefined as PGlite | undefined }));
+const dbHolder = vi.hoisted(() => ({ db: undefined as PGlite | undefined, txSql: [] as string[], auditFails: false }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@tesserix/platform-auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tesserix/platform-auth")>()),
@@ -20,14 +20,22 @@ vi.mock("@/lib/db/tesserix", async (importOriginal) => ({
   isDatabaseConfigured: () => true,
   tesserixQuery: async (sql: string, params: readonly unknown[] = []) => (await dbHolder.db!.query(sql, params as unknown[])).rows,
   tesserixTx: async (fn: (q: unknown) => Promise<unknown>) =>
-    dbHolder.db!.transaction(async (tx) => fn(async (sql: string, params: readonly unknown[] = []) => (await tx.query(sql, params as unknown[])).rows)),
+    dbHolder.db!.transaction(async (tx) =>
+      fn(async (sql: string, params: readonly unknown[] = []) => {
+        dbHolder.txSql.push(sql);
+        return (await tx.query(sql, params as unknown[])).rows;
+      }),
+    ),
 }));
 // Runs the operation and keeps what it would audit, like the real one minus the database.
 const audited: { actor: string; target?: string; action: string; summary?: unknown }[] = [];
-vi.mock("@/lib/db/audit-repo", () => ({
+vi.mock("@/lib/db/audit-repo", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/db/audit-repo")>()),
   auditedOperation: vi.fn(async (spec: { actor: string; target?: string; operation: () => Promise<unknown>; describe: (r: unknown) => { action: string; summary: unknown } }) => {
     const result = await spec.operation();
     const d = spec.describe(result);
+    // Like the real one: the audit row is written after the operation, and can fail.
+    if (dbHolder.auditFails) throw new (await import("@/lib/db/audit-repo")).AuditWriteError(new Error("db down"));
     audited.push({ actor: spec.actor, target: spec.target, action: d.action, summary: d.summary });
     return result;
   }),
@@ -66,6 +74,8 @@ const active = async () =>
 beforeEach(async () => {
   vi.clearAllMocks();
   audited.length = 0;
+  dbHolder.txSql.length = 0;
+  dbHolder.auditFails = false;
   await db.exec(`DELETE FROM billing_switches`);
   vi.mocked(getCurrentSession).mockResolvedValue({ sub: "sub-1" } as never);
   vi.mocked(checkOperatorCapabilityLive).mockResolvedValue(undefined);
@@ -126,6 +136,20 @@ describe("cutAiAction", () => {
     expect(row).toEqual({ actor: "sub-1", reason: REASON });
   });
 
+  it("takes the denylist lock first, so it can't race the cap check", async () => {
+    await cutAiAction({ appId: "mark8ly-development", reason: REASON, confirm: "" });
+    expect(dbHolder.txSql[0]).toBe("SELECT pg_advisory_xact_lock(hashtext('billing_switches_denylist'))");
+  });
+
+  it("says the switch happened when only its audit record failed", async () => {
+    dbHolder.auditFails = true;
+    expect(await cutAiAction({ appId: "mark8ly-development", reason: REASON, confirm: "" })).toEqual({
+      ok: false,
+      message: "AI was cut, but its audit record didn't save. Tell an admin.",
+    });
+    expect(await active()).toEqual(["mark8ly-development"]);
+  });
+
   it("refuses to cut an app that is already cut", async () => {
     await cutAiAction({ appId: "mark8ly-development", reason: REASON, confirm: "" });
     expect(await cutAiAction({ appId: "mark8ly-development", reason: REASON, confirm: "" })).toEqual({
@@ -163,6 +187,12 @@ describe("restoreAiAction", () => {
       )
     ).rows;
     expect(row).toEqual({ restored_by: "sub-1", restore_reason: REASON });
+  });
+
+  it("takes the denylist lock first", async () => {
+    dbHolder.txSql.length = 0;
+    await restoreAiAction({ appId: "mark8ly-development", reason: REASON, confirm: "", allowOverCap: false });
+    expect(dbHolder.txSql[0]).toBe("SELECT pg_advisory_xact_lock(hashtext('billing_switches_denylist'))");
   });
 
   it("refuses to restore an app that isn't cut", async () => {

@@ -12,8 +12,8 @@ export interface SwitchTarget {
   readonly gatewayActor: string | null;
   readonly production: boolean;
   readonly cut: boolean;
-  /** The app has an AI cap and this month's AI is at or over it. */
-  readonly overCap: boolean;
+  /** The app has an AI cap; restoring may need allow over cap (the server decides). */
+  readonly capped: boolean;
 }
 
 /** Cut AI… or Restore AI… for one app, with its confirm dialog. */
@@ -82,7 +82,7 @@ export function SwitchControl({ target }: { readonly target: SwitchTarget }) {
               <Input id={`${id}-confirm-id`} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
             </div>
           ) : null}
-          {restoring && target.overCap ? (
+          {restoring && target.capped ? (
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={allowOverCap} onChange={(e) => setAllowOverCap(e.target.checked)} />
               Allow over cap this month

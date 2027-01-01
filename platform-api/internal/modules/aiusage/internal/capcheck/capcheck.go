@@ -28,6 +28,10 @@ func EnforceCaps(ctx context.Context, db *pgxpool.Pool, put Put, now time.Time) 
 	month := monthStart.Format("2006-01")
 
 	err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		// The console's Cut AI and Restore take the same lock: one denylist writer at a time.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('billing_switches_denylist'))`); err != nil {
+			return fmt.Errorf("capcheck: waiting for the denylist lock: %w", err)
+		}
 		rows, err := tx.Query(ctx, `
 			SELECT a.id, a.ai_cap_usd::float8
 			  FROM billing_apps a

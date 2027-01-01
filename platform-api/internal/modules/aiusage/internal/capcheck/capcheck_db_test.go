@@ -170,3 +170,27 @@ func TestAFailedWriteRollsTheCutsBack(t *testing.T) {
 		t.Errorf("audit rows = %d", n)
 	}
 }
+
+// The console's Cut AI and Restore take the same lock, so two writers can't leave the list missing a cut.
+func TestWaitsForTheDenylistLock(t *testing.T) {
+	pool := setup(t, 10)
+	spend(t, pool, actor, 12, now.Add(-time.Hour))
+	holder, err := pool.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Rollback(context.Background())
+	if _, err := holder.Exec(context.Background(), `SELECT pg_advisory_xact_lock(hashtext('billing_switches_denylist'))`); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	var rec recorder
+
+	if _, err := EnforceCaps(ctx, pool, rec.put, now); err == nil {
+		t.Fatal("ran while another writer held the denylist lock")
+	}
+	if len(rec.values) != 0 {
+		t.Errorf("put = %v", rec.values)
+	}
+}

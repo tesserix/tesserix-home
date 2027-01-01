@@ -171,4 +171,19 @@ describe("BillingView", () => {
     fireEvent.change(within(dialog).getByLabelText("Type mark8ly-production to confirm"), { target: { value: "mark8ly-production" } });
     expect(confirm).toBeEnabled();
   });
+
+  it("offers allow over cap for a cut, capped app even when usage is unavailable", () => {
+    const capped = [{ ...APPS[0], gatewayActor: "yes-api", aiCapUsd: 50 }, APPS[1]];
+    const switches = [{ appId: "yes-hospital", switch: "cut-ai" as const, actor: "system:ai-cap", reason: "monthly AI cap of $50.00 reached", appliedAt: "2027-01-01T05:00:00.000Z" }];
+    render(<BillingView result={ok} apps={capped} ai="unavailable" switches={switches} canSwitch />);
+    fireEvent.click(screen.getByRole("button", { name: "Restore AI…" }));
+    expect(within(screen.getByRole("dialog")).getByLabelText("Allow over cap this month")).toBeInTheDocument();
+  });
+
+  it("says status is unknown and offers no switches when switches can't be read", () => {
+    render(<BillingView result={ok} apps={APPS} ai={AI} switches="unavailable" canSwitch />);
+    expect(screen.getAllByText("Status unknown").length).toBe(2);
+    expect(screen.queryByRole("button", { name: /Cut AI|Restore AI/ })).toBeNull();
+    expect(screen.getByText("Apps switched off").parentElement!.parentElement).toHaveTextContent("unknown");
+  });
 });
