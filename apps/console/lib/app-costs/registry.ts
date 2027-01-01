@@ -15,6 +15,17 @@ export interface BillingApp {
   readonly production: boolean;
   readonly aiCapUsd: number | null;
   readonly hostingFeeUsd: number | null;
+  /** The app's caller name at agentgateway; null = no AI caller, so no Cut AI. */
+  readonly gatewayActor: string | null;
+}
+
+/** An unrestored row of `billing_switches`. */
+export interface ActiveSwitch {
+  readonly appId: string;
+  readonly switch: "cut-ai";
+  readonly actor: string;
+  readonly reason: string;
+  readonly appliedAt: string;
 }
 
 interface Row {
@@ -28,6 +39,7 @@ interface Row {
   production: boolean;
   ai_cap_usd: string | number | null;
   hosting_fee_usd: string | number | null;
+  gateway_actor: string | null;
 }
 
 // numeric arrives as a string from pg.
@@ -36,7 +48,7 @@ const money = (v: string | number | null) => (v === null ? null : Number(v));
 /** Client apps first, then Tesserix apps; each group by id, so an app's environments sit together. */
 export async function listBillingApps(): Promise<BillingApp[]> {
   const rows = await tesserixQuery<Row>(
-    `SELECT id, name, kind, client_name, account_id, cost_key, ai_product, production, ai_cap_usd, hosting_fee_usd
+    `SELECT id, name, kind, client_name, account_id, cost_key, ai_product, production, ai_cap_usd, hosting_fee_usd, gateway_actor
        FROM billing_apps
       ORDER BY (kind = 'client') DESC, id`,
   );
@@ -51,5 +63,19 @@ export async function listBillingApps(): Promise<BillingApp[]> {
     production: r.production,
     aiCapUsd: money(r.ai_cap_usd),
     hostingFeeUsd: money(r.hosting_fee_usd),
+    gatewayActor: r.gateway_actor,
+  }));
+}
+
+export async function listActiveSwitches(): Promise<ActiveSwitch[]> {
+  const rows = await tesserixQuery<{ app_id: string; switch: "cut-ai"; actor: string; reason: string; applied_at: Date }>(
+    `SELECT app_id, switch, actor, reason, applied_at FROM billing_switches WHERE restored_at IS NULL ORDER BY applied_at`,
+  );
+  return rows.map((r) => ({
+    appId: r.app_id,
+    switch: r.switch,
+    actor: r.actor,
+    reason: r.reason,
+    appliedAt: new Date(r.applied_at).toISOString(),
   }));
 }

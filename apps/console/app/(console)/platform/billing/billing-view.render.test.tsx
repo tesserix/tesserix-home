@@ -28,6 +28,7 @@ const app = (over: Partial<BillingApp> & Pick<BillingApp, "id" | "name" | "kind"
   production: true,
   aiCapUsd: null,
   hostingFeeUsd: null,
+  gatewayActor: null,
   ...over,
 });
 
