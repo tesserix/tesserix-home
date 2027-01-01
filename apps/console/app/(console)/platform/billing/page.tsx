@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * What each client and Tesserix app costs to run (`billing`, enforced by the
- * console layout gate). Reads Cloud costs' stored snapshot and the AI
- * gateway's usage; no Cost Explorer call of its own.
+ * console layout gate). Reads Cloud costs' snapshot (which refreshes from Cost
+ * Explorer when 6 hours old, shared with that page) and the AI gateway's usage.
  */
 export default async function BillingPage() {
   const [result, apps, ai] = await Promise.all([

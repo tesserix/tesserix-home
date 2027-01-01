@@ -44,8 +44,10 @@ export function appCosts(
   const clientTagged = new Map(clientApps.map((a) => [a.id, tagged(a)]));
   const share = (app: BillingApp, pick: "monthToDate" | "lastMonth", pool: number) => {
     if (!clientTagged.has(app.id) || pool === 0) return 0;
-    const sum = [...clientTagged.values()].reduce((s, t) => s + t[pick], 0);
-    return sum === 0 ? pool / clientApps.length : (pool * clientTagged.get(app.id)![pick]) / sum;
+    // A refund can make an app's month negative; it weighs as zero in the split.
+    const weight = (t: { monthToDate: number; lastMonth: number }) => Math.max(0, t[pick]);
+    const sum = [...clientTagged.values()].reduce((s, t) => s + weight(t), 0);
+    return sum === 0 ? pool / clientApps.length : (pool * weight(clientTagged.get(app.id)!)) / sum;
   };
 
   return apps.map((app) => {

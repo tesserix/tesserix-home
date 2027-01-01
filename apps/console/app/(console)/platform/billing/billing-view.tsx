@@ -60,8 +60,15 @@ export function BillingView({
         </p>
       ) : null}
 
+      {result.snapshot.untaggedMonths.includes(result.snapshot.currentMonth) ? (
+        <p className="rounded-md border border-border px-3 py-2 text-[13px]">
+          No product tags in this month&apos;s bill yet, so each app&apos;s hosting reads $0.00 and the cost sits
+          under shared on Cloud costs. AWS catches up within a day.
+        </p>
+      ) : null}
+
       <div className="grid gap-3 sm:grid-cols-3">
-        <StatTile label="This month, all apps" value={usd(monthToDate)} />
+        <StatTile label="This month, all apps (estimate)" value={usd(monthToDate)} />
         <StatTile label="Client apps" value={String(clients.length)} />
         <StatTile label="Tesserix apps" value={String(tesserix.length)} />
       </div>
@@ -79,7 +86,8 @@ export function BillingView({
         Estimates · as of {utc(result.fetchedAt)}. Hosting is the app&apos;s <code>sst:app</code> cost in its
         account. A client app also carries a share of the clients account&apos;s untagged cost, split by hosting
         (evenly when none has any); Tesserix accounts&apos; untagged cost stays on Cloud costs. AI is the
-        gateway&apos;s estimate for the last 30 days, so it is not in the total.
+        gateway&apos;s estimate for the last 30 days, so it is not in the total; the gateway does not record an
+        environment, so a product&apos;s development calls count on its production row.
       </p>
     </div>
   );

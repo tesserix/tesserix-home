@@ -41,7 +41,7 @@ export function BillingTable({ label, rows }: { readonly label: string; readonly
     { key: "status", header: "Status", cell: (row) => row.status },
     { key: "hosting", header: "Hosting · to date", cell: money((r) => r.hosting) },
     { key: "shared", header: "Shared · to date", cell: money((r) => r.shared) },
-    { key: "total", header: "Total · to date", cell: money((r) => r.total) },
+    { key: "total", header: "Total · to date (estimate)", cell: money((r) => r.total) },
     { key: "lastMonth", header: "Hosting · last month", cell: money((r) => r.lastMonth) },
     { key: "ai", header: "AI · last 30 days", cell: money((r) => r.ai) },
   ];

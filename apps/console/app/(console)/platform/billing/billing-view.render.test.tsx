@@ -101,4 +101,16 @@ describe("BillingView", () => {
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getByText(/Couldn't read the app list/)).toBeInTheDocument();
   });
+
+  it("explains a month without product tags instead of showing $0.00 hosting as fact", () => {
+    const untagged = { ...ok, snapshot: { ...SNAPSHOT, untaggedMonths: [SNAPSHOT.currentMonth] } };
+    render(<BillingView result={untagged} apps={APPS} ai={AI} />);
+    expect(screen.getByText(/No product tags in this month's bill yet/)).toBeInTheDocument();
+  });
+
+  it("labels the month's total as an estimate", () => {
+    render(<BillingView result={ok} apps={APPS} ai={AI} />);
+    expect(screen.getByText("This month, all apps (estimate)")).toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader", { name: "Total · to date (estimate)" })).toHaveLength(2);
+  });
 });
