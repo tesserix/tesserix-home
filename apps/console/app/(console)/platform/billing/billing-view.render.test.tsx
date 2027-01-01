@@ -14,6 +14,7 @@ vi.mock("./actions", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import type { CostSnapshot } from "@/lib/costs/assemble";
 import type { BillingApp } from "@/lib/app-costs/registry";
+import userEvent from "@testing-library/user-event";
 import { BillingView } from "./billing-view";
 
 const SNAPSHOT: CostSnapshot = {
@@ -55,27 +56,38 @@ const AI = [{ key: "mark8ly-api-production", requests: 10, tokens: { input: 0, o
 
 const ok = { state: "ok" as const, snapshot: SNAPSHOT, fetchedAt: SNAPSHOT.generatedAt, stale: false };
 
+/** The Client apps and Tesserix apps tables sit on tabs: open the right one, then return its table. */
+function table(name: "Client apps" | "Tesserix apps"): HTMLElement {
+  const tab = screen.getByRole("tab", { name: new RegExp(name) });
+  if (tab.getAttribute("aria-selected") !== "true") fireEvent.click(tab);
+  return screen.getByRole("table", { name });
+}
+
 describe("BillingView", () => {
   it("lines up both tables' columns, with money headers over their right-aligned figures", () => {
     render(<BillingView result={ok} apps={APPS} ai={AI} />);
-    for (const table of screen.getAllByRole("table")) {
-      expect(table).toHaveClass("table-fixed");
-      expect(within(table).getByRole("columnheader", { name: "Hosting · to date" })).toHaveClass("text-right");
-      expect(within(table).getByRole("columnheader", { name: "App" })).not.toHaveClass("text-right");
-    }
-    const widths = screen.getAllByRole("table").map((t) => within(t).getAllByRole("columnheader").map((h) => h.className));
+    const widths = (["Client apps", "Tesserix apps"] as const).map((name) => {
+      const t = table(name);
+      expect(t).toHaveClass("table-fixed");
+      expect(within(t).getByRole("columnheader", { name: "Hosting · to date" })).toHaveClass("text-right");
+      expect(within(t).getByRole("columnheader", { name: "App" })).not.toHaveClass("text-right");
+      return within(t).getAllByRole("columnheader").map((h) => h.className);
+    });
     expect(widths[0]).toEqual(widths[1]);
   });
 
-  it("lists client apps before Tesserix apps", () => {
+  it("puts client apps and Tesserix apps on their own tabs, client apps first", async () => {
     render(<BillingView result={ok} apps={APPS} ai={AI} />);
-    const tables = screen.getAllByRole("table");
-    expect(tables.map((t) => t.getAttribute("aria-label"))).toEqual(["Client apps", "Tesserix apps"]);
+    const tabs = within(screen.getByRole("tablist", { name: "Apps" })).getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["Client apps 1", "Tesserix apps 1"]);
+    expect(screen.getAllByRole("table").map((t) => t.getAttribute("aria-label"))).toEqual(["Client apps"]);
+    await userEvent.click(screen.getByRole("tab", { name: /Tesserix apps/ }));
+    expect(screen.getAllByRole("table").map((t) => t.getAttribute("aria-label"))).toEqual(["Tesserix apps"]);
   });
 
   it("shows a client app's hosting, its share of the clients account and the total, in USD", () => {
     render(<BillingView result={ok} apps={APPS} ai={AI} />);
-    const row = within(screen.getByRole("table", { name: "Client apps" })).getByText("YES Hospital").closest("tr")!;
+    const row = within(table("Client apps")).getByText("YES Hospital").closest("tr")!;
     expect(row).toHaveTextContent("YES Hospital & Research Centre");
     expect(row).toHaveTextContent("$1.50"); // hosting this month
     expect(row).toHaveTextContent("$4.00"); // hosting last month
@@ -86,13 +98,13 @@ describe("BillingView", () => {
 
   it("shows AI for the last 30 days, and a dash for an app without AI", () => {
     render(<BillingView result={ok} apps={APPS} ai={AI} />);
-    expect(within(screen.getByRole("table", { name: "Tesserix apps" })).getByText("mark8ly").closest("tr")).toHaveTextContent("$3.25");
-    expect(within(screen.getByRole("table", { name: "Client apps" })).getByText("YES Hospital").closest("tr")).toHaveTextContent("—");
+    expect(within(table("Tesserix apps")).getByText("mark8ly").closest("tr")).toHaveTextContent("$3.25");
+    expect(within(table("Client apps")).getByText("YES Hospital").closest("tr")).toHaveTextContent("—");
   });
 
   it("still shows hosting when AI usage is unavailable", () => {
     render(<BillingView result={ok} apps={APPS} ai="unavailable" />);
-    const row = within(screen.getByRole("table", { name: "Tesserix apps" })).getByText("mark8ly").closest("tr")!;
+    const row = within(table("Tesserix apps")).getByText("mark8ly").closest("tr")!;
     expect(row).toHaveTextContent("unavailable");
     expect(row).toHaveTextContent("$60.00");
   });
@@ -137,14 +149,16 @@ describe("BillingView", () => {
   it("labels the month's total as an estimate", () => {
     render(<BillingView result={ok} apps={APPS} ai={AI} />);
     expect(screen.getByText("This month, all apps (estimate)")).toBeInTheDocument();
-    expect(screen.getAllByRole("columnheader", { name: "Total · to date (estimate)" })).toHaveLength(2);
+    for (const name of ["Client apps", "Tesserix apps"] as const) {
+      expect(within(table(name)).getByRole("columnheader", { name: "Total · to date (estimate)" })).toBeInTheDocument();
+    }
   });
 
   it("shows a capped app's use of its cap, and warns near it", () => {
     const capped = [{ ...APPS[0], gatewayActor: "yes-api", aiCapUsd: 50 }, APPS[1]];
     const ai = [...AI, { ...AI[0], key: "yes-api", costUsd: 41 }];
     render(<BillingView result={ok} apps={capped} ai={ai} />);
-    const row = within(screen.getByRole("table", { name: "Client apps" })).getByText("YES Hospital").closest("tr")!;
+    const row = within(table("Client apps")).getByText("YES Hospital").closest("tr")!;
     expect(row).toHaveTextContent("$41.00 of $50.00 (82%)");
     expect(row).toHaveTextContent("near cap");
   });
@@ -152,7 +166,7 @@ describe("BillingView", () => {
   it("shows who cut an app's AI, when and why", () => {
     const switches = [{ appId: "mark8ly-production", switch: "cut-ai" as const, actor: "Mahesh", reason: "runaway agent loop", appliedAt: "2027-01-01T05:00:00.000Z", state: "on" as const, steps: [] }];
     render(<BillingView result={ok} apps={APPS} ai={AI} switches={switches} />);
-    const row = within(screen.getByRole("table", { name: "Tesserix apps" })).getByText("mark8ly").closest("tr")!;
+    const row = within(table("Tesserix apps")).getByText("mark8ly").closest("tr")!;
     expect(row).toHaveTextContent("AI cut");
     expect(row).toHaveTextContent("Mahesh · 2027-01-01 05:00 UTC · runaway agent loop");
     expect(screen.getByText("Apps switched off").parentElement!.parentElement).toHaveTextContent("1");
@@ -161,29 +175,31 @@ describe("BillingView", () => {
   it("names the monthly cap when it cut an app", () => {
     const switches = [{ appId: "mark8ly-production", switch: "cut-ai" as const, actor: "system:ai-cap", reason: "monthly AI cap of $50.00 reached", appliedAt: "2027-01-01T05:00:00.000Z", state: "on" as const, steps: [] }];
     render(<BillingView result={ok} apps={APPS} ai={AI} switches={switches} />);
-    expect(screen.getByText("AI cut by the monthly cap")).toBeInTheDocument();
+    expect(within(table("Tesserix apps")).getByText("AI cut by the monthly cap")).toBeInTheDocument();
   });
 
   it("offers no switches without kill-switch", () => {
     render(<BillingView result={ok} apps={APPS} ai={AI} />);
-    expect(screen.queryByRole("button", { name: /Cut AI|Restore AI/ })).toBeNull();
+    for (const name of ["Client apps", "Tesserix apps"] as const) {
+      expect(within(table(name)).queryByRole("button", { name: /Cut AI|Restore AI/ })).toBeNull();
+    }
   });
 
   it("offers Cut AI for an app with a caller, and explains why not for one without", () => {
     render(<BillingView result={ok} apps={APPS} ai={AI} canSwitch />);
-    expect(screen.getByRole("button", { name: "Cut AI…" })).toBeEnabled();
-    expect(screen.getByText("no AI caller")).toBeInTheDocument();
+    expect(within(table("Client apps")).getByText("no AI caller")).toBeInTheDocument();
+    expect(within(table("Tesserix apps")).getByRole("button", { name: "Cut AI…" })).toBeEnabled();
   });
 
   it("offers Restore AI for a cut app", () => {
     const switches = [{ appId: "mark8ly-production", switch: "cut-ai" as const, actor: "Mahesh", reason: "runaway agent loop", appliedAt: "2027-01-01T05:00:00.000Z", state: "on" as const, steps: [] }];
     render(<BillingView result={ok} apps={APPS} ai={AI} switches={switches} canSwitch />);
-    expect(screen.getByRole("button", { name: "Restore AI…" })).toBeEnabled();
+    expect(within(table("Tesserix apps")).getByRole("button", { name: "Restore AI…" })).toBeEnabled();
   });
 
   it("asks for a reason and, for production, the typed id before it cuts", () => {
     render(<BillingView result={ok} apps={APPS} ai={AI} canSwitch />);
-    fireEvent.click(screen.getByRole("button", { name: "Cut AI…" }));
+    fireEvent.click(within(table("Tesserix apps")).getByRole("button", { name: "Cut AI…" }));
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("Block mark8ly-api-production at the AI gateway; its calls get 403 within a minute.");
     const confirm = within(dialog).getByRole("button", { name: "Cut AI" });
@@ -204,8 +220,12 @@ describe("BillingView", () => {
 
   it("says status is unknown and offers no switches when switches can't be read", () => {
     render(<BillingView result={ok} apps={APPS} ai={AI} switches="unavailable" canSwitch />);
-    expect(screen.getAllByText("Status unknown").length).toBe(2);
-    expect(screen.queryByRole("button", { name: /Cut AI|Restore AI/ })).toBeNull();
+    for (const name of ["Client apps", "Tesserix apps"] as const) {
+      expect(within(table(name)).getByText("Status unknown")).toBeInTheDocument();
+    }
+    for (const name of ["Client apps", "Tesserix apps"] as const) {
+      expect(within(table(name)).queryByRole("button", { name: /Cut AI|Restore AI/ })).toBeNull();
+    }
     expect(screen.getByText("Apps switched off").parentElement!.parentElement).toHaveTextContent("unknown");
   });
 
@@ -220,7 +240,7 @@ describe("BillingView", () => {
         { appId: "mark8ly-production", switch: "offline" as const, actor: "Samyak", reason: "storefront incident", appliedAt: at, state: "on" as const, steps: [] },
       ];
       render(<BillingView result={ok} apps={wired} ai={AI} switches={switches} />);
-      const row = within(screen.getByRole("table", { name: "Tesserix apps" })).getByText("mark8ly").closest("tr")!;
+      const row = within(table("Tesserix apps")).getByText("mark8ly").closest("tr")!;
       expect(row).toHaveTextContent("Offline · AI cut");
       expect(row).toHaveTextContent("Samyak · 2027-01-01 05:00 UTC · storefront incident");
       expect(row).toHaveTextContent("Mahesh · 2027-01-01 05:00 UTC · runaway agent loop");
@@ -230,21 +250,21 @@ describe("BillingView", () => {
     it("offers Offline beside Cut AI, and Restore for the active one", () => {
       const switches = [{ appId: "mark8ly-production", switch: "offline" as const, actor: "Samyak", reason: "storefront incident", appliedAt: at, state: "on" as const, steps: [] }];
       render(<BillingView result={ok} apps={wired} ai={AI} switches={switches} canSwitch offlineDescriptions={describeOffline} />);
-      const row = within(screen.getByRole("table", { name: "Tesserix apps" })).getByText("mark8ly").closest("tr")!;
+      const row = within(table("Tesserix apps")).getByText("mark8ly").closest("tr")!;
       expect(within(row).getByRole("button", { name: "Cut AI…" })).toBeEnabled();
       expect(within(row).getByRole("button", { name: "Bring back online…" })).toBeEnabled();
     });
 
     it("says not wired for an app without an offline target", () => {
       render(<BillingView result={ok} apps={wired} ai={AI} canSwitch offlineDescriptions={describeOffline} />);
-      const row = within(screen.getByRole("table", { name: "Client apps" })).getByText("YES Hospital").closest("tr")!;
+      const row = within(table("Client apps")).getByText("YES Hospital").closest("tr")!;
       expect(row).toHaveTextContent("Offline not wired");
       expect(within(row).queryByRole("button", { name: /Offline/ })).toBeNull();
     });
 
     it("says what Offline will do, and asks for a reason and the typed id", () => {
       render(<BillingView result={ok} apps={wired} ai={AI} canSwitch offlineDescriptions={describeOffline} />);
-      fireEvent.click(screen.getByRole("button", { name: "Take offline…" }));
+      fireEvent.click(within(table("Tesserix apps")).getByRole("button", { name: "Take offline…" }));
       const dialog = screen.getByRole("dialog");
       expect(dialog).toHaveTextContent("Turn on mark8ly's production maintenance for storefront, admin and onboarding");
       const confirm = within(dialog).getByRole("button", { name: "Take offline" });
@@ -257,7 +277,7 @@ describe("BillingView", () => {
     it("says when maintenance was turned off elsewhere while Offline is on", () => {
       const switches = [{ appId: "mark8ly-production", switch: "offline" as const, actor: "Samyak", reason: "storefront incident", appliedAt: at, state: "on" as const, steps: [] }];
       render(<BillingView result={ok} apps={wired} ai={AI} switches={switches} offlineDrift={["mark8ly-production"]} />);
-      const row = within(screen.getByRole("table", { name: "Tesserix apps" })).getByText("mark8ly").closest("tr")!;
+      const row = within(table("Tesserix apps")).getByText("mark8ly").closest("tr")!;
       expect(row).toHaveTextContent("Offline (maintenance was turned off elsewhere; restore to clear)");
     });
 
@@ -266,7 +286,7 @@ describe("BillingView", () => {
       vi.mocked(restoreOfflineAction).mockResolvedValue({ ok: true, notice: "Restored. mark8ly's maintenance was changed since, so it is still on." });
       const switches = [{ appId: "mark8ly-production", switch: "offline" as const, actor: "Samyak", reason: "storefront incident", appliedAt: at, state: "on" as const, steps: [] }];
       render(<BillingView result={ok} apps={wired} ai={AI} switches={switches} canSwitch offlineDescriptions={describeOffline} />);
-      fireEvent.click(screen.getByRole("button", { name: "Bring back online…" }));
+      fireEvent.click(within(table("Tesserix apps")).getByRole("button", { name: "Bring back online…" }));
       const dialog = screen.getByRole("dialog");
       fireEvent.change(within(dialog).getByLabelText("Reason"), { target: { value: "incident resolved now" } });
       fireEvent.change(within(dialog).getByLabelText("Type mark8ly-production to confirm"), { target: { value: "mark8ly-production" } });
@@ -310,7 +330,7 @@ describe("BillingView", () => {
       ...over,
     });
     const row = () =>
-      within(screen.getByRole("table", { name: "Tesserix apps" }))
+      within(table("Tesserix apps"))
         .getByText("mark8ly")
         .closest("tr")!;
 
@@ -404,7 +424,7 @@ describe("BillingView", () => {
           offlineDescriptions={offlineDescriptions}
         />,
       );
-      const yes = within(screen.getByRole("table", { name: "Client apps" }))
+      const yes = within(table("Client apps"))
         .getByText("YES Hospital")
         .closest("tr")!;
       expect(yes).toHaveTextContent("Stop spend not wired");

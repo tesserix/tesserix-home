@@ -5,6 +5,7 @@ import type { AiUsageBreakdownRow } from "@/lib/ai-usage";
 import { appCosts, type AppCostRow } from "@/lib/app-costs/true-cost";
 import type { ActiveSwitch, BillingApp } from "@/lib/app-costs/registry";
 import type { CostSnapshotResult } from "@/lib/costs/snapshot";
+import { SurfaceTabs } from "@/components/kit/surface-tabs";
 import { BillingTable, type BillingTableRow } from "./billing-table";
 
 /** The Billing page body: each app's estimated true cost, its status and, for kill-switch holders, its switches. */
@@ -103,14 +104,23 @@ export function BillingView({
         <StatTile label="Apps switched off" value={switchedOff} />
       </div>
 
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium">Client apps</h2>
-        <BillingTable label="Client apps" rows={clients.map(tableRow)} />
-      </section>
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium">Tesserix apps</h2>
-        <BillingTable label="Tesserix apps" rows={tesserix.map(tableRow)} />
-      </section>
+      <SurfaceTabs
+        label="Apps"
+        tabs={[
+          {
+            id: "clients",
+            label: "Client apps",
+            badge: clients.length,
+            content: <BillingTable label="Client apps" rows={clients.map(tableRow)} />,
+          },
+          {
+            id: "tesserix",
+            label: "Tesserix apps",
+            badge: tesserix.length,
+            content: <BillingTable label="Tesserix apps" rows={tesserix.map(tableRow)} />,
+          },
+        ]}
+      />
 
       <p className="text-[12px] text-muted-foreground">
         Estimates · as of {utc(result.fetchedAt)}. Hosting is the app&apos;s <code>sst:app</code> cost in its account. A client app also
