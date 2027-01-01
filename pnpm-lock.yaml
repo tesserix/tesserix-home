@@ -75,9 +75,15 @@ importers:
       '@aws-sdk/client-cost-explorer':
         specifier: ^3.1190.0
         version: 3.1190.0
+      '@aws-sdk/client-lambda':
+        specifier: 3.1188.0
+        version: 3.1188.0
       '@aws-sdk/client-organizations':
         specifier: ^3.1190.0
         version: 3.1190.0
+      '@aws-sdk/client-resource-groups-tagging-api':
+        specifier: 3.1188.0
+        version: 3.1188.0
       '@aws-sdk/client-ssm':
         specifier: 3.1188.0
         version: 3.1188.0
@@ -604,6 +610,10 @@ packages:
 
   '@aws-sdk/client-organizations@3.1190.0':
     resolution: {integrity: sha512-VyW88ZNW6UXnWX7f6fYokQ8my17in/Y1xqUTqPbwsmuyZtZgeZEaWucDA7Ls2cFH+QrweIrK1Uu6F1a5LvxEhA==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/client-resource-groups-tagging-api@3.1188.0':
+    resolution: {integrity: sha512-Uyz1UsoSSCE+4CYk4m7OXStv7DiUdTDQl6ozxBRMp7VbIgKhMtECW4WUJEikvBFqEy5GJxas8OAP7X7OGfL2zg==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-ssm@3.1188.0':
@@ -4242,6 +4252,7 @@ packages:
 
   fontfaceobserver@2.3.0:
     resolution: {integrity: sha512-6FPvD/IVyT4ZlNe7Wcn5Fb/4ChigpucKYSvD6a+0iMoLn2inpo711eyIcKjmDtE5XNcgAkSH9uN/nfAeZzHEfg==}
+    deprecated: No longer maintained. All modern browsers support the CSS Font Loading API (document.fonts and FontFace); use that instead.
 
   for-each@0.3.5:
     resolution: {integrity: sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==}
@@ -6745,6 +6756,17 @@ snapshots:
       '@smithy/types': 4.21.0
       tslib: 2.8.1
 
+  '@aws-sdk/client-resource-groups-tagging-api@3.1188.0':
+    dependencies:
+      '@aws-sdk/core': 3.982.0
+      '@aws-sdk/credential-provider-node': 3.973.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.0
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.21.0
+      tslib: 2.8.1
+
   '@aws-sdk/client-ssm@3.1188.0':
     dependencies:
       '@aws-sdk/core': 3.982.0
@@ -8904,7 +8926,9 @@ snapshots:
       metro-runtime: 0.84.4
     transitivePeerDependencies:
       - '@babel/core'
+      - bufferutil
       - supports-color
+      - utf-8-validate
 
   '@react-native/normalize-colors@0.85.3': {}
 

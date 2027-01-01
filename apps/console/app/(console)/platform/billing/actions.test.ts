@@ -24,6 +24,16 @@ vi.mock("@/lib/app-switches/offline", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/app-switches/offline")>()),
   offlineDriver: vi.fn(() => driver),
 }));
+const spend = vi.hoisted(() => ({
+  snapshot: vi.fn(async (): Promise<unknown> => ({ functions: [{ name: "server", reserved: null }] })),
+  stop: vi.fn(async (): Promise<{ name: string; ok: boolean; detail?: string }[]> => []),
+  restore: vi.fn(async (): Promise<{ name: string; ok: boolean; detail?: string }[]> => []),
+  describe: () => "test spend driver",
+}));
+vi.mock("@/lib/app-switches/stop-spend", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/app-switches/stop-spend")>()),
+  stopSpendDriver: vi.fn(() => spend),
+}));
 vi.mock("@/lib/db/tesserix", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/db/tesserix")>()),
   isDatabaseConfigured: () => true,
@@ -55,9 +65,19 @@ import { checkOperatorCapabilityLive } from "@/lib/auth/operator";
 import { putDenylist } from "@/lib/app-switches/denylist";
 import { fetchAiUsageBreakdown } from "@/lib/platform-api";
 import { OfflineRefused, offlineDriver } from "@/lib/app-switches/offline";
-import { cutAiAction, offlineAction, restoreAiAction, restoreOfflineAction } from "./actions";
+import { StopSpendRefused, stopSpendDriver } from "@/lib/app-switches/stop-spend";
+import {
+  cutAiAction,
+  freezeAction,
+  offlineAction,
+  restoreAiAction,
+  restoreAllAction,
+  restoreOfflineAction,
+  resumeSpendAction,
+  stopSpendAction,
+} from "./actions";
 
-const MIGRATIONS = ["0072_billing_apps.sql", "0073_billing_switches.sql", "0074_billing_offline.sql"].map((f) =>
+const MIGRATIONS = ["0072_billing_apps.sql", "0073_billing_switches.sql", "0074_billing_offline.sql", "0075_billing_stop_spend.sql"].map((f) =>
   path.resolve(__dirname, "../../../../../../platform-api/migrations", f),
 );
 
@@ -95,7 +115,18 @@ beforeEach(async () => {
   vi.mocked(fetchAiUsageBreakdown).mockResolvedValue(usage(2) as never);
   driver.takeOffline.mockReset().mockResolvedValue(undefined);
   driver.restore.mockReset().mockResolvedValue("cleared");
+  spend.snapshot.mockReset().mockResolvedValue({ functions: [{ name: "server", reserved: null }] });
+  spend.stop.mockReset().mockResolvedValue([{ name: "server", ok: true }, { name: "images", ok: true }, { name: "revalidation", ok: true }]);
+  spend.restore.mockReset().mockResolvedValue([{ name: "server", ok: true }]);
 });
+
+const switches = async (appId: string) =>
+  (
+    await db.query<{ switch: string; state: string; saved_state: unknown; steps: unknown }>(
+      `SELECT switch, state, saved_state, steps FROM billing_switches WHERE app_id = $1 AND restored_at IS NULL ORDER BY switch`,
+      [appId],
+    )
+  ).rows;
 
 describe("cutAiAction", () => {
   it("checks billing and kill-switch before anything else", async () => {
@@ -343,5 +374,208 @@ describe("restoreOfflineAction", () => {
   it("refuses an app that isn't offline", async () => {
     await restoreOfflineAction(dev);
     expect(await restoreOfflineAction(dev)).toEqual({ ok: false, message: "The app isn't offline." });
+  });
+});
+
+describe("stopSpendAction", () => {
+  const dev = { appId: "mark8ly-development", reason: REASON, confirm: "" };
+
+  it("keeps the gates: billing and kill-switch, the reason, and the production confirm", async () => {
+    await stopSpendAction(dev);
+    expect(vi.mocked(checkOperatorCapabilityLive).mock.calls.map((c) => c[1])).toEqual(["billing", "kill-switch"]);
+    expect(await stopSpendAction({ ...dev, reason: "short" })).toEqual({ ok: false, message: "Give a reason of at least 10 characters." });
+    expect(await stopSpendAction({ appId: "yes-hospital", reason: REASON, confirm: "" })).toEqual({
+      ok: false,
+      message: "Type yes-hospital to confirm.",
+    });
+  });
+
+  it("refuses an app without a stop target, or without Offline to go with it", async () => {
+    expect(await stopSpendAction({ appId: "tesserix-cms", reason: REASON, confirm: "tesserix-cms" })).toEqual({
+      ok: false,
+      message: "Stop spend isn't wired for this app.",
+    });
+    expect(await stopSpendAction({ appId: "yes-hospital", reason: REASON, confirm: "yes-hospital" })).toEqual({
+      ok: false,
+      message: "Stop spend also shows the offline page, and Offline isn't wired for this app yet.",
+    });
+    expect(spend.stop).not.toHaveBeenCalled();
+  });
+
+  it("takes the app offline, saves what it will change, stops it and records every step", async () => {
+    expect(await stopSpendAction(dev)).toEqual({ ok: true });
+    expect(driver.takeOffline).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(stopSpendDriver)).toHaveBeenCalledWith("dev-runtime:mark8ly", "737498657979");
+    expect(spend.stop).toHaveBeenCalledWith({ functions: [{ name: "server", reserved: null }] });
+    expect(await switches("mark8ly-development")).toEqual([
+      { switch: "offline", state: "on", saved_state: null, steps: [] },
+      {
+        switch: "stop-spend",
+        state: "on",
+        saved_state: { functions: [{ name: "server", reserved: null }] },
+        steps: [{ name: "server", ok: true }, { name: "images", ok: true }, { name: "revalidation", ok: true }],
+      },
+    ]);
+    expect(audited.map((a) => [a.action, a.summary])).toEqual([["billing.switch.apply", { stop_spend: 1 }]]);
+  });
+
+  it("reuses an Offline that is already on", async () => {
+    await offlineAction(dev);
+    driver.takeOffline.mockClear();
+    expect(await stopSpendAction(dev)).toEqual({ ok: true });
+    expect(driver.takeOffline).not.toHaveBeenCalled();
+  });
+
+  it("records a partial stop, names the failed step and says Restore undoes the rest", async () => {
+    spend.stop.mockResolvedValue([{ name: "server", ok: true }, { name: "images", ok: false, detail: "TooManyRequestsException" }, { name: "revalidation", ok: true }]);
+    expect(await stopSpendAction(dev)).toEqual({
+      ok: true,
+      notice: "Stopped, but 1 of 3 steps failed: images (TooManyRequestsException). Restore undoes the rest.",
+    });
+    expect((await switches("mark8ly-development")).find((r) => r.switch === "stop-spend")?.state).toBe("partial");
+    expect(audited[0].summary).toEqual({ stop_spend: 1, steps_failed: 1 });
+  });
+
+  it("says nothing was stopped when every step failed, and keeps the row so Restore can clear it", async () => {
+    spend.stop.mockResolvedValue([{ name: "mark8ly development runtime", ok: false, detail: "DevRuntimeUnavailableError" }]);
+    expect(await stopSpendAction(dev)).toEqual({
+      ok: false,
+      message: "Spend wasn't stopped: mark8ly development runtime (DevRuntimeUnavailableError). The app is offline; Restore everything brings it back.",
+    });
+    expect((await switches("mark8ly-development")).map((r) => [r.switch, r.state])).toEqual([["offline", "on"], ["stop-spend", "partial"]]);
+  });
+
+  it("changes nothing when the snapshot is refused", async () => {
+    spend.snapshot.mockRejectedValue(new StopSpendRefused("No functions tagged sst:app=mark8ly were found."));
+    expect(await stopSpendAction(dev)).toEqual({ ok: false, message: "No functions tagged sst:app=mark8ly were found." });
+    expect(driver.takeOffline).not.toHaveBeenCalled();
+    expect(await switches("mark8ly-development")).toEqual([]);
+  });
+
+  it("stops nothing when Offline can't be turned on", async () => {
+    driver.takeOffline.mockRejectedValue(new Error("TimeoutError"));
+    expect((await stopSpendAction(dev)).ok).toBe(false);
+    expect(spend.stop).not.toHaveBeenCalled();
+    expect(await switches("mark8ly-development")).toEqual([]);
+  });
+
+  it("refuses an app whose spend is already stopped", async () => {
+    await stopSpendAction(dev);
+    expect(await stopSpendAction(dev)).toEqual({ ok: false, message: "Spend is already stopped for this app." });
+    expect(spend.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes the switches lock for each of its transactions", async () => {
+    await stopSpendAction(dev);
+    expect(dbHolder.txSql.filter((q) => q.includes("pg_advisory_xact_lock")).length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("resumeSpendAction", () => {
+  const dev = { appId: "mark8ly-development", reason: REASON, confirm: "" };
+
+  it("puts back the saved state, clears the row and leaves the app offline", async () => {
+    await stopSpendAction(dev);
+    audited.length = 0;
+    expect(await resumeSpendAction(dev)).toEqual({
+      ok: true,
+      notice: "Spend restored. The app is still offline. Bring it back online when ready.",
+    });
+    expect(spend.restore).toHaveBeenCalledWith({ functions: [{ name: "server", reserved: null }] });
+    expect((await switches("mark8ly-development")).map((r) => r.switch)).toEqual(["offline"]);
+    expect(audited.map((a) => [a.action, a.summary])).toEqual([["billing.switch.restore", { stop_spend: 1 }]]);
+  });
+
+  it("works from a row the stop never finished (applying)", async () => {
+    await db.query(
+      `INSERT INTO billing_switches (app_id, switch, actor, reason, state, saved_state) VALUES ('mark8ly-development', 'stop-spend', 'op', $1, 'applying', $2)`,
+      [REASON, JSON.stringify({ functions: [{ name: "server", reserved: 3 }] })],
+    );
+    expect((await resumeSpendAction(dev)).ok).toBe(true);
+    expect(spend.restore).toHaveBeenCalledWith({ functions: [{ name: "server", reserved: 3 }] });
+  });
+
+  it("keeps the row, marked partial with the failed step, when a restore step fails", async () => {
+    await stopSpendAction(dev);
+    spend.restore.mockResolvedValue([{ name: "server", ok: false, detail: "AccessDeniedException" }]);
+    expect(await resumeSpendAction(dev)).toEqual({
+      ok: false,
+      message: "Spend is still stopped: server (AccessDeniedException) didn't restore. Try again.",
+    });
+    const row = (await switches("mark8ly-development")).find((r) => r.switch === "stop-spend");
+    expect(row).toMatchObject({ state: "partial", steps: [{ name: "server", ok: false, detail: "AccessDeniedException" }] });
+  });
+
+  it("refuses an app whose spend isn't stopped", async () => {
+    expect(await resumeSpendAction(dev)).toEqual({ ok: false, message: "Spend isn't stopped for this app." });
+  });
+});
+
+describe("freezeAction", () => {
+  const dev = { appId: "mark8ly-development", reason: REASON, confirm: "" };
+
+  it("stops spend, takes the app offline and cuts AI", async () => {
+    expect(await freezeAction(dev)).toEqual({ ok: true });
+    expect((await switches("mark8ly-development")).map((r) => r.switch)).toEqual(["cut-ai", "offline", "stop-spend"]);
+    expect(putDenylist).toHaveBeenCalledWith('["mark8ly-api-development"]');
+    expect(audited.map((a) => [a.action, a.summary])).toEqual([["billing.switch.apply", { freeze: 1 }]]);
+  });
+
+  it("keeps the stop when Cut AI is refused, and says why AI wasn't cut", async () => {
+    await db.query(`UPDATE billing_apps SET gateway_actor = NULL WHERE id = 'mark8ly-development'`);
+    try {
+      expect(await freezeAction(dev)).toEqual({
+        ok: true,
+        notice: "Spend stopped and the app is offline. AI wasn't cut: This app has no AI caller to cut.",
+      });
+      expect((await switches("mark8ly-development")).map((r) => r.switch)).toEqual(["offline", "stop-spend"]);
+    } finally {
+      await db.query(`UPDATE billing_apps SET gateway_actor = 'mark8ly-api-development' WHERE id = 'mark8ly-development'`);
+    }
+  });
+
+  it("doesn't cut AI when spend wasn't stopped", async () => {
+    spend.snapshot.mockRejectedValue(new StopSpendRefused("No functions tagged sst:app=mark8ly were found."));
+    expect(await freezeAction(dev)).toEqual({ ok: false, message: "No functions tagged sst:app=mark8ly were found." });
+    expect(putDenylist).not.toHaveBeenCalled();
+  });
+});
+
+describe("restoreAllAction", () => {
+  const dev = { appId: "mark8ly-development", reason: REASON, confirm: "" };
+
+  it("restores Cut AI, then Stop spend, then Offline", async () => {
+    await freezeAction(dev);
+    audited.length = 0;
+    const order: string[] = [];
+    vi.mocked(putDenylist).mockImplementation(async () => void order.push("cut-ai"));
+    spend.restore.mockImplementation(async () => (order.push("stop-spend"), [{ name: "server", ok: true }]));
+    driver.restore.mockImplementation(async () => (order.push("offline"), "cleared"));
+    expect(await restoreAllAction(dev)).toEqual({ ok: true });
+    expect(order).toEqual(["cut-ai", "stop-spend", "offline"]);
+    expect(await switches("mark8ly-development")).toEqual([]);
+    expect(audited.map((a) => [a.action, a.summary])).toEqual([["billing.switch.restore", { restore_all: 1 }]]);
+  });
+
+  it("skips what isn't on", async () => {
+    await offlineAction(dev);
+    expect(await restoreAllAction(dev)).toEqual({ ok: true });
+    expect(spend.restore).not.toHaveBeenCalled();
+    expect(putDenylist).not.toHaveBeenCalled();
+  });
+
+  it("stops at the first failure, says which, and leaves the rest on", async () => {
+    await freezeAction(dev);
+    spend.restore.mockResolvedValue([{ name: "server", ok: false, detail: "AccessDeniedException" }]);
+    expect(await restoreAllAction(dev)).toEqual({
+      ok: false,
+      message: "Stop spend wasn't restored: Spend is still stopped: server (AccessDeniedException) didn't restore. Try again. Already restored: Cut AI.",
+    });
+    expect((await switches("mark8ly-development")).map((r) => r.switch)).toEqual(["offline", "stop-spend"]);
+    expect(driver.restore).not.toHaveBeenCalled();
+  });
+
+  it("refuses an app with nothing on", async () => {
+    expect(await restoreAllAction(dev)).toEqual({ ok: false, message: "Nothing is switched on for this app." });
   });
 });

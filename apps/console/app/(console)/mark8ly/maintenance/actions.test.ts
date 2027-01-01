@@ -7,6 +7,7 @@ vi.mock("@tesserix/platform-auth", async (importOriginal) => ({
 }));
 vi.mock("@/lib/auth/operator", () => ({ checkOperatorCapabilityLive: vi.fn() }));
 vi.mock("@/lib/platform-api", () => ({ putMaintenance: vi.fn() }));
+vi.mock("@/lib/db/tesserix", () => ({ tesserixQuery: vi.fn() }));
 vi.mock("@/lib/dev-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/dev-runtime")>()),
   dispatchDevRuntime: vi.fn(),
@@ -25,6 +26,7 @@ import { CapabilityError, getCurrentSession } from "@tesserix/platform-auth";
 import { checkOperatorCapabilityLive } from "@/lib/auth/operator";
 import { dispatchDevRuntime } from "@/lib/dev-runtime";
 import { putMaintenance } from "@/lib/platform-api";
+import { tesserixQuery } from "@/lib/db/tesserix";
 import { devRuntimeAction, setMaintenanceAction } from "./actions";
 
 const on = { environment: "production" as const, active: true, surfaces: ["storefront", "admin", "onboarding"], message: "", ends_at: null };
@@ -35,6 +37,7 @@ beforeEach(() => {
   vi.mocked(getCurrentSession).mockResolvedValue({ sub: "sub-1", roles: ["platform", "manage-maintenance"] } as never);
   vi.mocked(checkOperatorCapabilityLive).mockResolvedValue(undefined);
   vi.mocked(putMaintenance).mockResolvedValue({} as never);
+  vi.mocked(tesserixQuery).mockResolvedValue([]);
 });
 
 describe("setMaintenanceAction", () => {
@@ -92,6 +95,31 @@ describe("setMaintenanceAction", () => {
 });
 
 describe("devRuntimeAction", () => {
+  it("won't start development while the Billing page has its spend stopped", async () => {
+    vi.mocked(tesserixQuery).mockResolvedValue([{ id: "1" }]);
+    expect(await devRuntimeAction("start")).toEqual({
+      ok: false,
+      message: "Billing has stopped spend for mark8ly development. Bring it back from the Billing page.",
+    });
+    expect(dispatchDevRuntime).not.toHaveBeenCalled();
+    expect(vi.mocked(tesserixQuery).mock.calls[0]?.[1]).toEqual(["mark8ly-development"]);
+  });
+
+  it("still stops development while spend is stopped, without asking Billing", async () => {
+    vi.mocked(tesserixQuery).mockResolvedValue([{ id: "1" }]);
+    expect(await devRuntimeAction("stop")).toEqual({ ok: true });
+    expect(tesserixQuery).not.toHaveBeenCalled();
+  });
+
+  it("won't start development when Billing's switches can't be read", async () => {
+    vi.mocked(tesserixQuery).mockRejectedValue(new Error("db down"));
+    expect(await devRuntimeAction("start")).toEqual({
+      ok: false,
+      message: "Couldn't check the Billing page's switches, so development wasn't started. Try again.",
+    });
+    expect(dispatchDevRuntime).not.toHaveBeenCalled();
+  });
+
   it("checks platform and manage-development, dispatches, and audits who asked", async () => {
     expect(await devRuntimeAction("stop")).toEqual({ ok: true });
     expect(vi.mocked(checkOperatorCapabilityLive).mock.calls.map((c) => c[1])).toEqual(["platform", "manage-development"]);

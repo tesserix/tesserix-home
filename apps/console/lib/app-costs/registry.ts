@@ -19,10 +19,19 @@ export interface BillingApp {
   readonly gatewayActor: string | null;
   /** A CloudFront KeyValueStore ARN or `maintenance:<product>:<environment>`; null = Offline not wired. */
   readonly offlineTarget: string | null;
+  /** `lambda:<sst:app>:<sst:stage>` or `dev-runtime:<product>`; null = Stop spend not wired. */
+  readonly stopTarget: string | null;
 }
 
 /** An unrestored row of `billing_switches`. */
-export type SwitchKind = "cut-ai" | "offline";
+export type SwitchKind = "cut-ai" | "offline" | "stop-spend";
+
+/** One resource's outcome in a stop or restore. */
+export interface SwitchStep {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly detail?: string;
+}
 
 export interface ActiveSwitch {
   readonly appId: string;
@@ -30,6 +39,9 @@ export interface ActiveSwitch {
   readonly actor: string;
   readonly reason: string;
   readonly appliedAt: string;
+  /** `applying` until the steps' outcome is recorded; `partial` when a step failed. */
+  readonly state: "on" | "partial" | "applying";
+  readonly steps: readonly SwitchStep[];
 }
 
 interface Row {
@@ -45,6 +57,7 @@ interface Row {
   hosting_fee_usd: string | number | null;
   gateway_actor: string | null;
   offline_target: string | null;
+  stop_target: string | null;
 }
 
 // numeric arrives as a string from pg.
@@ -53,7 +66,7 @@ const money = (v: string | number | null) => (v === null ? null : Number(v));
 /** Client apps first, then Tesserix apps; each group by id, so an app's environments sit together. */
 export async function listBillingApps(): Promise<BillingApp[]> {
   const rows = await tesserixQuery<Row>(
-    `SELECT id, name, kind, client_name, account_id, cost_key, ai_product, production, ai_cap_usd, hosting_fee_usd, gateway_actor, offline_target
+    `SELECT id, name, kind, client_name, account_id, cost_key, ai_product, production, ai_cap_usd, hosting_fee_usd, gateway_actor, offline_target, stop_target
        FROM billing_apps
       ORDER BY (kind = 'client') DESC, id`,
   );
@@ -70,12 +83,21 @@ export async function listBillingApps(): Promise<BillingApp[]> {
     hostingFeeUsd: money(r.hosting_fee_usd),
     gatewayActor: r.gateway_actor,
     offlineTarget: r.offline_target,
+    stopTarget: r.stop_target,
   }));
 }
 
 export async function listActiveSwitches(): Promise<ActiveSwitch[]> {
-  const rows = await tesserixQuery<{ app_id: string; switch: SwitchKind; actor: string; reason: string; applied_at: Date }>(
-    `SELECT app_id, switch, actor, reason, applied_at FROM billing_switches WHERE restored_at IS NULL ORDER BY applied_at, switch`,
+  const rows = await tesserixQuery<{
+    app_id: string;
+    switch: SwitchKind;
+    actor: string;
+    reason: string;
+    applied_at: Date;
+    state: ActiveSwitch["state"];
+    steps: SwitchStep[];
+  }>(
+    `SELECT app_id, switch, actor, reason, applied_at, state, steps FROM billing_switches WHERE restored_at IS NULL ORDER BY applied_at, switch`,
   );
   return rows.map((r) => ({
     appId: r.app_id,
@@ -83,5 +105,7 @@ export async function listActiveSwitches(): Promise<ActiveSwitch[]> {
     actor: r.actor,
     reason: r.reason,
     appliedAt: new Date(r.applied_at).toISOString(),
+    state: r.state,
+    steps: r.steps,
   }));
 }

@@ -247,8 +247,11 @@ super-admin only.
 stopping its spend or cutting its AI. It is the one operator capability
 super-admin does **not** receive: only the `kill-switch` Cognito group grants
 it (Mahesh and Samyak), and personal CRM keys and agent tokens never inherit
-it from their owner. No action checks it yet; the switches arrive in later
-plans (docs/superpowers/specs/2027-01-01-billing-kill-switches-design.md).
+it from their owner. Every switch (Cut AI, Offline, Stop spend, Full freeze)
+and every Restore checks `billing` AND `kill-switch` live, in the Billing
+page's server actions (docs/superpowers/specs/2027-01-01-billing-kill-switches-design.md).
+Taking mark8ly offline (and so stopping its spend) also needs
+`manage-maintenance`, because platform-api checks it on the maintenance route.
 
 ### Capabilities that guard no surface
 

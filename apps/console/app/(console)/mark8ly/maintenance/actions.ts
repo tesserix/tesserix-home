@@ -5,6 +5,7 @@ import { CapabilityError, getCurrentSession } from "@tesserix/platform-auth";
 
 import { checkOperatorCapabilityLive } from "@/lib/auth/operator";
 import { auditedOperation } from "@/lib/db/audit-repo";
+import { tesserixQuery } from "@/lib/db/tesserix";
 import { dispatchDevRuntime, isDevRuntimeAction } from "@/lib/dev-runtime";
 import { putMaintenance } from "@/lib/platform-api";
 import {
@@ -92,11 +93,13 @@ export async function devRuntimeAction(action: string): Promise<MaintenanceActio
       operation: async () => {
         await checkOperatorCapabilityLive(session, "platform");
         await checkOperatorCapabilityLive(session, "manage-development");
+        if (action === "start") await refuseWhileSpendStopped();
         await dispatchDevRuntime(action);
       },
       describe: () => ({ action: `development.${action}`, summary: { requests: 1 } }),
     });
   } catch (cause) {
+    if (cause instanceof SpendStopped) return { ok: false, message: cause.message };
     return {
       ok: false,
       message:
@@ -107,4 +110,20 @@ export async function devRuntimeAction(action: string): Promise<MaintenanceActio
   }
   revalidatePath("/mark8ly/maintenance");
   return { ok: true };
+}
+
+class SpendStopped extends Error {}
+
+/** The Billing page's Stop spend owns development while it is on; its Restore starts it again. */
+async function refuseWhileSpendStopped(): Promise<void> {
+  let rows: unknown[];
+  try {
+    rows = await tesserixQuery(
+      `SELECT id FROM billing_switches WHERE app_id = $1 AND switch = 'stop-spend' AND restored_at IS NULL`,
+      ["mark8ly-development"],
+    );
+  } catch {
+    throw new SpendStopped("Couldn't check the Billing page's switches, so development wasn't started. Try again.");
+  }
+  if (rows.length > 0) throw new SpendStopped("Billing has stopped spend for mark8ly development. Bring it back from the Billing page.");
 }

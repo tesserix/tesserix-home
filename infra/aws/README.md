@@ -187,6 +187,31 @@ Staff who already exist and have finished their first sign-in (status `CONFIRMED
 
 The first Google sign-in for a staff member links the account and then shows Cognito's error page once (the pre-sign-up trigger links the identity and refuses to create a second user). Sign in with Google again: the second attempt works, and later ones go straight through.
 
+## Billing switches
+
+The Billing page's switches, what each touches, and where its state lives. Every switch and Restore records a row in `billing_switches` (who, when, why) and an audit entry.
+
+| Switch | YES Hospital (clients account) | mark8ly |
+|---|---|---|
+| Cut AI | its caller on the agentgateway denylist (SSM) | its caller on the denylist |
+| Offline | key `tesserix:offline` = `1` in the site's CloudFront KeyValueStore; the viewer-request function serves a 503 page | maintenance on for storefront, admin and onboarding |
+| Stop spend | Offline, plus reserved concurrency 0 on the functions tagged `sst:app=yes-hospital` except the revalidation seeder | development only: Offline, plus mark8ly's dev-runtime workflow `stop` (its own snapshot in SSM) |
+
+Stop spend saves each function's previous reserved concurrency in the row's `saved_state` before changing anything, and each step's outcome in `steps`. Restore puts every saved value back, so it can be retried. The console reaches the clients account through the `tesserix-console-switch` role (aws-foundation `security/clients/console-switch.tf`).
+
+**By hand, if the console is down** (profile `tesserix-clients`):
+
+```sh
+# Bring YES Hospital back online
+aws cloudfront-keyvaluestore describe-key-value-store --kvs-arn <arn>   # note the ETag
+aws cloudfront-keyvaluestore delete-key --kvs-arn <arn> --key tesserix:offline --if-match <etag>
+# Resume its spend: for each function in the row's saved_state
+aws lambda delete-function-concurrency --function-name <name> --region ap-south-1        # saved reserved: null
+aws lambda put-function-concurrency --function-name <name> --reserved-concurrent-executions <n> --region ap-south-1
+```
+
+Then mark the rows restored (`UPDATE billing_switches SET restored_at = now(), restored_by = '<you>', restore_reason = '<why>' WHERE app_id = '<id>' AND restored_at IS NULL`), or the page keeps showing them on.
+
 ## Cutover from Zitadel
 
 Sessions minted under Zitadel stay valid for up to 7 days after `IDENTITY_PROVIDER=cognito` is set. Rotate the console session signing key at cutover to end them.
