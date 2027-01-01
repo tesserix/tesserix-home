@@ -1,6 +1,7 @@
 import { getCurrentSession, hasCapability } from "@tesserix/platform-auth";
 import { ConsolePageHeader } from "@/components/kit/page-header";
 import { listActiveSwitches, listBillingApps } from "@/lib/app-costs/registry";
+import { offlineDriver } from "@/lib/app-switches/offline";
 import { getCostSnapshot } from "@/lib/costs/snapshot";
 import { requiresCapability } from "@/lib/internal-access";
 import { fetchAiUsageBreakdown } from "@/lib/platform-api";
@@ -33,13 +34,19 @@ export default async function BillingPage() {
   // Controls only; the actions re-check both capabilities live.
   const canSwitch =
     !requiresCapability() || (hasCapability(session?.roles, "billing") && hasCapability(session?.roles, "kill-switch"));
+  // What Offline would do, per wired app; the driver is server-only (AWS SDK), so it's described here.
+  const offlineDescriptions = Object.fromEntries(
+    (apps === "unavailable" ? [] : apps)
+      .filter((a) => a.offlineTarget)
+      .map((a) => [a.id, offlineDriver(a.offlineTarget!, a.accountId).describe()]),
+  );
   return (
     <div className="flex flex-col gap-6">
       <ConsolePageHeader
         title="Billing"
-        description="What each app costs to run, client apps and Tesserix apps, and its AI switch."
+        description="What each app costs to run, client apps and Tesserix apps, and its switches."
       />
-      <BillingView result={result} apps={apps} ai={ai} switches={named} canSwitch={canSwitch} />
+      <BillingView result={result} apps={apps} ai={ai} switches={named} canSwitch={canSwitch} offlineDescriptions={offlineDescriptions} />
     </div>
   );
 }

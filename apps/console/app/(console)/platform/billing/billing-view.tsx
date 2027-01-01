@@ -14,12 +14,15 @@ export function BillingView({
   ai,
   switches = [],
   canSwitch = false,
+  offlineDescriptions = {},
 }: {
   readonly result: CostSnapshotResult;
   readonly apps: readonly BillingApp[] | "unavailable";
   readonly ai: readonly AiUsageBreakdownRow[] | "unavailable";
   readonly switches?: readonly ActiveSwitch[] | "unavailable";
   readonly canSwitch?: boolean;
+  /** Per app id: what Offline does (its driver's description). Built server-side in page.tsx. */
+  readonly offlineDescriptions?: Readonly<Record<string, string>>;
 }) {
   // Same notices as Cloud costs: a missing bill must not read as $0.
   if (result.state === "not-configured") {
@@ -59,7 +62,12 @@ export function BillingView({
   const known = switches !== "unavailable";
   const switchedOff = known ? String(new Set(switches.map((s) => s.appId)).size) : "unknown";
   const tableRow = (r: AppCostRow) =>
-    toTableRow(r, known ? (switches.find((s) => s.appId === r.app.id) ?? null) : "unknown", canSwitch && known);
+    toTableRow(
+      r,
+      known ? switches.filter((s) => s.appId === r.app.id) : "unknown",
+      canSwitch && known,
+      offlineDescriptions[r.app.id] ?? null,
+    );
   return (
     <div className="flex flex-col gap-6">
       {result.stale ? (
@@ -103,8 +111,15 @@ export function BillingView({
 
 const CAP_ACTOR = "system:ai-cap";
 
-function toTableRow(r: AppCostRow, switched: ActiveSwitch | null | "unknown", canSwitch: boolean): BillingTableRow {
-  const cut = switched === "unknown" ? null : switched;
+function toTableRow(
+  r: AppCostRow,
+  switched: readonly ActiveSwitch[] | "unknown",
+  canSwitch: boolean,
+  offlineDescription: string | null,
+): BillingTableRow {
+  const on = switched === "unknown" ? [] : switched;
+  const cut = on.find((s) => s.switch === "cut-ai") ?? null;
+  const offline = on.find((s) => s.switch === "offline") ?? null;
   const { app, hosting } = r;
   const ai = r.ai;
   return {
@@ -112,17 +127,34 @@ function toTableRow(r: AppCostRow, switched: ActiveSwitch | null | "unknown", ca
     name: app.name,
     detail: app.clientName,
     href: `/platform/costs?${new URLSearchParams({ account: app.accountId, ...(app.costKey ? { product: app.costKey } : {}) })}`,
-    status: switched === "unknown" ? "Status unknown" : cut ? (cut.actor === CAP_ACTOR ? "AI cut by the monthly cap" : "AI cut") : "Running",
-    statusDetail: cut ? `${cut.actor === CAP_ACTOR ? "automatic" : cut.actor} · ${utc(cut.appliedAt)} · ${cut.reason}` : null,
-    switchTarget: canSwitch
-      ? {
-          appId: app.id,
-          gatewayActor: app.gatewayActor,
-          production: app.production,
-          cut: cut !== null,
-          capped: app.aiCapUsd !== null,
-        }
-      : null,
+    status:
+      switched === "unknown"
+        ? "Status unknown"
+        : [offline && "Offline", cut && (cut.actor === CAP_ACTOR ? "AI cut by the monthly cap" : "AI cut")]
+            .filter(Boolean)
+            .join(" · ") || "Running",
+    statusDetail: [offline, cut]
+      .filter((s): s is ActiveSwitch => s !== null)
+      .map((s) => `${s.actor === CAP_ACTOR ? "automatic" : s.actor} · ${utc(s.appliedAt)} · ${s.reason}`),
+    switchTargets: canSwitch
+      ? [
+          {
+            kind: "cut-ai",
+            appId: app.id,
+            production: app.production,
+            active: cut !== null,
+            gatewayActor: app.gatewayActor,
+            capped: app.aiCapUsd !== null,
+          },
+          {
+            kind: "offline",
+            appId: app.id,
+            production: app.production,
+            active: offline !== null,
+            description: app.offlineTarget ? offlineDescription : null,
+          },
+        ]
+      : [],
     hosting: cell(hosting.monthToDate),
     lastMonth: cell(hosting.lastMonth),
     shared: app.kind === "client" ? cell(hosting.sharedMonthToDate) : "—",

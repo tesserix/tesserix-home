@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 
-vi.mock("./actions", () => ({ cutAiAction: vi.fn(), restoreAiAction: vi.fn() }));
+vi.mock("./actions", () => ({ cutAiAction: vi.fn(), restoreAiAction: vi.fn(), offlineAction: vi.fn(), restoreOfflineAction: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import type { CostSnapshot } from "@/lib/costs/assemble";
 import type { BillingApp } from "@/lib/app-costs/registry";
@@ -186,5 +186,64 @@ describe("BillingView", () => {
     expect(screen.getAllByText("Status unknown").length).toBe(2);
     expect(screen.queryByRole("button", { name: /Cut AI|Restore AI/ })).toBeNull();
     expect(screen.getByText("Apps switched off").parentElement!.parentElement).toHaveTextContent("unknown");
+  });
+
+  describe("Offline", () => {
+    const wired = [APPS[0], { ...APPS[1], offlineTarget: "maintenance:mark8ly:production" }];
+    const describeOffline = { "mark8ly-production": "Turn on mark8ly's production maintenance for storefront, admin and onboarding" };
+    const at = "2027-01-01T05:00:00.000Z";
+
+    it("shows every active switch in the status, with who, when and why", () => {
+      const switches = [
+        { appId: "mark8ly-production", switch: "cut-ai" as const, actor: "Mahesh", reason: "runaway agent loop", appliedAt: at },
+        { appId: "mark8ly-production", switch: "offline" as const, actor: "Samyak", reason: "storefront incident", appliedAt: at },
+      ];
+      render(<BillingView result={ok} apps={wired} ai={AI} switches={switches} />);
+      const row = within(screen.getByRole("table", { name: "Tesserix apps" })).getByText("mark8ly").closest("tr")!;
+      expect(row).toHaveTextContent("Offline · AI cut");
+      expect(row).toHaveTextContent("Samyak · 2027-01-01 05:00 UTC · storefront incident");
+      expect(row).toHaveTextContent("Mahesh · 2027-01-01 05:00 UTC · runaway agent loop");
+      expect(screen.getByText("Apps switched off").parentElement!.parentElement).toHaveTextContent("1");
+    });
+
+    it("offers Offline beside Cut AI, and Restore for the active one", () => {
+      const switches = [{ appId: "mark8ly-production", switch: "offline" as const, actor: "Samyak", reason: "storefront incident", appliedAt: at }];
+      render(<BillingView result={ok} apps={wired} ai={AI} switches={switches} canSwitch offlineDescriptions={describeOffline} />);
+      const row = within(screen.getByRole("table", { name: "Tesserix apps" })).getByText("mark8ly").closest("tr")!;
+      expect(within(row).getByRole("button", { name: "Cut AI…" })).toBeEnabled();
+      expect(within(row).getByRole("button", { name: "Bring back online…" })).toBeEnabled();
+    });
+
+    it("says not wired for an app without an offline target", () => {
+      render(<BillingView result={ok} apps={wired} ai={AI} canSwitch offlineDescriptions={describeOffline} />);
+      const row = within(screen.getByRole("table", { name: "Client apps" })).getByText("YES Hospital").closest("tr")!;
+      expect(row).toHaveTextContent("Offline not wired");
+      expect(within(row).queryByRole("button", { name: /Offline/ })).toBeNull();
+    });
+
+    it("says what Offline will do, and asks for a reason and the typed id", () => {
+      render(<BillingView result={ok} apps={wired} ai={AI} canSwitch offlineDescriptions={describeOffline} />);
+      fireEvent.click(screen.getByRole("button", { name: "Take offline…" }));
+      const dialog = screen.getByRole("dialog");
+      expect(dialog).toHaveTextContent("Turn on mark8ly's production maintenance for storefront, admin and onboarding");
+      const confirm = within(dialog).getByRole("button", { name: "Take offline" });
+      fireEvent.change(within(dialog).getByLabelText("Reason"), { target: { value: "storefront incident" } });
+      expect(confirm).toBeDisabled();
+      fireEvent.change(within(dialog).getByLabelText("Type mark8ly-production to confirm"), { target: { value: "mark8ly-production" } });
+      expect(confirm).toBeEnabled();
+    });
+
+    it("keeps the dialog open to show a restore's notice", async () => {
+      const { restoreOfflineAction } = await import("./actions");
+      vi.mocked(restoreOfflineAction).mockResolvedValue({ ok: true, notice: "Restored. mark8ly's maintenance was changed since, so it is still on." });
+      const switches = [{ appId: "mark8ly-production", switch: "offline" as const, actor: "Samyak", reason: "storefront incident", appliedAt: at }];
+      render(<BillingView result={ok} apps={wired} ai={AI} switches={switches} canSwitch offlineDescriptions={describeOffline} />);
+      fireEvent.click(screen.getByRole("button", { name: "Bring back online…" }));
+      const dialog = screen.getByRole("dialog");
+      fireEvent.change(within(dialog).getByLabelText("Reason"), { target: { value: "incident resolved now" } });
+      fireEvent.change(within(dialog).getByLabelText("Type mark8ly-production to confirm"), { target: { value: "mark8ly-production" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Bring back online" }));
+      expect(await within(dialog).findByText(/maintenance was changed since/)).toBeInTheDocument();
+    });
   });
 });

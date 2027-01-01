@@ -12,9 +12,9 @@ export interface BillingTableRow {
   readonly href: string;
   readonly status: string;
   /** Who switched it, when and why; null while running. */
-  readonly statusDetail: string | null;
+  readonly statusDetail: readonly string[];
   /** null = the viewer can't switch (no kill-switch). */
-  readonly switchTarget: SwitchTarget | null;
+  readonly switchTargets: readonly SwitchTarget[];
   readonly hosting: string;
   readonly lastMonth: string;
   readonly shared: string;
@@ -49,7 +49,11 @@ export function BillingTable({ label, rows }: { readonly label: string; readonly
       cell: (row) => (
         <div className="flex flex-col">
           <span>{row.status}</span>
-          {row.statusDetail ? <span className="text-[12px] text-muted-foreground">{row.statusDetail}</span> : null}
+          {row.statusDetail.map((line) => (
+            <span key={line} className="text-[12px] text-muted-foreground">
+              {line}
+            </span>
+          ))}
         </div>
       ),
     },
@@ -58,8 +62,20 @@ export function BillingTable({ label, rows }: { readonly label: string; readonly
     { key: "total", header: "Total · to date (estimate)", cell: money((r) => r.total) },
     { key: "lastMonth", header: "Hosting · last month", cell: money((r) => r.lastMonth) },
     { key: "ai", header: "AI · this month", cell: money((r) => r.ai) },
-    ...(rows.some((r) => r.switchTarget)
-      ? [{ key: "switch", header: "Switch", cell: (row: BillingTableRow) => (row.switchTarget ? <SwitchControl target={row.switchTarget} /> : null) }]
+    ...(rows.some((r) => r.switchTargets.length > 0)
+      ? [
+          {
+            key: "switch",
+            header: "Switches",
+            cell: (row: BillingTableRow) => (
+              <div className="flex flex-wrap items-center gap-2">
+                {row.switchTargets.map((t) => (
+                  <SwitchControl key={t.kind} target={t} />
+                ))}
+              </div>
+            ),
+          },
+        ]
       : []),
   ];
   return (
