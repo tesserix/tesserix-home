@@ -84,7 +84,7 @@ import {
   stopSpendAction,
 } from "./actions";
 
-const MIGRATIONS = ["0072_billing_apps.sql", "0073_billing_switches.sql", "0074_billing_offline.sql", "0075_billing_stop_spend.sql"].map((f) =>
+const MIGRATIONS = ["0072_billing_apps.sql", "0073_billing_switches.sql", "0074_billing_offline.sql", "0075_billing_stop_spend.sql", "0076_yes_hospital_offline.sql"].map((f) =>
   path.resolve(__dirname, "../../../../../../platform-api/migrations", f),
 );
 
@@ -403,10 +403,17 @@ describe("stopSpendAction", () => {
       ok: false,
       message: "Stop spend isn't wired for this app.",
     });
-    expect(await stopSpendAction({ appId: "yes-hospital", reason: REASON, confirm: "yes-hospital" })).toEqual({
-      ok: false,
-      message: "Stop spend also shows the offline page, and Offline isn't wired for this app yet.",
-    });
+    const arn = (await db.query<{ offline_target: string }>(`SELECT offline_target FROM billing_apps WHERE id = 'yes-hospital'`)).rows[0]
+      .offline_target;
+    await db.query(`UPDATE billing_apps SET offline_target = NULL WHERE id = 'yes-hospital'`);
+    try {
+      expect(await stopSpendAction({ appId: "yes-hospital", reason: REASON, confirm: "yes-hospital" })).toEqual({
+        ok: false,
+        message: "Stop spend also shows the offline page, and Offline isn't wired for this app yet.",
+      });
+    } finally {
+      await db.query(`UPDATE billing_apps SET offline_target = $1 WHERE id = 'yes-hospital'`, [arn]);
+    }
     expect(spend.stop).not.toHaveBeenCalled();
   });
 
@@ -638,17 +645,12 @@ describe("review fixes", () => {
   });
 
   it("says plainly when a Lambda app's spend is restored", async () => {
-    await db.query(`UPDATE billing_apps SET offline_target = 'maintenance:mark8ly:production' WHERE id = 'yes-hospital'`);
-    try {
-      const yes = { appId: "yes-hospital", reason: REASON, confirm: "yes-hospital" };
-      await stopSpendAction(yes);
-      expect(await resumeSpendAction(yes)).toEqual({
-        ok: true,
-        notice: "Spend restored. The app is still offline. Bring it back online when ready.",
-      });
-    } finally {
-      await db.query(`UPDATE billing_apps SET offline_target = NULL WHERE id = 'yes-hospital'`);
-    }
+    const yes = { appId: "yes-hospital", reason: REASON, confirm: "yes-hospital" };
+    await stopSpendAction(yes);
+    expect(await resumeSpendAction(yes)).toEqual({
+      ok: true,
+      notice: "Spend restored. The app is still offline. Bring it back online when ready.",
+    });
   });
 
   it("counts an app whose AI is already cut as frozen", async () => {
