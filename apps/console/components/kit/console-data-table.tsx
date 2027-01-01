@@ -24,6 +24,8 @@ export interface Column<T> {
   header: string;
   sortable?: boolean;
   cell: (row: T) => React.ReactNode;
+  /** Classes for the column's header and cells, e.g. a width or `text-right`. */
+  className?: string;
 }
 
 export interface SortSpec {
@@ -96,6 +98,8 @@ export interface ConsoleDataTableProps<T> {
   onClearFilters?: () => void;
   /** Hide the "Showing … / Page … of …" bar, for a table that always fits on one page. */
   hidePager?: boolean;
+  /** Fixed table layout: widths come from each column's className, so tables with the same columns line up. */
+  fixedLayout?: boolean;
 }
 
 /** Accessible name for the grid, so a screen-reader user knows what they landed in. */
@@ -157,6 +161,7 @@ export function ConsoleDataTable<T>({
   onRetry,
   onClearFilters,
   hidePager,
+  fixedLayout,
 }: ConsoleDataTableProps<T>) {
   const [runningAction, setRunningAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -254,7 +259,10 @@ export function ConsoleDataTable<T>({
         </div>
       ) : null}
 
-      <Table aria-label={label ?? DEFAULT_TABLE_LABEL}>
+      <Table
+        aria-label={label ?? DEFAULT_TABLE_LABEL}
+        className={fixedLayout ? "table-fixed" : undefined}
+      >
         <TableHeader>
           <TableRow>
             {selection ? (
@@ -274,6 +282,7 @@ export function ConsoleDataTable<T>({
               return (
                 <TableHead
                   key={column.key}
+                  className={column.className}
                   // "none" on an inactive sortable column is what tells
                   // assistive tech the column *can* be sorted; omitting the
                   // attribute makes it indistinguishable from a static one.
@@ -319,7 +328,9 @@ export function ConsoleDataTable<T>({
                   </TableCell>
                 ) : null}
                 {columns.map((column) => (
-                  <TableCell key={column.key}>{column.cell(row)}</TableCell>
+                  <TableCell key={column.key} className={column.className}>
+                    {column.cell(row)}
+                  </TableCell>
                 ))}
               </TableRow>
             );

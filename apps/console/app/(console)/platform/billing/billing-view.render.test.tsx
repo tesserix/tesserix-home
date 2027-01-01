@@ -56,6 +56,17 @@ const AI = [{ key: "mark8ly-api-production", requests: 10, tokens: { input: 0, o
 const ok = { state: "ok" as const, snapshot: SNAPSHOT, fetchedAt: SNAPSHOT.generatedAt, stale: false };
 
 describe("BillingView", () => {
+  it("lines up both tables' columns, with money headers over their right-aligned figures", () => {
+    render(<BillingView result={ok} apps={APPS} ai={AI} />);
+    for (const table of screen.getAllByRole("table")) {
+      expect(table).toHaveClass("table-fixed");
+      expect(within(table).getByRole("columnheader", { name: "Hosting · to date" })).toHaveClass("text-right");
+      expect(within(table).getByRole("columnheader", { name: "App" })).not.toHaveClass("text-right");
+    }
+    const widths = screen.getAllByRole("table").map((t) => within(t).getAllByRole("columnheader").map((h) => h.className));
+    expect(widths[0]).toEqual(widths[1]);
+  });
+
   it("lists client apps before Tesserix apps", () => {
     render(<BillingView result={ok} apps={APPS} ai={AI} />);
     const tables = screen.getAllByRole("table");
