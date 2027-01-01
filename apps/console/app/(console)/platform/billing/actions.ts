@@ -34,7 +34,7 @@ interface AppRow {
 }
 
 /** Serialises every denylist writer (these actions and the collector's cap check) so none writes a list missing another's change. */
-export const DENYLIST_LOCK = "SELECT pg_advisory_xact_lock(hashtext('billing_switches_denylist'))";
+const DENYLIST_LOCK = "SELECT pg_advisory_xact_lock(hashtext('billing_switches_denylist'))";
 
 async function loadApp(query: TxQuery, input: SwitchInput): Promise<AppRow> {
   await query(DENYLIST_LOCK);
