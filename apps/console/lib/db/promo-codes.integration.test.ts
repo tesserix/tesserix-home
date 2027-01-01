@@ -303,13 +303,13 @@ describe("updatePromoCode", () => {
       code: "CLEARABLE",
       trialExtensionDays: 30,
       maxRedemptions: 100,
-      validUntil: new Date("2026-12-31T00:00:00Z"),
+      validUntil: new Date("2099-12-31T00:00:00Z"),
       createdBy: ACTOR,
     });
 
     const untouched = await updatePromoCode(created.id, { trialExtensionDays: 45 });
     expect(untouched?.maxRedemptions).toBe(100);
-    expect(untouched?.validUntil).toBe("2026-12-31T00:00:00.000Z");
+    expect(untouched?.validUntil).toBe("2099-12-31T00:00:00.000Z");
 
     const cleared = await updatePromoCode(created.id, { maxRedemptions: null });
     expect(cleared?.maxRedemptions).toBeNull();
