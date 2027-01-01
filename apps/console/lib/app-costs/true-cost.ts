@@ -5,7 +5,7 @@ import type { BillingApp } from "./registry";
 /**
  * Each app's estimated true cost for the Billing page. Pure: the snapshot is
  * Cloud costs' stored one (no Cost Explorer call here) and AI is the
- * gateway's usage by product.
+ * gateway's usage this UTC month by caller (the `service` axis, window `mtd`).
  *
  * The clients account's untagged cost (shared by every client app) is split
  * across client apps in proportion to their tagged cost, evenly when none has
@@ -23,9 +23,12 @@ export interface AppCostRow {
     readonly sharedMonthToDate: number;
     readonly sharedLastMonth: number;
   };
-  /** Last 30 days (the gateway has no calendar-month window yet); null = the app uses no AI. */
-  readonly ai: { readonly last30Days: number } | "unavailable" | null;
-  /** Hosting plus its shared share, month to date. AI is excluded: it covers a different window. */
+  /** This UTC month; null = the app has no AI caller. */
+  readonly ai:
+    | { readonly thisMonth: number; readonly capUsd: number | null; readonly capUsedPct: number | null }
+    | "unavailable"
+    | null;
+  /** Hosting, its shared share and this month's AI (AI left out when unavailable). */
   readonly totalMonthToDate: number;
 }
 
@@ -57,12 +60,18 @@ export function appCosts(
       sharedMonthToDate: share(app, "monthToDate", untagged?.monthToDate ?? 0),
       sharedLastMonth: share(app, "lastMonth", untagged?.months[lastFull] ?? 0),
     };
+    const thisMonth = ai === "unavailable" ? 0 : (ai.find((r) => r.key === app.gatewayActor)?.costUsd ?? 0);
     const aiCost =
-      app.aiProduct === null
+      app.gatewayActor === null
         ? null
         : ai === "unavailable"
           ? "unavailable"
-          : { last30Days: ai.find((r) => r.key === app.aiProduct)?.costUsd ?? 0 };
-    return { app, hosting, ai: aiCost, totalMonthToDate: hosting.monthToDate + hosting.sharedMonthToDate };
+          : {
+              thisMonth,
+              capUsd: app.aiCapUsd,
+              capUsedPct: app.aiCapUsd ? Math.round((thisMonth / app.aiCapUsd) * 100) : null,
+            };
+    const aiTotal = typeof aiCost === "object" && aiCost !== null ? aiCost.thisMonth : 0;
+    return { app, hosting, ai: aiCost, totalMonthToDate: hosting.monthToDate + hosting.sharedMonthToDate + aiTotal };
   });
 }

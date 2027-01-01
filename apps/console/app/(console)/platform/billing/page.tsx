@@ -1,39 +1,45 @@
+import { getCurrentSession, hasCapability } from "@tesserix/platform-auth";
 import { ConsolePageHeader } from "@/components/kit/page-header";
-import { listBillingApps } from "@/lib/app-costs/registry";
+import { listActiveSwitches, listBillingApps } from "@/lib/app-costs/registry";
 import { getCostSnapshot } from "@/lib/costs/snapshot";
+import { requiresCapability } from "@/lib/internal-access";
 import { fetchAiUsageBreakdown } from "@/lib/platform-api";
 import { BillingView } from "./billing-view";
+import { nameActors } from "./name-actors";
 
 export const dynamic = "force-dynamic";
 
+const unavailable = (what: string) => (error: unknown) => {
+  console.error(`billing: ${what} unavailable`, error instanceof Error ? error.name : "unknown");
+  return "unavailable" as const;
+};
+
 /**
  * What each client and Tesserix app costs to run (`billing`, enforced by the
- * console layout gate). Reads Cloud costs' snapshot (which refreshes from Cost
- * Explorer when 6 hours old, shared with that page) and the AI gateway's usage.
+ * console layout gate), and Cut AI for `kill-switch` holders. Reads Cloud costs'
+ * snapshot (which refreshes from Cost Explorer when 6 hours old, shared with
+ * that page) and the AI gateway's usage this month by caller.
  */
 export default async function BillingPage() {
-  const [result, apps, ai] = await Promise.all([
+  const [result, apps, ai, switches, session] = await Promise.all([
     getCostSnapshot(),
-    listBillingApps().catch((error: unknown) => {
-      console.error("billing: app registry unavailable", error instanceof Error ? error.name : "unknown");
-      return "unavailable" as const;
-    }),
+    listBillingApps().catch(unavailable("app registry")),
     // AI down must not take the costs with it.
-    fetchAiUsageBreakdown("product", { window: "30d" }).then(
-      (b) => b.rows,
-      (error: unknown) => {
-        console.error("billing: AI usage unavailable", error instanceof Error ? error.name : "unknown");
-        return "unavailable" as const;
-      },
-    ),
+    fetchAiUsageBreakdown("service", { window: "mtd" }).then((b) => b.rows, unavailable("AI usage")),
+    listActiveSwitches().catch(unavailable("switches")),
+    getCurrentSession(),
   ]);
+  const named = switches === "unavailable" ? switches : await nameActors(switches);
+  // Controls only; the actions re-check both capabilities live.
+  const canSwitch =
+    !requiresCapability() || (hasCapability(session?.roles, "billing") && hasCapability(session?.roles, "kill-switch"));
   return (
     <div className="flex flex-col gap-6">
       <ConsolePageHeader
         title="Billing"
-        description="What each app costs to run, client apps and Tesserix apps. Switches to take an app offline arrive here."
+        description="What each app costs to run, client apps and Tesserix apps, and its AI switch."
       />
-      <BillingView result={result} apps={apps} ai={ai} />
+      <BillingView result={result} apps={apps} ai={ai} switches={named} canSwitch={canSwitch} />
     </div>
   );
 }

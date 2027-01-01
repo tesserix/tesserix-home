@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+
+vi.mock("./actions", () => ({ cutAiAction: vi.fn(), restoreAiAction: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import type { CostSnapshot } from "@/lib/costs/assemble";
 import type { BillingApp } from "@/lib/app-costs/registry";
 import { BillingView } from "./billing-view";
@@ -28,15 +31,16 @@ const app = (over: Partial<BillingApp> & Pick<BillingApp, "id" | "name" | "kind"
   production: true,
   aiCapUsd: null,
   hostingFeeUsd: null,
+  gatewayActor: null,
   ...over,
 });
 
 const APPS: BillingApp[] = [
   app({ id: "yes-hospital", name: "YES Hospital", kind: "client", clientName: "YES Hospital & Research Centre", accountId: "326820228159" }),
-  app({ id: "mark8ly-production", name: "mark8ly", kind: "tesserix", accountId: "838547582458", costKey: "mark8ly", aiProduct: "mark8ly" }),
+  app({ id: "mark8ly-production", name: "mark8ly", kind: "tesserix", accountId: "838547582458", costKey: "mark8ly", gatewayActor: "mark8ly-api-production" }),
 ];
 
-const AI = [{ key: "mark8ly", requests: 10, tokens: { input: 0, output: 0, cachedInput: 0 }, costUsd: 3.25, errors: 0, blocked: 0 }];
+const AI = [{ key: "mark8ly-api-production", requests: 10, tokens: { input: 0, output: 0, cachedInput: 0 }, costUsd: 3.25, errors: 0, blocked: 0 }];
 
 const ok = { state: "ok" as const, snapshot: SNAPSHOT, fetchedAt: SNAPSHOT.generatedAt, stale: false };
 
@@ -112,5 +116,74 @@ describe("BillingView", () => {
     render(<BillingView result={ok} apps={APPS} ai={AI} />);
     expect(screen.getByText("This month, all apps (estimate)")).toBeInTheDocument();
     expect(screen.getAllByRole("columnheader", { name: "Total · to date (estimate)" })).toHaveLength(2);
+  });
+
+  it("shows a capped app's use of its cap, and warns near it", () => {
+    const capped = [{ ...APPS[0], gatewayActor: "yes-api", aiCapUsd: 50 }, APPS[1]];
+    const ai = [...AI, { ...AI[0], key: "yes-api", costUsd: 41 }];
+    render(<BillingView result={ok} apps={capped} ai={ai} />);
+    const row = within(screen.getByRole("table", { name: "Client apps" })).getByText("YES Hospital").closest("tr")!;
+    expect(row).toHaveTextContent("$41.00 of $50.00 (82%)");
+    expect(row).toHaveTextContent("near cap");
+  });
+
+  it("shows who cut an app's AI, when and why", () => {
+    const switches = [{ appId: "mark8ly-production", switch: "cut-ai" as const, actor: "Mahesh", reason: "runaway agent loop", appliedAt: "2027-01-01T05:00:00.000Z" }];
+    render(<BillingView result={ok} apps={APPS} ai={AI} switches={switches} />);
+    const row = within(screen.getByRole("table", { name: "Tesserix apps" })).getByText("mark8ly").closest("tr")!;
+    expect(row).toHaveTextContent("AI cut");
+    expect(row).toHaveTextContent("Mahesh · 2027-01-01 05:00 UTC · runaway agent loop");
+    expect(screen.getByText("Apps switched off").parentElement!.parentElement).toHaveTextContent("1");
+  });
+
+  it("names the monthly cap when it cut an app", () => {
+    const switches = [{ appId: "mark8ly-production", switch: "cut-ai" as const, actor: "system:ai-cap", reason: "monthly AI cap of $50.00 reached", appliedAt: "2027-01-01T05:00:00.000Z" }];
+    render(<BillingView result={ok} apps={APPS} ai={AI} switches={switches} />);
+    expect(screen.getByText("AI cut by the monthly cap")).toBeInTheDocument();
+  });
+
+  it("offers no switches without kill-switch", () => {
+    render(<BillingView result={ok} apps={APPS} ai={AI} />);
+    expect(screen.queryByRole("button", { name: /Cut AI|Restore AI/ })).toBeNull();
+  });
+
+  it("offers Cut AI for an app with a caller, and explains why not for one without", () => {
+    render(<BillingView result={ok} apps={APPS} ai={AI} canSwitch />);
+    expect(screen.getByRole("button", { name: "Cut AI…" })).toBeEnabled();
+    expect(screen.getByText("no AI caller")).toBeInTheDocument();
+  });
+
+  it("offers Restore AI for a cut app", () => {
+    const switches = [{ appId: "mark8ly-production", switch: "cut-ai" as const, actor: "Mahesh", reason: "runaway agent loop", appliedAt: "2027-01-01T05:00:00.000Z" }];
+    render(<BillingView result={ok} apps={APPS} ai={AI} switches={switches} canSwitch />);
+    expect(screen.getByRole("button", { name: "Restore AI…" })).toBeEnabled();
+  });
+
+  it("asks for a reason and, for production, the typed id before it cuts", () => {
+    render(<BillingView result={ok} apps={APPS} ai={AI} canSwitch />);
+    fireEvent.click(screen.getByRole("button", { name: "Cut AI…" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Block mark8ly-api-production at the AI gateway; its calls get 403 within a minute.");
+    const confirm = within(dialog).getByRole("button", { name: "Cut AI" });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText("Reason"), { target: { value: "runaway agent loop" } });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText("Type mark8ly-production to confirm"), { target: { value: "mark8ly-production" } });
+    expect(confirm).toBeEnabled();
+  });
+
+  it("offers allow over cap for a cut, capped app even when usage is unavailable", () => {
+    const capped = [{ ...APPS[0], gatewayActor: "yes-api", aiCapUsd: 50 }, APPS[1]];
+    const switches = [{ appId: "yes-hospital", switch: "cut-ai" as const, actor: "system:ai-cap", reason: "monthly AI cap of $50.00 reached", appliedAt: "2027-01-01T05:00:00.000Z" }];
+    render(<BillingView result={ok} apps={capped} ai="unavailable" switches={switches} canSwitch />);
+    fireEvent.click(screen.getByRole("button", { name: "Restore AI…" }));
+    expect(within(screen.getByRole("dialog")).getByLabelText("Allow over cap this month")).toBeInTheDocument();
+  });
+
+  it("says status is unknown and offers no switches when switches can't be read", () => {
+    render(<BillingView result={ok} apps={APPS} ai={AI} switches="unavailable" canSwitch />);
+    expect(screen.getAllByText("Status unknown").length).toBe(2);
+    expect(screen.queryByRole("button", { name: /Cut AI|Restore AI/ })).toBeNull();
+    expect(screen.getByText("Apps switched off").parentElement!.parentElement).toHaveTextContent("unknown");
   });
 });

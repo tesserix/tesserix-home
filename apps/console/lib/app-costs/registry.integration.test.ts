@@ -3,7 +3,9 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-const MIGRATION = path.resolve(__dirname, "../../../../platform-api/migrations/0072_billing_apps.sql");
+const MIGRATIONS = ["0072_billing_apps.sql", "0073_billing_switches.sql"].map((f) =>
+  path.resolve(__dirname, "../../../../platform-api/migrations", f),
+);
 const dbHolder = vi.hoisted(() => ({ db: undefined as PGlite | undefined }));
 vi.mock("../db/tesserix", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../db/tesserix")>()),
@@ -12,15 +14,14 @@ vi.mock("../db/tesserix", async (importOriginal) => ({
   isDatabaseConfigured: () => true,
 }));
 
-const { listBillingApps } = await import("./registry");
+const { listActiveSwitches, listBillingApps } = await import("./registry");
 
 let db: PGlite;
 beforeAll(async () => {
   db = new PGlite();
   dbHolder.db = db;
   // Twice: the migrator halts on the first file that fails, so a re-run must be a no-op.
-  await db.exec(readFileSync(MIGRATION, "utf-8"));
-  await db.exec(readFileSync(MIGRATION, "utf-8"));
+  for (const file of [...MIGRATIONS, ...MIGRATIONS]) await db.exec(readFileSync(file, "utf-8"));
 });
 afterAll(async () => db.close());
 
@@ -38,6 +39,7 @@ describe("billing_apps registry", () => {
       production: true,
       aiCapUsd: null,
       hostingFeeUsd: null,
+      gatewayActor: null,
     });
   });
 
@@ -51,5 +53,34 @@ describe("billing_apps registry", () => {
     ]);
     expect(apps.find((a) => a.id === "mark8ly-development")?.production).toBe(false);
     expect(apps.find((a) => a.id === "mark8ly-production")?.aiProduct).toBe("mark8ly");
+  });
+});
+
+describe("billing_switches", () => {
+  const cut = (appId: string) =>
+    db.query(
+      `INSERT INTO billing_switches (app_id, switch, actor, reason) VALUES ($1, 'cut-ai', 'op-1', 'over budget this month')`,
+      [appId],
+    );
+
+  it("allows one active switch of a kind per app", async () => {
+    await cut("mark8ly-production");
+    await expect(cut("mark8ly-production")).rejects.toThrow(/billing_switches_one_active/);
+    await db.query(`UPDATE billing_switches SET restored_at = now() WHERE app_id = 'mark8ly-production'`);
+    await expect(cut("mark8ly-production")).resolves.toBeDefined();
+  });
+
+  it("refuses a short reason", async () => {
+    await expect(
+      db.query(`INSERT INTO billing_switches (app_id, switch, actor, reason) VALUES ('tesserix-cms', 'cut-ai', 'op', 'short')`),
+    ).rejects.toThrow(/check/i);
+  });
+
+  it("lists only active switches", async () => {
+    const active = await listActiveSwitches();
+    expect(active.map((a) => [a.appId, a.switch, a.actor, a.reason])).toEqual([
+      ["mark8ly-production", "cut-ai", "op-1", "over budget this month"],
+    ]);
+    expect(typeof active[0].appliedAt).toBe("string");
   });
 });
