@@ -21,8 +21,8 @@ export interface StopSpendDriver {
   snapshot(): Promise<unknown>;
   /** One outcome per resource; never throws for a single resource's failure. */
   stop(saved: unknown): Promise<SwitchStep[]>;
-  /** Puts back `saved` for the resources whose stop didn't fail. */
-  restore(saved: unknown, applied: readonly SwitchStep[]): Promise<SwitchStep[]>;
+  /** Puts every saved value back. Idempotent, so a partial restore can be retried. */
+  restore(saved: unknown): Promise<SwitchStep[]>;
 }
 
 type Sender = { send(command: unknown): Promise<unknown> };
@@ -120,11 +120,10 @@ function lambdaDriver(app: string, stage: string, accountId: string, deps: StopS
         (name) => lambda.send(new PutFunctionConcurrencyCommand({ FunctionName: name, ReservedConcurrentExecutions: 0 })),
       );
     },
-    async restore(saved, applied) {
-      // A function whose stop failed was never changed. One with no step at all (the stop
-      // died part-way) may have been, so it gets its saved value back; that is a no-op if not.
-      const untouched = new Set(applied.filter((s) => !s.ok).map((s) => s.name));
-      const functions = (saved as LambdaSaved).functions.filter((f) => !untouched.has(f.name));
+    async restore(saved) {
+      // Every saved function, whatever its stop step said: putting back a value that never
+      // changed is a no-op, and it is what makes a restore after a crash or a partial restore safe.
+      const { functions } = saved as LambdaSaved;
       const reserved = new Map(functions.map((f) => [f.name, f.reserved]));
       const lambda = await deps.lambda(accountId);
       return each(

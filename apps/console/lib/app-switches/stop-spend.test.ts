@@ -95,33 +95,24 @@ describe("the Lambda driver", () => {
     ]);
   });
 
-  it("restores the saved value: deletes where there was none, puts back a number, skips a stop that failed", async () => {
+  it("puts every saved value back: deletes where there was none, puts back a number", async () => {
     const { deps, calls } = lambdaDeps();
     const saved = { functions: [{ name: SERVER, reserved: null }, { name: IMAGES, reserved: 5 }, { name: SUBSCRIBER, reserved: null }] };
-    const applied = [{ name: SERVER, ok: true }, { name: IMAGES, ok: true }, { name: SUBSCRIBER, ok: false, detail: "AccessDeniedException" }];
-    expect(await yes(deps).restore(saved, applied)).toEqual([
+    expect(await yes(deps).restore(saved)).toEqual([
       { name: SERVER, ok: true },
       { name: IMAGES, ok: true },
+      { name: SUBSCRIBER, ok: true },
     ]);
     expect(calls).toEqual([
       ["DeleteFunctionConcurrencyCommand", { FunctionName: SERVER }],
       ["PutFunctionConcurrencyCommand", { FunctionName: IMAGES, ReservedConcurrentExecutions: 5 }],
-    ]);
-  });
-
-  it("restores every saved function when no steps were recorded (the stop died part-way)", async () => {
-    const { deps, calls } = lambdaDeps();
-    const saved = { functions: [{ name: SERVER, reserved: null }, { name: IMAGES, reserved: 5 }] };
-    await yes(deps).restore(saved, []);
-    expect(calls.map(([c, i]) => [c, i.FunctionName])).toEqual([
-      ["DeleteFunctionConcurrencyCommand", SERVER],
-      ["PutFunctionConcurrencyCommand", IMAGES],
+      ["DeleteFunctionConcurrencyCommand", { FunctionName: SUBSCRIBER }],
     ]);
   });
 
   it("reports a failed restore step by the error's name", async () => {
     const { deps } = lambdaDeps({ fail: { [SERVER]: "AccessDeniedException" } });
-    expect(await yes(deps).restore({ functions: [{ name: SERVER, reserved: null }] }, [])).toEqual([
+    expect(await yes(deps).restore({ functions: [{ name: SERVER, reserved: null }] })).toEqual([
       { name: SERVER, ok: false, detail: "AccessDeniedException" },
     ]);
   });
@@ -142,7 +133,7 @@ describe("the dev-runtime driver", () => {
     expect(await d.snapshot()).toBeNull();
     expect(await d.stop(null)).toEqual([{ name: "mark8ly development runtime", ok: true, detail: "requested" }]);
     expect(deps.dispatchDevRuntime).toHaveBeenLastCalledWith("stop");
-    expect(await d.restore(null, [])).toEqual([{ name: "mark8ly development runtime", ok: true, detail: "requested" }]);
+    expect(await d.restore(null)).toEqual([{ name: "mark8ly development runtime", ok: true, detail: "requested" }]);
     expect(deps.dispatchDevRuntime).toHaveBeenLastCalledWith("start");
     expect(d.describe()).toBe("Stop mark8ly development (ECS to 0, Lambda concurrency 0, saved by its dev-runtime workflow), and show the offline page");
   });
