@@ -20,7 +20,8 @@ export function blockedList(rows: readonly { gatewayActor: string | null }[]): s
 
 const requestHandler = { connectionTimeout: 3_000, requestTimeout: 5_000 };
 
-async function putParameter(value: string): Promise<void> {
+/** Overwrites the gateway's denylist parameter. */
+export async function putDenylist(value: string): Promise<void> {
   const name = process.env.BLOCKED_ACTORS_PARAMETER;
   if (!name) throw new DenylistNotConfiguredError();
   await new SSMClient({ region: "ap-south-1", requestHandler }).send(
@@ -32,7 +33,7 @@ async function putParameter(value: string): Promise<void> {
  * Rewrites the denylist from the active cut-ai rows, inside the caller's transaction, so a
  * failed write rolls the switch back with it. Throws on failure.
  */
-export async function writeDenylist(query: TxQuery, put: (value: string) => Promise<void> = putParameter): Promise<string[]> {
+export async function writeDenylist(query: TxQuery, put: (value: string) => Promise<void> = putDenylist): Promise<string[]> {
   const rows = await query<{ gateway_actor: string | null }>(
     `SELECT a.gateway_actor FROM billing_switches s JOIN billing_apps a ON a.id = s.app_id
       WHERE s.switch = 'cut-ai' AND s.restored_at IS NULL`,

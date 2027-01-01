@@ -14,7 +14,7 @@ describe("writeDenylist", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it("reads the active cuts in the caller's transaction and writes them", async () => {
-    const query = vi.fn(async () => [{ gateway_actor: "kora-api-production" }]);
+    const query = vi.fn(async (_sql: string) => [{ gateway_actor: "kora-api-production" }]);
     const put = vi.fn(async () => {});
     await expect(writeDenylist(query as never, put)).resolves.toEqual(["kora-api-production"]);
     expect(query.mock.calls[0][0]).toMatch(/restored_at IS NULL/);
