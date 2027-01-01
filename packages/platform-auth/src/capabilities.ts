@@ -302,6 +302,15 @@ export const CAPABILITIES = [
    * its state does not carry the right to change it.
    */
   "manage-development",
+
+  /**
+   * Flip an app off from Platform → Billing: take it offline, stop its spend,
+   * cut its AI, freeze it, and restore it. An OPERATOR verb on the `billing`
+   * surface, and the one capability super-admin does NOT receive: it is held
+   * only through the `kill-switch` Cognito group, so it stays with the two
+   * named people trusted to switch a client's or a product's app off.
+   */
+  "kill-switch",
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -344,6 +353,7 @@ export const RISK_CAPABILITIES = [
   "crm-import",
   "manage-maintenance",
   "manage-development",
+  "kill-switch",
 ] as const satisfies readonly Capability[];
 
 /**
@@ -368,8 +378,11 @@ export const MACHINE_CAPABILITIES = [
   "read-maintenance",
 ] as const satisfies readonly Capability[];
 
-/** The Cognito group every console capability belongs to. */
+/** The Cognito group every console capability belongs to, except `kill-switch`. */
 export const SUPER_ADMIN_GROUP = "super-admin";
+
+/** The Cognito group that alone grants `kill-switch` (Mahesh and Samyak). */
+export const KILL_SWITCH_GROUP = "kill-switch";
 
 /**
  * Cognito staff group -> capabilities. The one mapping both the pre-token
@@ -378,11 +391,13 @@ export const SUPER_ADMIN_GROUP = "super-admin";
  * database.
  */
 const GROUP_CAPABILITIES: Readonly<Record<string, readonly Capability[]>> = {
-  // Operators get everything except the machine-only capabilities:
-  // platform-api treats a holder of `product-support` as a product machine.
+  // Operators get everything except the machine-only capabilities
+  // (platform-api treats a holder of `product-support` as a product machine)
+  // and `kill-switch`, which only its own group grants.
   [SUPER_ADMIN_GROUP]: CAPABILITIES.filter(
-    (c) => !(MACHINE_CAPABILITIES as readonly string[]).includes(c),
+    (c) => !(MACHINE_CAPABILITIES as readonly string[]).includes(c) && c !== "kill-switch",
   ),
+  [KILL_SWITCH_GROUP]: ["kill-switch"],
   // The social media team: the CRM only, no CSV import, delete or bulk send.
   "crm-editor": ["read", "crm"],
 };
