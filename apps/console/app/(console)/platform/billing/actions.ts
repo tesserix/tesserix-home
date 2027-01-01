@@ -5,10 +5,7 @@ import { CapabilityError, getCurrentSession } from "@tesserix/platform-auth";
 import { checkOperatorCapabilityLive } from "@/lib/auth/operator";
 import { putDenylist, writeDenylist } from "@/lib/app-switches/denylist";
 import { OfflineRefused, offlineDriver } from "@/lib/app-switches/offline";
-import {
-  StopSpendRefused,
-  stopSpendDriver,
-} from "@/lib/app-switches/stop-spend";
+import { StopSpendRefused, stopSpendDriver } from "@/lib/app-switches/stop-spend";
 import type { SwitchKind, SwitchStep } from "@/lib/app-costs/registry";
 import { AuditWriteError, auditedOperation } from "@/lib/db/audit-repo";
 import { tesserixTx, type TxQuery } from "@/lib/db/tesserix";
@@ -25,8 +22,7 @@ import { fetchAiUsageBreakdown } from "@/lib/platform-api";
  * outcome after, and the page never loses track of something it changed.
  */
 
-export type SwitchResult =
-  { ok: true; notice?: string } | { ok: false; message: string };
+export type SwitchResult = { ok: true; notice?: string } | { ok: false; message: string };
 
 interface SwitchInput {
   readonly appId: string;
@@ -69,10 +65,8 @@ const WORDS: Record<
     summary: "cut_ai",
     apply: "AI was cut",
     restore: "AI was restored",
-    failed:
-      "The gateway's list wasn't updated, so nothing was switched. Try again.",
-    restoreFailed:
-      "The gateway's list wasn't updated, so AI is still cut. Try again.",
+    failed: "The gateway's list wasn't updated, so nothing was switched. Try again.",
+    restoreFailed: "The gateway's list wasn't updated, so AI is still cut. Try again.",
   },
   offline: {
     summary: "offline",
@@ -111,21 +105,18 @@ const LABEL: Record<SwitchKind, string> = {
 };
 
 /** Serialises every switch writer (these actions and the collector's cap check) so none writes a list missing another's change. */
-const DENYLIST_LOCK =
-  "SELECT pg_advisory_xact_lock(hashtext('billing_switches_denylist'))";
+const DENYLIST_LOCK = "SELECT pg_advisory_xact_lock(hashtext('billing_switches_denylist'))";
 
 async function loadApp(query: TxQuery, input: SwitchInput): Promise<AppRow> {
   await query(DENYLIST_LOCK);
   const reason = input.reason.trim();
-  if (reason.length < 10)
-    throw new Refused("Give a reason of at least 10 characters.");
+  if (reason.length < 10) throw new Refused("Give a reason of at least 10 characters.");
   const [app] = await query<AppRow>(
     `SELECT id, production, gateway_actor, ai_cap_usd, account_id, offline_target, stop_target FROM billing_apps WHERE id = $1`,
     [input.appId],
   );
   if (!app) throw new Refused("No such app.");
-  if (app.production && input.confirm.trim() !== app.id)
-    throw new Refused(`Type ${app.id} to confirm.`);
+  if (app.production && input.confirm.trim() !== app.id) throw new Refused(`Type ${app.id} to confirm.`);
   return app;
 }
 
@@ -133,28 +124,13 @@ type Action = "billing.switch.apply" | "billing.switch.restore";
 
 /** What the operator sees for a failed switch: a refusal as is, anything else as the kind's failure line. */
 function messageFor(kind: Kind, action: Action, cause: unknown): string {
-  if (
-    cause instanceof Refused ||
-    cause instanceof OfflineRefused ||
-    cause instanceof StopSpendRefused
-  )
-    return cause.message;
+  if (cause instanceof Refused || cause instanceof OfflineRefused || cause instanceof StopSpendRefused) return cause.message;
   // The cause's name only: enough to tell AccessDenied from a timeout, nothing sensitive.
-  console.error(
-    `billing: ${kind} ${action} failed`,
-    cause instanceof Error ? cause.name : "unknown",
-  );
-  return action === "billing.switch.apply"
-    ? WORDS[kind].failed
-    : WORDS[kind].restoreFailed;
+  console.error(`billing: ${kind} ${action} failed`, cause instanceof Error ? cause.name : "unknown");
+  return action === "billing.switch.apply" ? WORDS[kind].failed : WORDS[kind].restoreFailed;
 }
 
-async function run(
-  kind: Kind,
-  input: SwitchInput,
-  action: Action,
-  work: (sub: string) => Promise<Outcome | void>,
-): Promise<SwitchResult> {
+async function run(kind: Kind, input: SwitchInput, action: Action, work: (sub: string) => Promise<Outcome | void>): Promise<SwitchResult> {
   const words = WORDS[kind];
   let outcome: Outcome = {};
   const session = await getCurrentSession();
@@ -182,8 +158,7 @@ async function run(
     // The audit row is written after the switch committed, so the switch stands.
     if (cause instanceof AuditWriteError) {
       revalidatePath("/platform/billing");
-      const done =
-        action === "billing.switch.apply" ? words.apply : words.restore;
+      const done = action === "billing.switch.apply" ? words.apply : words.restore;
       return {
         ok: false,
         message: `${done}, but its audit record didn't save. Tell an admin.`,
@@ -197,48 +172,34 @@ async function run(
 }
 
 export async function cutAiAction(input: SwitchInput): Promise<SwitchResult> {
-  return run("cut-ai", input, "billing.switch.apply", (sub) =>
-    cutAi(input, sub),
-  );
+  return run("cut-ai", input, "billing.switch.apply", (sub) => cutAi(input, sub));
 }
 
 function cutAi(input: SwitchInput, sub: string): Promise<void> {
   return tesserixTx(async (query) => {
     const app = await loadApp(query, input);
-    if (!app.gateway_actor)
-      throw new Refused("This app has no AI caller to cut.");
+    if (!app.gateway_actor) throw new Refused("This app has no AI caller to cut.");
     const inserted = await query(
       `INSERT INTO billing_switches (app_id, switch, actor, reason) VALUES ($1, 'cut-ai', $2, $3)
          ON CONFLICT (app_id, switch) WHERE restored_at IS NULL DO NOTHING RETURNING id`,
       [app.id, sub, input.reason.trim()],
     );
-    if (inserted.length === 0)
-      throw new Refused("AI is already cut for this app.");
+    if (inserted.length === 0) throw new Refused("AI is already cut for this app.");
     await writeDenylist(query, putDenylist);
   });
 }
 
-export async function restoreAiAction(
-  input: SwitchInput & { readonly allowOverCap: boolean },
-): Promise<SwitchResult> {
-  return run("cut-ai", input, "billing.switch.restore", (sub) =>
-    restoreAi(input, sub),
-  );
+export async function restoreAiAction(input: SwitchInput & { readonly allowOverCap: boolean }): Promise<SwitchResult> {
+  return run("cut-ai", input, "billing.switch.restore", (sub) => restoreAi(input, sub));
 }
 
-function restoreAi(
-  input: SwitchInput & { readonly allowOverCap: boolean },
-  sub: string,
-): Promise<void> {
+function restoreAi(input: SwitchInput & { readonly allowOverCap: boolean }, sub: string): Promise<void> {
   return tesserixTx(async (query) => {
     const app = await loadApp(query, input);
     const month = new Date().toISOString().slice(0, 7);
     if (app.ai_cap_usd !== null && app.gateway_actor && !input.allowOverCap) {
       const spent = await monthToDateAi(app.gateway_actor);
-      if (spent >= Number(app.ai_cap_usd))
-        throw new Refused(
-          "This app is over its AI cap this month. Tick allow over cap to restore it.",
-        );
+      if (spent >= Number(app.ai_cap_usd)) throw new Refused("This app is over its AI cap this month. Tick allow over cap to restore it.");
     }
     const restored = await query(
       `UPDATE billing_switches SET restored_at = now(), restored_by = $2, restore_reason = $3, over_cap_month = $4
@@ -251,16 +212,13 @@ function restoreAi(
 }
 
 export async function offlineAction(input: SwitchInput): Promise<SwitchResult> {
-  return run("offline", input, "billing.switch.apply", (sub) =>
-    takeOffline(input, sub),
-  );
+  return run("offline", input, "billing.switch.apply", (sub) => takeOffline(input, sub));
 }
 
 function takeOffline(input: SwitchInput, sub: string): Promise<void> {
   return tesserixTx(async (query) => {
     const app = await loadApp(query, input);
-    if (!app.offline_target)
-      throw new Refused("Offline isn't wired for this app.");
+    if (!app.offline_target) throw new Refused("Offline isn't wired for this app.");
     const inserted = await query(
       `INSERT INTO billing_switches (app_id, switch, actor, reason) VALUES ($1, 'offline', $2, $3)
          ON CONFLICT (app_id, switch) WHERE restored_at IS NULL DO NOTHING RETURNING id`,
@@ -271,12 +229,8 @@ function takeOffline(input: SwitchInput, sub: string): Promise<void> {
   });
 }
 
-export async function restoreOfflineAction(
-  input: SwitchInput,
-): Promise<SwitchResult> {
-  return run("offline", input, "billing.switch.restore", (sub) =>
-    bringOnline(input, sub),
-  );
+export async function restoreOfflineAction(input: SwitchInput): Promise<SwitchResult> {
+  return run("offline", input, "billing.switch.restore", (sub) => bringOnline(input, sub));
 }
 
 function bringOnline(input: SwitchInput, sub: string): Promise<Outcome | void> {
@@ -287,12 +241,8 @@ function bringOnline(input: SwitchInput, sub: string): Promise<Outcome | void> {
           WHERE app_id = $1 AND switch = 'offline' AND restored_at IS NULL RETURNING id`,
       [app.id, sub, input.reason.trim()],
     );
-    if (restored.length === 0 || !app.offline_target)
-      throw new Refused("The app isn't offline.");
-    const outcome = await offlineDriver(
-      app.offline_target,
-      app.account_id,
-    ).restore();
+    if (restored.length === 0 || !app.offline_target) throw new Refused("The app isn't offline.");
+    const outcome = await offlineDriver(app.offline_target, app.account_id).restore();
     if (outcome === "changed-since") {
       const product = app.offline_target.split(":")[1];
       return {
@@ -303,35 +253,24 @@ function bringOnline(input: SwitchInput, sub: string): Promise<Outcome | void> {
 }
 
 const activeKinds = (query: TxQuery, appId: string) =>
-  query<{ switch: SwitchKind }>(
-    `SELECT switch FROM billing_switches WHERE app_id = $1 AND restored_at IS NULL`,
-    [appId],
-  ).then((rows) => rows.map((r) => r.switch));
-
-const describeSteps = (steps: readonly SwitchStep[]) =>
-  steps.map((s) => (s.detail ? `${s.name} (${s.detail})` : s.name)).join(", ");
-
-export async function stopSpendAction(
-  input: SwitchInput,
-): Promise<SwitchResult> {
-  return run("stop-spend", input, "billing.switch.apply", (sub) =>
-    stopSpend(input, sub),
+  query<{ switch: SwitchKind }>(`SELECT switch FROM billing_switches WHERE app_id = $1 AND restored_at IS NULL`, [appId]).then((rows) =>
+    rows.map((r) => r.switch),
   );
+
+const describeSteps = (steps: readonly SwitchStep[]) => steps.map((s) => (s.detail ? `${s.name} (${s.detail})` : s.name)).join(", ");
+
+export async function stopSpendAction(input: SwitchInput): Promise<SwitchResult> {
+  return run("stop-spend", input, "billing.switch.apply", (sub) => stopSpend(input, sub));
 }
 
 /** Offline first (reused if on), then the row as `applying`, then each step, then the outcome. */
 async function stopSpend(input: SwitchInput, sub: string): Promise<Outcome> {
   const { app, offline } = await tesserixTx(async (query) => {
     const app = await loadApp(query, input);
-    if (!app.stop_target)
-      throw new Refused("Stop spend isn't wired for this app.");
-    if (!app.offline_target)
-      throw new Refused(
-        "Stop spend also shows the offline page, and Offline isn't wired for this app yet.",
-      );
+    if (!app.stop_target) throw new Refused("Stop spend isn't wired for this app.");
+    if (!app.offline_target) throw new Refused("Stop spend also shows the offline page, and Offline isn't wired for this app yet.");
     const kinds = await activeKinds(query, app.id);
-    if (kinds.includes("stop-spend"))
-      throw new Refused("Spend is already stopped for this app.");
+    if (kinds.includes("stop-spend")) throw new Refused("Spend is already stopped for this app.");
     return { app, offline: kinds.includes("offline") };
   });
   const driver = stopSpendDriver(app.stop_target!, app.account_id);
@@ -345,8 +284,7 @@ async function stopSpend(input: SwitchInput, sub: string): Promise<Outcome> {
        ON CONFLICT (app_id, switch) WHERE restored_at IS NULL DO NOTHING RETURNING id`,
       [app.id, sub, input.reason.trim(), JSON.stringify(saved)],
     );
-    if (inserted.length === 0)
-      throw new Refused("Spend is already stopped for this app.");
+    if (inserted.length === 0) throw new Refused("Spend is already stopped for this app.");
     return inserted[0].id;
   });
   let steps: SwitchStep[];
@@ -365,10 +303,11 @@ async function stopSpend(input: SwitchInput, sub: string): Promise<Outcome> {
   const bad = steps.filter((s) => !s.ok);
   await tesserixTx(async (query) => {
     await loadApp(query, input);
-    await query(
-      `UPDATE billing_switches SET state = $2, steps = $3 WHERE id = $1`,
-      [id, bad.length ? "partial" : "on", JSON.stringify(steps)],
-    );
+    await query(`UPDATE billing_switches SET state = $2, steps = $3 WHERE id = $1`, [
+      id,
+      bad.length ? "partial" : "on",
+      JSON.stringify(steps),
+    ]);
   });
   const summary = bad.length ? { steps_failed: bad.length } : undefined;
   if (bad.length === steps.length) {
@@ -386,50 +325,37 @@ async function stopSpend(input: SwitchInput, sub: string): Promise<Outcome> {
   return {};
 }
 
-export async function resumeSpendAction(
-  input: SwitchInput,
-): Promise<SwitchResult> {
-  return run("stop-spend", input, "billing.switch.restore", (sub) =>
-    resumeSpend(input, sub, true),
-  );
+export async function resumeSpendAction(input: SwitchInput): Promise<SwitchResult> {
+  return run("stop-spend", input, "billing.switch.restore", (sub) => resumeSpend(input, sub, true));
 }
 
 /** Puts the saved state back. Offline stays on; `sayOffline` adds the notice that it did. */
-async function resumeSpend(
-  input: SwitchInput,
-  sub: string,
-  sayOffline: boolean,
-): Promise<Outcome> {
+async function resumeSpend(input: SwitchInput, sub: string, sayOffline: boolean): Promise<Outcome> {
   const { app, row, offline } = await tesserixTx(async (query) => {
     const app = await loadApp(query, input);
     const [row] = await query<{ id: string; saved_state: unknown }>(
       `SELECT id, saved_state FROM billing_switches WHERE app_id = $1 AND switch = 'stop-spend' AND restored_at IS NULL`,
       [app.id],
     );
-    if (!row || !app.stop_target)
-      throw new Refused("Spend isn't stopped for this app.");
+    if (!row || !app.stop_target) throw new Refused("Spend isn't stopped for this app.");
     return {
       app,
       row,
       offline: (await activeKinds(query, app.id)).includes("offline"),
     };
   });
-  const steps = await stopSpendDriver(app.stop_target!, app.account_id).restore(
-    row.saved_state,
-  );
+  const steps = await stopSpendDriver(app.stop_target!, app.account_id).restore(row.saved_state);
   const bad = steps.filter((s) => !s.ok);
   await tesserixTx(async (query) => {
     await loadApp(query, input);
     if (bad.length) {
-      await query(
-        `UPDATE billing_switches SET state = 'partial', steps = $2 WHERE id = $1`,
-        [row.id, JSON.stringify(steps)],
-      );
+      await query(`UPDATE billing_switches SET state = 'partial', steps = $2 WHERE id = $1`, [row.id, JSON.stringify(steps)]);
     } else {
-      await query(
-        `UPDATE billing_switches SET restored_at = now(), restored_by = $2, restore_reason = $3 WHERE id = $1`,
-        [row.id, sub, input.reason.trim()],
-      );
+      await query(`UPDATE billing_switches SET restored_at = now(), restored_by = $2, restore_reason = $3 WHERE id = $1`, [
+        row.id,
+        sub,
+        input.reason.trim(),
+      ]);
     }
   });
   if (bad.length) {
@@ -440,8 +366,7 @@ async function resumeSpend(
   }
   return sayOffline && offline
     ? {
-        notice:
-          "Spend restored. The app is still offline. Bring it back online when ready.",
+        notice: "Spend restored. The app is still offline. Bring it back online when ready.",
       }
     : {};
 }
@@ -463,25 +388,13 @@ export async function freezeAction(input: SwitchInput): Promise<SwitchResult> {
   });
 }
 
-export async function restoreAllAction(
-  input: SwitchInput & { readonly allowOverCap?: boolean },
-): Promise<SwitchResult> {
+export async function restoreAllAction(input: SwitchInput & { readonly allowOverCap?: boolean }): Promise<SwitchResult> {
   return run("restore-all", input, "billing.switch.restore", async (sub) => {
-    const kinds = await tesserixTx(async (query) =>
-      activeKinds(query, (await loadApp(query, input)).id),
-    );
-    if (kinds.length === 0)
-      throw new Refused("Nothing is switched on for this app.");
+    const kinds = await tesserixTx(async (query) => activeKinds(query, (await loadApp(query, input)).id));
+    if (kinds.length === 0) throw new Refused("Nothing is switched on for this app.");
     // Reverse of how a freeze applies them: Offline last, so the app comes back only once it can serve.
     const steps: [SwitchKind, () => Promise<Outcome | void>][] = [
-      [
-        "cut-ai",
-        () =>
-          restoreAi(
-            { ...input, allowOverCap: input.allowOverCap ?? false },
-            sub,
-          ),
-      ],
+      ["cut-ai", () => restoreAi({ ...input, allowOverCap: input.allowOverCap ?? false }, sub)],
       ["stop-spend", () => resumeSpend(input, sub, false)],
       ["offline", () => bringOnline(input, sub)],
     ];
@@ -514,8 +427,6 @@ async function monthToDateAi(actor: string): Promise<number> {
     const usage = await fetchAiUsageBreakdown("service", { window: "mtd" });
     return usage.rows.find((r) => r.key === actor)?.costUsd ?? 0;
   } catch {
-    throw new Refused(
-      "Couldn't read this month's AI usage to check the cap. Try again, or tick allow over cap.",
-    );
+    throw new Refused("Couldn't read this month's AI usage to check the cap. Try again, or tick allow over cap.");
   }
 }

@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 
-vi.mock("./actions", () => ({ cutAiAction: vi.fn(), restoreAiAction: vi.fn(), offlineAction: vi.fn(), restoreOfflineAction: vi.fn() }));
+vi.mock("./actions", () => ({
+  cutAiAction: vi.fn(),
+  restoreAiAction: vi.fn(),
+  offlineAction: vi.fn(),
+  restoreOfflineAction: vi.fn(),
+  stopSpendAction: vi.fn(),
+  resumeSpendAction: vi.fn(),
+  freezeAction: vi.fn(),
+  restoreAllAction: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import type { CostSnapshot } from "@/lib/costs/assemble";
 import type { BillingApp } from "@/lib/app-costs/registry";
@@ -252,6 +261,143 @@ describe("BillingView", () => {
       fireEvent.change(within(dialog).getByLabelText("Type mark8ly-production to confirm"), { target: { value: "mark8ly-production" } });
       fireEvent.click(within(dialog).getByRole("button", { name: "Bring back online" }));
       expect(await within(dialog).findByText(/maintenance was changed since/)).toBeInTheDocument();
+    });
+  });
+  describe("Stop spend", () => {
+    const wired = [
+      { ...APPS[0], stopTarget: "lambda:yes-hospital:production" },
+      {
+        ...APPS[1],
+        id: "mark8ly-development",
+        production: false,
+        offlineTarget: "maintenance:mark8ly:development",
+        stopTarget: "dev-runtime:mark8ly",
+      },
+    ];
+    const stopDescriptions = {
+      "mark8ly-development":
+        "Stop mark8ly development (ECS to 0, Lambda concurrency 0, saved by its dev-runtime workflow), and show the offline page",
+    };
+    const offlineDescriptions = {
+      "mark8ly-development": "Turn on mark8ly's development maintenance",
+    };
+    const at = "2027-01-01T05:00:00.000Z";
+    const sw = (
+      kind: "cut-ai" | "offline" | "stop-spend",
+      over: Partial<{
+        state: "on" | "partial" | "applying";
+        steps: { name: string; ok: boolean; detail?: string }[];
+      }> = {},
+    ) => ({
+      appId: "mark8ly-development",
+      switch: kind,
+      actor: "Mahesh",
+      reason: "over budget this month",
+      appliedAt: at,
+      state: "on" as const,
+      steps: [],
+      ...over,
+    });
+    const row = () =>
+      within(screen.getByRole("table", { name: "Tesserix apps" }))
+        .getByText("mark8ly")
+        .closest("tr")!;
+
+    it("reads Stopped while spend is stopped, the offline page implied", () => {
+      render(<BillingView result={ok} apps={wired} ai={AI} switches={[sw("offline"), sw("stop-spend")]} />);
+      expect(row()).toHaveTextContent("Stopped");
+      expect(row()).not.toHaveTextContent("Offline ·");
+    });
+
+    it("reads Frozen with spend stopped and AI cut", () => {
+      render(<BillingView result={ok} apps={wired} ai={AI} switches={[sw("cut-ai"), sw("offline"), sw("stop-spend")]} />);
+      expect(row()).toHaveTextContent("Frozen");
+    });
+
+    it("names the failed step of a partial stop, and says unknown for one that never finished", () => {
+      const partial = sw("stop-spend", {
+        state: "partial",
+        steps: [
+          { name: "server", ok: true },
+          { name: "images", ok: false, detail: "TooManyRequestsException" },
+        ],
+      });
+      const { unmount } = render(<BillingView result={ok} apps={wired} ai={AI} switches={[sw("offline"), partial]} />);
+      expect(row()).toHaveTextContent("Partially switched: images (TooManyRequestsException)");
+      unmount();
+      render(<BillingView result={ok} apps={wired} ai={AI} switches={[sw("offline"), sw("stop-spend", { state: "applying" })]} />);
+      expect(row()).toHaveTextContent("Partially switched (unknown)");
+    });
+
+    it("points a stopped dev runtime at mark8ly's runs", () => {
+      render(<BillingView result={ok} apps={wired} ai={AI} switches={[sw("offline"), sw("stop-spend")]} />);
+      expect(row()).toHaveTextContent("The stop runs in mark8ly's dev-runtime workflow; its runs are on mark8ly › Maintenance.");
+    });
+
+    it("offers Stop spend and Full freeze, and Restore everything once something is on", () => {
+      const { unmount } = render(
+        <BillingView
+          result={ok}
+          apps={wired}
+          ai={AI}
+          canSwitch
+          stopDescriptions={stopDescriptions}
+          offlineDescriptions={offlineDescriptions}
+        />,
+      );
+      expect(within(row()).getByRole("button", { name: "Stop spend…" })).toBeEnabled();
+      expect(within(row()).getByRole("button", { name: "Full freeze…" })).toBeEnabled();
+      expect(within(row()).queryByRole("button", { name: "Restore everything…" })).toBeNull();
+      unmount();
+      render(
+        <BillingView
+          result={ok}
+          apps={wired}
+          ai={AI}
+          switches={[sw("offline"), sw("stop-spend")]}
+          canSwitch
+          stopDescriptions={stopDescriptions}
+          offlineDescriptions={offlineDescriptions}
+        />,
+      );
+      expect(within(row()).getByRole("button", { name: "Resume spend…" })).toBeEnabled();
+      expect(within(row()).queryByRole("button", { name: "Full freeze…" })).toBeNull();
+      expect(within(row()).getByRole("button", { name: "Restore everything…" })).toBeEnabled();
+    });
+
+    it("says Stop spend isn't wired for an app without a described target", () => {
+      render(
+        <BillingView
+          result={ok}
+          apps={wired}
+          ai={AI}
+          canSwitch
+          stopDescriptions={stopDescriptions}
+          offlineDescriptions={offlineDescriptions}
+        />,
+      );
+      const yes = within(screen.getByRole("table", { name: "Client apps" }))
+        .getByText("YES Hospital")
+        .closest("tr")!;
+      expect(yes).toHaveTextContent("Stop spend not wired");
+      expect(within(yes).queryByRole("button", { name: /Stop spend|Full freeze/ })).toBeNull();
+    });
+
+    it("says exactly what Stop spend will do", () => {
+      render(
+        <BillingView
+          result={ok}
+          apps={wired}
+          ai={AI}
+          canSwitch
+          stopDescriptions={stopDescriptions}
+          offlineDescriptions={offlineDescriptions}
+        />,
+      );
+      fireEvent.click(within(row()).getByRole("button", { name: "Stop spend…" }));
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "Stop mark8ly development (ECS to 0, Lambda concurrency 0, saved by its dev-runtime workflow), and show the offline page. Data is kept.",
+      );
     });
   });
 });
