@@ -55,7 +55,10 @@ export function cognitoOwner(
       const record: OwnerRecord = {
         name: user.UserAttributes?.find((a) => a.Name === "name")?.Value,
         email: user.UserAttributes?.find((a) => a.Name === "email")?.Value ?? null,
-        capabilities: capabilitiesForGroups((groups.Groups ?? []).map((g) => g.GroupName ?? "")),
+        // A key or agent never switches an app off: kill-switch stays with the person.
+        capabilities: capabilitiesForGroups((groups.Groups ?? []).map((g) => g.GroupName ?? "")).filter(
+          (c) => c !== "kill-switch",
+        ),
       };
       cache.set(sub, { at: now(), record });
       return record;

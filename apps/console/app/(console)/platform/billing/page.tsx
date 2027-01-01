@@ -14,7 +14,10 @@ export const dynamic = "force-dynamic";
 export default async function BillingPage() {
   const [result, apps, ai] = await Promise.all([
     getCostSnapshot(),
-    listBillingApps(),
+    listBillingApps().catch((error: unknown) => {
+      console.error("billing: app registry unavailable", error instanceof Error ? error.name : "unknown");
+      return "unavailable" as const;
+    }),
     // AI down must not take the costs with it.
     fetchAiUsageBreakdown("product", { window: "30d" }).then(
       (b) => b.rows,

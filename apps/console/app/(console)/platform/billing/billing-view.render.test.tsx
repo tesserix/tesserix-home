@@ -95,4 +95,10 @@ describe("BillingView", () => {
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getByText(/Couldn't read costs from AWS/)).toBeInTheDocument();
   });
+
+  it("shows the registry read failure, not the generic error page", () => {
+    render(<BillingView result={ok} apps="unavailable" ai={AI} />);
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByText(/Couldn't read the app list/)).toBeInTheDocument();
+  });
 });

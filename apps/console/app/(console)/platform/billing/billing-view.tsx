@@ -14,7 +14,7 @@ export function BillingView({
   ai,
 }: {
   readonly result: CostSnapshotResult;
-  readonly apps: readonly BillingApp[];
+  readonly apps: readonly BillingApp[] | "unavailable";
   readonly ai: readonly AiUsageBreakdownRow[] | "unavailable";
 }) {
   // Same notices as Cloud costs: a missing bill must not read as $0.
@@ -34,6 +34,15 @@ export function BillingView({
     return (
       <SurfaceStateView
         state={{ kind: "error", message: "Couldn't read costs from AWS. Try again in a few minutes." }}
+        emptyMessage=""
+      />
+    );
+  }
+
+  if (apps === "unavailable") {
+    return (
+      <SurfaceStateView
+        state={{ kind: "error", message: "Couldn't read the app list. Try again in a few minutes." }}
         emptyMessage=""
       />
     );
