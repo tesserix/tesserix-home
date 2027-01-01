@@ -8,7 +8,6 @@ import {
   DescribeKeyValueStoreCommand,
   PutKeyCommand,
 } from "@aws-sdk/client-cloudfront-keyvaluestore";
-import { AssumeRoleCommand, STSClient } from "@aws-sdk/client-sts";
 import {
   MAINTENANCE_ENVIRONMENTS,
   MAINTENANCE_SURFACES,
@@ -18,11 +17,11 @@ import {
   type MaintenanceState,
 } from "@/lib/maintenance";
 import { PlatformApiError } from "@/lib/platform-api-error";
+import { assumeSwitchRole, requestHandler } from "./switch-role";
 
 /** The key the site's viewer-request function checks (yes-hospital infra/aws/offline.ts). */
 export const OFFLINE_KEY = "tesserix:offline";
 const OFFLINE_MESSAGE = "Temporarily unavailable.";
-const SWITCH_ROLE = (accountId: string) => `arn:aws:iam::${accountId}:role/tesserix-console-switch`;
 
 /** A refusal the operator can act on; its message is shown as is. */
 export class OfflineRefused extends Error {}
@@ -42,21 +41,9 @@ export interface OfflineDeps {
   putMaintenance(product: string, env: MaintenanceEnvironment, change: MaintenanceChangeRequest): Promise<MaintenanceState>;
 }
 
-const requestHandler = { connectionTimeout: 3_000, requestTimeout: 8_000 };
-
 const defaultDeps: OfflineDeps = {
-  async kv(accountId) {
-    const res = await new STSClient({ requestHandler }).send(
-      new AssumeRoleCommand({ RoleArn: SWITCH_ROLE(accountId), RoleSessionName: "tesserix-console-switch", DurationSeconds: 900 }),
-    );
-    const c = res.Credentials;
-    if (!c?.AccessKeyId || !c.SecretAccessKey || !c.SessionToken) throw new Error("offline: AssumeRole returned no credentials");
-    return new CloudFrontKeyValueStoreClient({
-      region: "us-east-1",
-      credentials: { accessKeyId: c.AccessKeyId, secretAccessKey: c.SecretAccessKey, sessionToken: c.SessionToken },
-      requestHandler,
-    });
-  },
+  kv: async (accountId) =>
+    new CloudFrontKeyValueStoreClient({ region: "us-east-1", credentials: await assumeSwitchRole(accountId), requestHandler }),
   fetchMaintenance: (...a) => import("@/lib/platform-api").then((m) => m.fetchMaintenance(...a)),
   putMaintenance: (...a) => import("@/lib/platform-api").then((m) => m.putMaintenance(...a)),
 };
