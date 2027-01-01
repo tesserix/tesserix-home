@@ -233,5 +233,5 @@ This task runs only after three things: Task 1 is applied, the PR is deployed, a
   - `aws lambda get-function-concurrency` on each of the three functions gives 0;
   - the seeder is untouched;
   - `curl` gives 503.
-- [ ] **Step 2:** Redeploy the site **twice** while it is stopped, checking after each that the concurrency stays 0 and the key stays set. The second deploy matters: the first may record 0 in SST's state, and the next could then reset it (final review, Plan 4).
+- [x] **Step 2:** (Done 2027-01-01: the first redeploy kept 0, the second reset the functions to unreserved; fixed by refusing deploys while stopped, yes-hospital#13.) Redeploy the site **twice** while it is stopped, checking after each that the concurrency stays 0 and the key stays set. The second deploy matters: the first may record 0 in SST's state, and the next could then reset it (final review, Plan 4).
 - [ ] **Step 3:** Restore everything. Check that concurrency reads `None` again, `curl` gives 200, and the page reads Running.
