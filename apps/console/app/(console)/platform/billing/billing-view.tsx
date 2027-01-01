@@ -143,7 +143,10 @@ function toTableRow(
     name: app.name,
     detail: app.clientName,
     href: `/platform/costs?${new URLSearchParams({ account: app.accountId, ...(app.costKey ? { product: app.costKey } : {}) })}`,
-    status: switched === "unknown" ? "Status unknown" : statusWords(cut, offline, stop, drifted),
+    status:
+      switched === "unknown"
+        ? "Status unknown"
+        : statusWords(cut, offline, stop, drifted, app.stopTarget?.startsWith("dev-runtime:") ?? false),
     statusDetail: [
       ...[stop, offline, cut]
         .filter((s): s is ActiveSwitch => s !== null)
@@ -209,17 +212,25 @@ function toTableRow(
 }
 
 /** The spec's status words: Running / Offline / Stopped / AI cut / Frozen / Partially switched. */
-function statusWords(cut: ActiveSwitch | null, offline: ActiveSwitch | null, stop: ActiveSwitch | null, drifted: boolean): string {
+function statusWords(
+  cut: ActiveSwitch | null,
+  offline: ActiveSwitch | null,
+  stop: ActiveSwitch | null,
+  drifted: boolean,
+  devRuntime: boolean,
+): string {
+  const ai = cut && (cut.actor === CAP_ACTOR ? "AI cut by the monthly cap" : "AI cut");
   if (stop && stop.state !== "on") {
     const failed = stop.steps.filter((s) => !s.ok).map((s) => (s.detail ? `${s.name} (${s.detail})` : s.name));
-    return stop.state === "applying" || failed.length === 0 ? "Partially switched (unknown)" : `Partially switched: ${failed.join(", ")}`;
+    const partial =
+      stop.state === "applying" || failed.length === 0 ? "Partially switched (unknown)" : `Partially switched: ${failed.join(", ")}`;
+    return [partial, ai].filter(Boolean).join(" · ");
   }
-  // Stop spend implies the offline page, so Offline isn't named beside it.
+  // Stop spend implies the offline page, so Offline isn't named beside it. A dev runtime's stop
+  // runs in a workflow the dispatch only asked for.
+  if (stop && devRuntime) return ["Stop requested", ai].filter(Boolean).join(" · ");
   if (stop) return cut ? "Frozen" : "Stopped";
-  const words = [
-    offline && (drifted ? "Offline (maintenance was turned off elsewhere; restore to clear)" : "Offline"),
-    cut && (cut.actor === CAP_ACTOR ? "AI cut by the monthly cap" : "AI cut"),
-  ];
+  const words = [offline && (drifted ? "Offline (maintenance was turned off elsewhere; restore to clear)" : "Offline"), ai];
   return words.filter(Boolean).join(" · ") || "Running";
 }
 

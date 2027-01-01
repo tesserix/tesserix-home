@@ -303,14 +303,31 @@ describe("BillingView", () => {
         .getByText("mark8ly")
         .closest("tr")!;
 
+    it("reads Stop requested for a dev runtime, whose stop runs in a workflow", () => {
+      const { unmount } = render(<BillingView result={ok} apps={wired} ai={AI} switches={[sw("offline"), sw("stop-spend")]} />);
+      expect(row()).toHaveTextContent("Stop requested");
+      unmount();
+      render(<BillingView result={ok} apps={wired} ai={AI} switches={[sw("cut-ai"), sw("offline"), sw("stop-spend")]} />);
+      expect(row()).toHaveTextContent("Stop requested · AI cut");
+    });
+
+    it("keeps AI cut in the status while a stop is partial", () => {
+      const partial = sw("stop-spend", { state: "partial", steps: [{ name: "images", ok: false, detail: "TooManyRequestsException" }] });
+      render(<BillingView result={ok} apps={wired} ai={AI} switches={[sw("cut-ai"), sw("offline"), partial]} />);
+      expect(row()).toHaveTextContent("Partially switched: images (TooManyRequestsException) · AI cut");
+    });
+
+    // Stopped and Frozen are for stops the console made itself (Lambda concurrency), not a dispatched workflow.
+    const lambda = [wired[0], { ...wired[1], stopTarget: "lambda:mark8ly:development" }];
+
     it("reads Stopped while spend is stopped, the offline page implied", () => {
-      render(<BillingView result={ok} apps={wired} ai={AI} switches={[sw("offline"), sw("stop-spend")]} />);
+      render(<BillingView result={ok} apps={lambda} ai={AI} switches={[sw("offline"), sw("stop-spend")]} />);
       expect(row()).toHaveTextContent("Stopped");
       expect(row()).not.toHaveTextContent("Offline ·");
     });
 
     it("reads Frozen with spend stopped and AI cut", () => {
-      render(<BillingView result={ok} apps={wired} ai={AI} switches={[sw("cut-ai"), sw("offline"), sw("stop-spend")]} />);
+      render(<BillingView result={ok} apps={lambda} ai={AI} switches={[sw("cut-ai"), sw("offline"), sw("stop-spend")]} />);
       expect(row()).toHaveTextContent("Frozen");
     });
 

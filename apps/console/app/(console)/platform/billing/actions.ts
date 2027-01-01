@@ -98,6 +98,8 @@ const WORDS: Record<
   },
 };
 
+const AI_ALREADY_CUT = "AI is already cut for this app.";
+
 const LABEL: Record<SwitchKind, string> = {
   "cut-ai": "Cut AI",
   offline: "Offline",
@@ -184,7 +186,7 @@ function cutAi(input: SwitchInput, sub: string): Promise<void> {
          ON CONFLICT (app_id, switch) WHERE restored_at IS NULL DO NOTHING RETURNING id`,
       [app.id, sub, input.reason.trim()],
     );
-    if (inserted.length === 0) throw new Refused("AI is already cut for this app.");
+    if (inserted.length === 0) throw new Refused(AI_ALREADY_CUT);
     await writeDenylist(query, putDenylist);
   });
 }
@@ -236,6 +238,10 @@ export async function restoreOfflineAction(input: SwitchInput): Promise<SwitchRe
 function bringOnline(input: SwitchInput, sub: string): Promise<Outcome | void> {
   return tesserixTx(async (query) => {
     const app = await loadApp(query, input);
+    // Its functions would answer errors, and the status would still read Stopped.
+    if ((await activeKinds(query, app.id)).includes("stop-spend")) {
+      throw new Refused("Spend is still stopped, so the app can't serve. Resume spend first, or use Restore everything.");
+    }
     const restored = await query(
       `UPDATE billing_switches SET restored_at = now(), restored_by = $2, restore_reason = $3
           WHERE app_id = $1 AND switch = 'offline' AND restored_at IS NULL RETURNING id`,
@@ -277,16 +283,25 @@ async function stopSpend(input: SwitchInput, sub: string): Promise<Outcome> {
   // Read-only, and before anything changes: a refusal here leaves the app as it was.
   const saved = await driver.snapshot();
   if (!offline) await takeOffline(input, sub);
-  const id = await tesserixTx(async (query) => {
-    await loadApp(query, input);
-    const inserted = await query<{ id: string }>(
-      `INSERT INTO billing_switches (app_id, switch, actor, reason, state, saved_state) VALUES ($1, 'stop-spend', $2, $3, 'applying', $4)
+  let id: string;
+  try {
+    id = await tesserixTx(async (query) => {
+      await loadApp(query, input);
+      const inserted = await query<{ id: string }>(
+        `INSERT INTO billing_switches (app_id, switch, actor, reason, state, saved_state) VALUES ($1, 'stop-spend', $2, $3, 'applying', $4)
        ON CONFLICT (app_id, switch) WHERE restored_at IS NULL DO NOTHING RETURNING id`,
-      [app.id, sub, input.reason.trim(), JSON.stringify(saved)],
-    );
-    if (inserted.length === 0) throw new Refused("Spend is already stopped for this app.");
-    return inserted[0].id;
-  });
+        [app.id, sub, input.reason.trim(), JSON.stringify(saved)],
+      );
+      if (inserted.length === 0) throw new Refused("Spend is already stopped for this app.");
+      return inserted[0].id;
+    });
+  } catch (cause) {
+    if (cause instanceof Refused) throw cause;
+    console.error("billing: stop-spend record failed", cause instanceof Error ? cause.name : "unknown");
+    return {
+      error: "The app is offline, but spend wasn't stopped: the switch couldn't be recorded. Restore everything brings it back online.",
+    };
+  }
   let steps: SwitchStep[];
   try {
     steps = await driver.stop(saved);
@@ -301,14 +316,23 @@ async function stopSpend(input: SwitchInput, sub: string): Promise<Outcome> {
     ];
   }
   const bad = steps.filter((s) => !s.ok);
-  await tesserixTx(async (query) => {
-    await loadApp(query, input);
-    await query(`UPDATE billing_switches SET state = $2, steps = $3 WHERE id = $1`, [
-      id,
-      bad.length ? "partial" : "on",
-      JSON.stringify(steps),
-    ]);
-  });
+  try {
+    await tesserixTx(async (query) => {
+      await loadApp(query, input);
+      // Not a row someone restored while the steps ran.
+      await query(`UPDATE billing_switches SET state = $2, steps = $3 WHERE id = $1 AND restored_at IS NULL`, [
+        id,
+        bad.length ? "partial" : "on",
+        JSON.stringify(steps),
+      ]);
+    });
+  } catch (cause) {
+    console.error("billing: stop-spend outcome failed", cause instanceof Error ? cause.name : "unknown");
+    return {
+      summary: bad.length ? { steps_failed: bad.length } : undefined,
+      error: "Spend was stopped, but its result wasn't recorded. The page shows Partially switched; Restore everything undoes it.",
+    };
+  }
   const summary = bad.length ? { steps_failed: bad.length } : undefined;
   if (bad.length === steps.length) {
     return {
@@ -333,11 +357,14 @@ export async function resumeSpendAction(input: SwitchInput): Promise<SwitchResul
 async function resumeSpend(input: SwitchInput, sub: string, sayOffline: boolean): Promise<Outcome> {
   const { app, row, offline } = await tesserixTx(async (query) => {
     const app = await loadApp(query, input);
-    const [row] = await query<{ id: string; saved_state: unknown }>(
-      `SELECT id, saved_state FROM billing_switches WHERE app_id = $1 AND switch = 'stop-spend' AND restored_at IS NULL`,
+    const [row] = await query<{ id: string; saved_state: unknown; in_flight: boolean }>(
+      `SELECT id, saved_state, state = 'applying' AND applied_at > now() - interval '2 minutes' AS in_flight
+         FROM billing_switches WHERE app_id = $1 AND switch = 'stop-spend' AND restored_at IS NULL`,
       [app.id],
     );
     if (!row || !app.stop_target) throw new Refused("Spend isn't stopped for this app.");
+    // A stop still running would set functions back to 0 after this restored them.
+    if (row.in_flight) throw new Refused("Stop spend is still being applied. Try again in a couple of minutes.");
     return {
       app,
       row,
@@ -349,13 +376,15 @@ async function resumeSpend(input: SwitchInput, sub: string, sayOffline: boolean)
   await tesserixTx(async (query) => {
     await loadApp(query, input);
     if (bad.length) {
-      await query(`UPDATE billing_switches SET state = 'partial', steps = $2 WHERE id = $1`, [row.id, JSON.stringify(steps)]);
-    } else {
-      await query(`UPDATE billing_switches SET restored_at = now(), restored_by = $2, restore_reason = $3 WHERE id = $1`, [
+      await query(`UPDATE billing_switches SET state = 'partial', steps = $2 WHERE id = $1 AND restored_at IS NULL`, [
         row.id,
-        sub,
-        input.reason.trim(),
+        JSON.stringify(steps),
       ]);
+    } else {
+      await query(
+        `UPDATE billing_switches SET restored_at = now(), restored_by = $2, restore_reason = $3 WHERE id = $1 AND restored_at IS NULL`,
+        [row.id, sub, input.reason.trim()],
+      );
     }
   });
   if (bad.length) {
@@ -364,11 +393,12 @@ async function resumeSpend(input: SwitchInput, sub: string, sayOffline: boolean)
       error: `Spend is still stopped: ${describeSteps(bad)} didn't restore. Try again.`,
     };
   }
-  return sayOffline && offline
-    ? {
-        notice: "Spend restored. The app is still offline. Bring it back online when ready.",
-      }
-    : {};
+  if (!sayOffline || !offline) return {};
+  // The dev runtime's start runs in a workflow; a 204 only means it was asked.
+  const restored = app.stop_target!.startsWith("dev-runtime:")
+    ? "Start requested; its progress is on mark8ly › Maintenance."
+    : "Spend restored.";
+  return { notice: `${restored} The app is still offline. Bring it back online when ready.` };
 }
 
 export async function freezeAction(input: SwitchInput): Promise<SwitchResult> {
@@ -378,10 +408,13 @@ export async function freezeAction(input: SwitchInput): Promise<SwitchResult> {
     try {
       await cutAi(input, sub);
     } catch (cause) {
+      // Already cut: the app is frozen all the same.
+      if (cause instanceof Refused && cause.message === AI_ALREADY_CUT) return stopped;
       // Spend stays stopped: that is most of what a freeze is for.
+      const lead = stopped.notice ?? "Spend stopped and the app is offline.";
       return {
-        ...stopped,
-        notice: `Spend stopped and the app is offline. AI wasn't cut: ${messageFor("cut-ai", "billing.switch.apply", cause)}`,
+        summary: { ...stopped.summary, ai_not_cut: 1 },
+        notice: `${lead} AI wasn't cut: ${messageFor("cut-ai", "billing.switch.apply", cause)}`,
       };
     }
     return stopped;

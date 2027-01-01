@@ -3,7 +3,13 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const dbHolder = vi.hoisted(() => ({ db: undefined as PGlite | undefined, txSql: [] as string[], auditFails: false }));
+const dbHolder = vi.hoisted(() => ({
+  db: undefined as PGlite | undefined,
+  txSql: [] as string[],
+  auditFails: false,
+  // A statement that fails, to stand for a database write that doesn't land.
+  failOn: null as RegExp | null,
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@tesserix/platform-auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tesserix/platform-auth")>()),
@@ -42,6 +48,7 @@ vi.mock("@/lib/db/tesserix", async (importOriginal) => ({
     dbHolder.db!.transaction(async (tx) =>
       fn(async (sql: string, params: readonly unknown[] = []) => {
         dbHolder.txSql.push(sql);
+        if (dbHolder.failOn?.test(sql)) throw new Error("connection reset");
         return (await tx.query(sql, params as unknown[])).rows;
       }),
     ),
@@ -108,6 +115,7 @@ beforeEach(async () => {
   audited.length = 0;
   dbHolder.txSql.length = 0;
   dbHolder.auditFails = false;
+  dbHolder.failOn = null;
   await db.exec(`DELETE FROM billing_switches`);
   vi.mocked(getCurrentSession).mockResolvedValue({ sub: "sub-1" } as never);
   vi.mocked(checkOperatorCapabilityLive).mockResolvedValue(undefined);
@@ -479,16 +487,17 @@ describe("resumeSpendAction", () => {
     audited.length = 0;
     expect(await resumeSpendAction(dev)).toEqual({
       ok: true,
-      notice: "Spend restored. The app is still offline. Bring it back online when ready.",
+      notice: "Start requested; its progress is on mark8ly › Maintenance. The app is still offline. Bring it back online when ready.",
     });
     expect(spend.restore).toHaveBeenCalledWith({ functions: [{ name: "server", reserved: null }] });
     expect((await switches("mark8ly-development")).map((r) => r.switch)).toEqual(["offline"]);
     expect(audited.map((a) => [a.action, a.summary])).toEqual([["billing.switch.restore", { stop_spend: 1 }]]);
   });
 
-  it("works from a row the stop never finished (applying)", async () => {
+  it("works from a row the stop never finished (applying, and old enough that the stop has died)", async () => {
     await db.query(
-      `INSERT INTO billing_switches (app_id, switch, actor, reason, state, saved_state) VALUES ('mark8ly-development', 'stop-spend', 'op', $1, 'applying', $2)`,
+      `INSERT INTO billing_switches (app_id, switch, actor, reason, state, saved_state, applied_at)
+       VALUES ('mark8ly-development', 'stop-spend', 'op', $1, 'applying', $2, now() - interval '5 minutes')`,
       [REASON, JSON.stringify({ functions: [{ name: "server", reserved: 3 }] })],
     );
     expect((await resumeSpendAction(dev)).ok).toBe(true);
@@ -577,5 +586,99 @@ describe("restoreAllAction", () => {
 
   it("refuses an app with nothing on", async () => {
     expect(await restoreAllAction(dev)).toEqual({ ok: false, message: "Nothing is switched on for this app." });
+  });
+});
+
+describe("review fixes", () => {
+  const dev = { appId: "mark8ly-development", reason: REASON, confirm: "" };
+
+  it("says the app is offline when the stop-spend row can't be recorded, and audits it", async () => {
+    dbHolder.failOn = /INSERT INTO billing_switches \(app_id, switch, actor, reason, state, saved_state\)/;
+    expect(await stopSpendAction(dev)).toEqual({
+      ok: false,
+      message: "The app is offline, but spend wasn't stopped: the switch couldn't be recorded. Restore everything brings it back online.",
+    });
+    expect(spend.stop).not.toHaveBeenCalled();
+    expect((await switches("mark8ly-development")).map((r) => r.switch)).toEqual(["offline"]);
+    expect(audited.map((a) => a.summary)).toEqual([{ stop_spend: 1 }]);
+  });
+
+  it("says spend was stopped when only the outcome couldn't be recorded", async () => {
+    dbHolder.failOn = /UPDATE billing_switches SET state = \$2/;
+    expect(await stopSpendAction(dev)).toEqual({
+      ok: false,
+      message: "Spend was stopped, but its result wasn't recorded. The page shows Partially switched; Restore everything undoes it.",
+    });
+    expect((await switches("mark8ly-development")).find((r) => r.switch === "stop-spend")?.state).toBe("applying");
+    expect(audited).toHaveLength(1);
+  });
+
+  it("won't resume a stop that is still being applied", async () => {
+    await db.query(
+      `INSERT INTO billing_switches (app_id, switch, actor, reason, state, saved_state) VALUES ('mark8ly-development', 'stop-spend', 'op', $1, 'applying', 'null')`,
+      [REASON],
+    );
+    expect(await resumeSpendAction(dev)).toEqual({
+      ok: false,
+      message: "Stop spend is still being applied. Try again in a couple of minutes.",
+    });
+    expect(spend.restore).not.toHaveBeenCalled();
+  });
+
+  it("doesn't bring back a row someone restored while the stop ran", async () => {
+    spend.stop.mockImplementation(async () => {
+      await db.query(`UPDATE billing_switches SET restored_at = now() WHERE app_id = 'mark8ly-development' AND switch = 'stop-spend'`);
+      return [{ name: "server", ok: true }];
+    });
+    await stopSpendAction(dev);
+    const row = (
+      await db.query<{ state: string }>(`SELECT state FROM billing_switches WHERE app_id = 'mark8ly-development' AND switch = 'stop-spend'`)
+    ).rows[0];
+    expect(row.state).toBe("applying");
+  });
+
+  it("says plainly when a Lambda app's spend is restored", async () => {
+    await db.query(`UPDATE billing_apps SET offline_target = 'maintenance:mark8ly:production' WHERE id = 'yes-hospital'`);
+    try {
+      const yes = { appId: "yes-hospital", reason: REASON, confirm: "yes-hospital" };
+      await stopSpendAction(yes);
+      expect(await resumeSpendAction(yes)).toEqual({
+        ok: true,
+        notice: "Spend restored. The app is still offline. Bring it back online when ready.",
+      });
+    } finally {
+      await db.query(`UPDATE billing_apps SET offline_target = NULL WHERE id = 'yes-hospital'`);
+    }
+  });
+
+  it("counts an app whose AI is already cut as frozen", async () => {
+    await cutAiAction(dev);
+    audited.length = 0;
+    expect(await freezeAction(dev)).toEqual({ ok: true });
+    expect(audited[0].summary).toEqual({ freeze: 1 });
+  });
+
+  it("keeps a partial stop's notice when AI also wasn't cut, and audits that", async () => {
+    await db.query(`UPDATE billing_apps SET gateway_actor = NULL WHERE id = 'mark8ly-development'`);
+    spend.stop.mockResolvedValue([{ name: "server", ok: true }, { name: "images", ok: false, detail: "TooManyRequestsException" }]);
+    try {
+      expect(await freezeAction(dev)).toEqual({
+        ok: true,
+        notice:
+          "Stopped, but 1 of 2 steps failed: images (TooManyRequestsException). Restore undoes the rest. AI wasn't cut: This app has no AI caller to cut.",
+      });
+      expect(audited[0].summary).toEqual({ freeze: 1, steps_failed: 1, ai_not_cut: 1 });
+    } finally {
+      await db.query(`UPDATE billing_apps SET gateway_actor = 'mark8ly-api-development' WHERE id = 'mark8ly-development'`);
+    }
+  });
+
+  it("won't bring an app back online while its spend is stopped", async () => {
+    await stopSpendAction(dev);
+    expect(await restoreOfflineAction(dev)).toEqual({
+      ok: false,
+      message: "Spend is still stopped, so the app can't serve. Resume spend first, or use Restore everything.",
+    });
+    expect(driver.restore).not.toHaveBeenCalled();
   });
 });
