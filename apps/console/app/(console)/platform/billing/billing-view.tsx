@@ -3,19 +3,23 @@ import { StatTile } from "@/components/kit/stat-tile";
 import { SurfaceStateView } from "@/components/kit/states";
 import type { AiUsageBreakdownRow } from "@/lib/ai-usage";
 import { appCosts, type AppCostRow } from "@/lib/app-costs/true-cost";
-import type { BillingApp } from "@/lib/app-costs/registry";
+import type { ActiveSwitch, BillingApp } from "@/lib/app-costs/registry";
 import type { CostSnapshotResult } from "@/lib/costs/snapshot";
 import { BillingTable, type BillingTableRow } from "./billing-table";
 
-/** The Billing page body: each app's estimated true cost. Switches arrive in later plans. */
+/** The Billing page body: each app's estimated true cost, its status and, for kill-switch holders, Cut AI. */
 export function BillingView({
   result,
   apps,
   ai,
+  switches = [],
+  canSwitch = false,
 }: {
   readonly result: CostSnapshotResult;
   readonly apps: readonly BillingApp[] | "unavailable";
   readonly ai: readonly AiUsageBreakdownRow[] | "unavailable";
+  readonly switches?: readonly ActiveSwitch[];
+  readonly canSwitch?: boolean;
 }) {
   // Same notices as Cloud costs: a missing bill must not read as $0.
   if (result.state === "not-configured") {
@@ -52,6 +56,8 @@ export function BillingView({
   const clients = rows.filter((r) => r.app.kind === "client");
   const tesserix = rows.filter((r) => r.app.kind === "tesserix");
   const monthToDate = rows.reduce((sum, r) => sum + r.totalMonthToDate, 0);
+  const switchedOff = new Set(switches.map((s) => s.appId)).size;
+  const tableRow = (r: AppCostRow) => toTableRow(r, switches.find((s) => s.appId === r.app.id) ?? null, canSwitch);
   return (
     <div className="flex flex-col gap-6">
       {result.stale ? (
@@ -69,8 +75,8 @@ export function BillingView({
 
       <div className="grid gap-3 sm:grid-cols-3">
         <StatTile label="This month, all apps (estimate)" value={usd(monthToDate)} />
-        <StatTile label="Client apps" value={String(clients.length)} />
-        <StatTile label="Tesserix apps" value={String(tesserix.length)} />
+        <StatTile label="Apps" value={`${clients.length} client · ${tesserix.length} Tesserix`} />
+        <StatTile label="Apps switched off" value={String(switchedOff)} />
       </div>
 
       <section className="flex flex-col gap-2">
@@ -86,27 +92,48 @@ export function BillingView({
         Estimates · as of {utc(result.fetchedAt)}. Hosting is the app&apos;s <code>sst:app</code> cost in its
         account. A client app also carries a share of the clients account&apos;s untagged cost, split by hosting
         (evenly when none has any); Tesserix accounts&apos; untagged cost stays on Cloud costs. AI is the
-        gateway&apos;s estimate for the last 30 days, so it is not in the total; the gateway does not record an
-        environment, so a product&apos;s development calls count on its production row.
+        gateway&apos;s estimate for this month by the app&apos;s caller, and is in the total (left out when
+        unavailable).
       </p>
     </div>
   );
 }
 
-function tableRow(r: AppCostRow): BillingTableRow {
+const CAP_ACTOR = "system:ai-cap";
+
+function toTableRow(r: AppCostRow, cut: ActiveSwitch | null, canSwitch: boolean): BillingTableRow {
   const { app, hosting } = r;
+  const ai = r.ai;
   return {
     key: app.id,
     name: app.name,
     detail: app.clientName,
     href: `/platform/costs?${new URLSearchParams({ account: app.accountId, ...(app.costKey ? { product: app.costKey } : {}) })}`,
-    status: "Running",
+    status: cut ? (cut.actor === CAP_ACTOR ? "AI cut by the monthly cap" : "AI cut") : "Running",
+    statusDetail: cut ? `${cut.actor === CAP_ACTOR ? "automatic" : cut.actor} · ${utc(cut.appliedAt)} · ${cut.reason}` : null,
+    switchTarget: canSwitch
+      ? {
+          appId: app.id,
+          gatewayActor: app.gatewayActor,
+          production: app.production,
+          cut: cut !== null,
+          overCap: typeof ai === "object" && ai !== null && ai.capUsedPct !== null && ai.capUsedPct >= 100,
+        }
+      : null,
     hosting: cell(hosting.monthToDate),
     lastMonth: cell(hosting.lastMonth),
     shared: app.kind === "client" ? cell(hosting.sharedMonthToDate) : "—",
-    ai: r.ai === null ? "—" : r.ai === "unavailable" ? "unavailable" : cell(r.ai.last30Days),
+    ai: aiCell(ai),
     total: cell(r.totalMonthToDate),
   };
+}
+
+function aiCell(ai: AppCostRow["ai"]): string {
+  if (ai === null) return "—";
+  if (ai === "unavailable") return "unavailable";
+  if (ai.capUsd === null || ai.capUsedPct === null) return cell(ai.thisMonth);
+  const near = ai.capUsedPct >= 80 ? " · near cap" : "";
+  return `${cell(ai.thisMonth)} of ${cell(ai.capUsd)} (${ai.capUsedPct}%)${near}`;
 }
 
 function usd(amount: number) {

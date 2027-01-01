@@ -80,27 +80,41 @@ describe("appCosts", () => {
     expect(platform.hosting.sharedLastMonth).toBe(0);
   });
 
-  it("takes AI from the gateway row for the app's product, zero if none, null without a product", () => {
+  it("takes this month's AI from the gateway row for the app's caller, zero if none, null without a caller", () => {
     const rows = appCosts(
-      [app({ id: "m", kind: "tesserix", aiProduct: "mark8ly" }), app({ id: "k", kind: "tesserix", aiProduct: "kora" }), app({ id: "y" })],
+      [app({ id: "k", kind: "tesserix", gatewayActor: "kora-api-production" }), app({ id: "r", kind: "tesserix", gatewayActor: "roamie-api-production" }), app({ id: "y" })],
       snapshot([]),
-      [ai("mark8ly", 2.25)],
+      [ai("kora-api-production", 2.25)],
     );
-    expect(rows.map((r) => r.ai)).toEqual([{ last30Days: 2.25 }, { last30Days: 0 }, null]);
+    expect(rows.map((r) => r.ai)).toEqual([
+      { thisMonth: 2.25, capUsd: null, capUsedPct: null },
+      { thisMonth: 0, capUsd: null, capUsedPct: null },
+      null,
+    ]);
   });
 
-  it("passes unavailable AI through for apps with a product only", () => {
-    const rows = appCosts(
-      [app({ id: "m", kind: "tesserix", aiProduct: "mark8ly" }), app({ id: "y" })],
-      snapshot([]),
-      "unavailable",
-    );
+  it("shows how much of a capped app's AI cap is used", () => {
+    const [y] = appCosts([app({ id: "y", gatewayActor: "y-api", aiCapUsd: 50 })], snapshot([]), [ai("y-api", 12)]);
+    expect(y.ai).toEqual({ thisMonth: 12, capUsd: 50, capUsedPct: 24 });
+  });
+
+  it("passes unavailable AI through for apps with a caller only", () => {
+    const rows = appCosts([app({ id: "k", kind: "tesserix", gatewayActor: "kora-api-production" }), app({ id: "y" })], snapshot([]), "unavailable");
     expect(rows.map((r) => r.ai)).toEqual(["unavailable", null]);
   });
 
-  it("totals hosting plus the shared share, month to date", () => {
-    const [a] = appCosts([app({ id: "a" })], snapshot([row(CLIENTS, "a", 0, 2), row(CLIENTS, null, 0, 1)]), [ai("a", 100)]);
-    expect(a.totalMonthToDate).toBe(3);
+  it("totals hosting, the shared share and this month's AI", () => {
+    const [a] = appCosts(
+      [app({ id: "a", gatewayActor: "a-api" })],
+      snapshot([row(CLIENTS, "a", 0, 2), row(CLIENTS, null, 0, 1)]),
+      [ai("a-api", 0.5)],
+    );
+    expect(a.totalMonthToDate).toBe(3.5);
+  });
+
+  it("totals without AI when AI usage is unavailable", () => {
+    const [a] = appCosts([app({ id: "a", gatewayActor: "a-api" })], snapshot([row(CLIENTS, "a", 0, 2)]), "unavailable");
+    expect(a.totalMonthToDate).toBe(2);
   });
 
   it("ignores a negative tagged cost (a refund) when splitting the shared cost", () => {

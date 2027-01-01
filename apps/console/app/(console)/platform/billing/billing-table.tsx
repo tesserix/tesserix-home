@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ConsoleDataTable, type Column } from "@/components/kit/console-data-table";
+import { SwitchControl, type SwitchTarget } from "./switch-dialog";
 
 /** One app's row, amounts already formatted. */
 export interface BillingTableRow {
@@ -10,6 +11,10 @@ export interface BillingTableRow {
   readonly detail: string | null;
   readonly href: string;
   readonly status: string;
+  /** Who switched it, when and why; null while running. */
+  readonly statusDetail: string | null;
+  /** null = the viewer can't switch (no kill-switch). */
+  readonly switchTarget: SwitchTarget | null;
   readonly hosting: string;
   readonly lastMonth: string;
   readonly shared: string;
@@ -38,12 +43,24 @@ export function BillingTable({ label, rows }: { readonly label: string; readonly
         </div>
       ),
     },
-    { key: "status", header: "Status", cell: (row) => row.status },
+    {
+      key: "status",
+      header: "Status",
+      cell: (row) => (
+        <div className="flex flex-col">
+          <span>{row.status}</span>
+          {row.statusDetail ? <span className="text-[12px] text-muted-foreground">{row.statusDetail}</span> : null}
+        </div>
+      ),
+    },
     { key: "hosting", header: "Hosting · to date", cell: money((r) => r.hosting) },
     { key: "shared", header: "Shared · to date", cell: money((r) => r.shared) },
     { key: "total", header: "Total · to date (estimate)", cell: money((r) => r.total) },
     { key: "lastMonth", header: "Hosting · last month", cell: money((r) => r.lastMonth) },
-    { key: "ai", header: "AI · last 30 days", cell: money((r) => r.ai) },
+    { key: "ai", header: "AI · this month", cell: money((r) => r.ai) },
+    ...(rows.some((r) => r.switchTarget)
+      ? [{ key: "switch", header: "Switch", cell: (row: BillingTableRow) => (row.switchTarget ? <SwitchControl target={row.switchTarget} /> : null) }]
+      : []),
   ];
   return (
     <ConsoleDataTable
